@@ -56,21 +56,10 @@ import { handleServerError } from '@/lib/handle-server-error'
 
 import { updateApiKeyStatus } from '../api'
 import { API_KEY_STATUS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants'
+import { getTokenServerAddress } from '../lib/api-key-links'
+import { fetchCockpitToolsURL } from '../lib/cockpit-tools'
 import { apiKeySchema } from '../types'
 import { useApiKeys } from './api-keys-provider'
-
-function getServerAddress(): string {
-  try {
-    const raw = localStorage.getItem('status')
-    if (raw) {
-      const status = JSON.parse(raw)
-      if (status.server_address) return status.server_address as string
-    }
-  } catch {
-    /* empty */
-  }
-  return window.location.origin
-}
 
 type DataTableRowActionsProps<TData> = {
   row: Row<TData>
@@ -92,6 +81,7 @@ export function DataTableRowActions<TData>({
   const isEnabled = apiKey.status === API_KEY_STATUS.ENABLED
   const { chatPresets, serverAddress } = useChatPresets()
   const [isTogglingStatus, setIsTogglingStatus] = useState(false)
+  const [isCockpitImporting, setIsCockpitImporting] = useState(false)
   const isRealKeyLoading = Boolean(loadingKeys[apiKey.id])
 
   const hasChatPresets = chatPresets.length > 0
@@ -241,7 +231,7 @@ export function DataTableRowActions<TData>({
             if (!realKey) return
             const connStr = encodeChannelConnectionInfo(
               realKey,
-              getServerAddress()
+              getTokenServerAddress(apiKey.group)
             )
             const ok = await copyToClipboard(connStr)
             if (ok) toast.success(t('Copied'))
@@ -265,6 +255,53 @@ export function DataTableRowActions<TData>({
           {t('CC Switch')}
           <DropdownMenuShortcut>
             <ArrowRightLeft size={16} />
+          </DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={isRealKeyLoading || isCockpitImporting}
+          onClick={async () => {
+            setIsCockpitImporting(true)
+            try {
+              const realKey = await resolveRealKey(apiKey.id)
+              if (!realKey) return
+              const url = await fetchCockpitToolsURL(
+                realKey,
+                apiKey.name,
+                apiKey.group
+              )
+              if (apiKey.group?.trim().toLowerCase() === 'claude') {
+                // Cockpit 1.3.57 can import Claude JSON but does not consume external links.
+                const account = new URL(url).searchParams.get('token')
+                if (!account)
+                  throw new Error('Missing Claude import configuration')
+                const fileUrl = URL.createObjectURL(
+                  new Blob([account], { type: 'application/json' })
+                )
+                const link = document.createElement('a')
+                link.href = fileUrl
+                link.download = 'cockpit-claude-code.json'
+                document.body.appendChild(link)
+                link.click()
+                link.remove()
+                URL.revokeObjectURL(fileUrl)
+                toast.info(
+                  t(
+                    'Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.'
+                  )
+                )
+                return
+              }
+              window.location.href = url
+            } catch (error) {
+              handleServerError(error)
+            } finally {
+              setIsCockpitImporting(false)
+            }
+          }}
+        >
+          {t('Cockpit Tools')}
+          <DropdownMenuShortcut>
+            <ExternalLink size={16} />
           </DropdownMenuShortcut>
         </DropdownMenuItem>
         {hasChatPresets && (

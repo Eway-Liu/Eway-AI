@@ -293,6 +293,11 @@ func SetApiRouter(router *gin.Engine) {
 				tokenUsageRoute.GET("/", controller.GetTokenUsage)
 			}
 		}
+		cockpitToolsRoute := apiRouter.Group("/cockpit-tools")
+		cockpitToolsRoute.Use(middleware.CORS(), middleware.CriticalRateLimit(), middleware.TokenAuthReadOnly())
+		{
+			cockpitToolsRoute.GET("/token-profile", controller.GetCockpitToolsTokenProfile)
+		}
 
 		redemptionRoute := apiRouter.Group("/redemption")
 		redemptionRoute.Use(middleware.AdminAuth())
