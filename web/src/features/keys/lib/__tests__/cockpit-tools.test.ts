@@ -29,7 +29,7 @@ afterEach(() => {
 it('exports Claude Code credentials and available model mappings without Codex fields', () => {
   vi.stubEnv('VITE_CLAUDE_BASE_URL', 'https://claude.ewayai.fun/')
   const url = new URL(
-    buildCockpitToolsURL('test-only', 'Claude account', ' Claude ', [
+    buildCockpitToolsURL('test-only', 'Claude account', [
       'claude-opus-test',
       'claude-sonnet-test',
       'claude-haiku-test',
@@ -62,9 +62,7 @@ it('exports Claude Code credentials and available model mappings without Codex f
 
 it('maps missing Claude model families to the available model', () => {
   const url = new URL(
-    buildCockpitToolsURL('test-only', 'Claude account', 'Claude', [
-      'claude-opus-test',
-    ])
+    buildCockpitToolsURL('test-only', 'Claude account', ['claude-opus-test'])
   )
   expect(JSON.parse(url.searchParams.get('token') || '').api_extra_env).toEqual(
     {
@@ -112,7 +110,7 @@ it('does not duplicate an existing sk- prefix', () => {
 
 it('includes a complete account batch so Cockpit preserves the model catalog', () => {
   const url = new URL(
-    buildCockpitToolsURL('test-only', 'OpenAI token', 'OpenAI', ['gpt-5.6-sol'])
+    buildCockpitToolsURL('test-only', 'OpenAI token', ['gpt-5.6-sol'])
   )
   const [batch] = JSON.parse(url.searchParams.get('token') || '').items
   expect(batch).toHaveLength(1)
@@ -135,7 +133,7 @@ it('includes a complete account batch so Cockpit preserves the model catalog', (
 
 it('declares vision only for verified models in the imported catalog', () => {
   const url = new URL(
-    buildCockpitToolsURL('test-only', 'Mixed models', undefined, [
+    buildCockpitToolsURL('test-only', 'Mixed models', [
       'gpt-5.6-sol',
       'gpt-5.6-terra',
       'gpt-6-astra',
@@ -170,9 +168,7 @@ it('fetches models with the selected token and includes only returned model IDs'
     )
   )
   vi.stubGlobal('fetch', fetchMock)
-  const url = new URL(
-    await fetchCockpitToolsURL('test-only', 'DeepSeek', 'DeepSeek')
-  )
+  const url = new URL(await fetchCockpitToolsURL('test-only', 'DeepSeek'))
   expect(fetchMock).toHaveBeenCalledWith(
     '/v1/models',
     expect.objectContaining({

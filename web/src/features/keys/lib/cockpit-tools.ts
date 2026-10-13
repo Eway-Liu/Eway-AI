@@ -16,7 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { getTokenServerAddress } from './api-key-links'
+import {
+  getTokenServerAddress,
+  getTokenAPIType,
+  fetchTokenModels,
+} from './api-key-links'
 
 // Image input verified against the configured upstreams; extend after testing.
 const visionModels = new Set([
@@ -29,14 +33,13 @@ const visionModels = new Set([
 export function buildCockpitToolsURL(
   tokenKey: string,
   tokenName: string,
-  group?: string | null,
   models: string[] = []
 ): string {
   const apiKey = tokenKey.startsWith('sk-') ? tokenKey : `sk-${tokenKey}`
-  const serverAddress = getTokenServerAddress(group)
+  const serverAddress = getTokenServerAddress(models)
   const params = new URLSearchParams()
 
-  if (group?.trim().toLowerCase() === 'claude') {
+  if (getTokenAPIType(models) === 'claude') {
     const defaultModel =
       models.find((model) => model.toLowerCase().includes('sonnet')) ||
       models[0]
@@ -123,39 +126,11 @@ export function buildCockpitToolsURL(
 
 export async function fetchCockpitToolsURL(
   tokenKey: string,
-  tokenName: string,
-  group?: string | null
+  tokenName: string
 ): Promise<string> {
-  const apiKey = tokenKey.startsWith('sk-') ? tokenKey : `sk-${tokenKey}`
-  // Use this site's token-authenticated endpoint, not the signed-in user's
-  // model list; group and token model restrictions remain enforced by the API.
-  const response = await fetch('/v1/models', {
-    headers: { Authorization: `Bearer ${apiKey}` },
-    credentials: 'omit',
-    cache: 'no-store',
-    signal: AbortSignal.timeout(20000),
-  })
-  if (!response.ok) {
-    throw new Error(`Failed to fetch models (HTTP ${response.status})`)
-  }
-  const body = (await response.json()) as { data?: unknown } | null
-  if (!Array.isArray(body?.data)) throw new Error('Invalid model list')
-  const models = [
-    ...new Set(
-      body.data.flatMap((model: unknown) => {
-        if (
-          !model ||
-          typeof model !== 'object' ||
-          !('id' in model) ||
-          typeof model.id !== 'string'
-        ) {
-          return []
-        }
-        const id = model.id.trim()
-        return id ? [id] : []
-      })
-    ),
-  ]
-  if (models.length === 0) throw new Error('No available models')
-  return buildCockpitToolsURL(tokenKey, tokenName, group, models)
+  return buildCockpitToolsURL(
+    tokenKey,
+    tokenName,
+    await fetchTokenModels(tokenKey)
+  )
 }

@@ -16,20 +16,36 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-export function getTokenServerAddress(group?: string | null): string {
-  let groupAddress: string | undefined
-  switch (group?.trim().toLowerCase()) {
+export function getTokenAPIType(
+  models: string[]
+): 'claude' | 'openai' | 'deepseek' | null {
+  if (models.length === 0) return null
+  const types = new Set(
+    models.map((model) => {
+      const id = model.trim().toLowerCase()
+      if (id.startsWith('claude-')) return 'claude'
+      if (id.startsWith('deepseek-')) return 'deepseek'
+      if (/^(gpt-|chatgpt-|o[134](?:-|$))/.test(id)) return 'openai'
+      return null
+    })
+  )
+  return types.size === 1 ? [...types][0] : null
+}
+
+export function getTokenServerAddress(models: string[] = []): string {
+  let modelAddress: string | undefined
+  switch (getTokenAPIType(models)) {
     case 'openai':
-      groupAddress = import.meta.env.VITE_OPENAI_BASE_URL
+      modelAddress = import.meta.env.VITE_OPENAI_BASE_URL
       break
     case 'deepseek':
-      groupAddress = import.meta.env.VITE_DEEPSEEK_BASE_URL
+      modelAddress = import.meta.env.VITE_DEEPSEEK_BASE_URL
       break
     case 'claude':
-      groupAddress = import.meta.env.VITE_CLAUDE_BASE_URL
+      modelAddress = import.meta.env.VITE_CLAUDE_BASE_URL
       break
   }
-  if (groupAddress) return groupAddress.replace(/\/+$/, '')
+  if (modelAddress) return modelAddress.replace(/\/+$/, '')
 
   try {
     const raw = localStorage.getItem('status')
@@ -47,10 +63,11 @@ export function buildCCSwitchURL(
   app: string,
   name: string,
   models: Record<string, string>,
-  apiKey: string,
-  group?: string | null
+  apiKey: string
 ): string {
-  const serverAddress = getTokenServerAddress(group)
+  const serverAddress = getTokenServerAddress(
+    Object.values(models).filter(Boolean)
+  )
   const endpoint = app === 'codex' ? `${serverAddress}/v1` : serverAddress
   const params = new URLSearchParams()
   params.set('resource', 'provider')
@@ -64,4 +81,39 @@ export function buildCCSwitchURL(
   params.set('homepage', serverAddress)
   params.set('enabled', 'true')
   return `ccswitch://v1/import?${params.toString()}`
+}
+
+export async function fetchTokenModels(tokenKey: string): Promise<string[]> {
+  const apiKey = tokenKey.startsWith('sk-') ? tokenKey : `sk-${tokenKey}`
+  // Use this site's token-authenticated endpoint, not the signed-in user's
+  // model list; group and token model restrictions remain enforced by the API.
+  const response = await fetch('/v1/models', {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    credentials: 'omit',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(20000),
+  })
+  if (!response.ok) {
+    throw new Error(`Failed to fetch models (HTTP ${response.status})`)
+  }
+  const body = (await response.json()) as { data?: unknown } | null
+  if (!Array.isArray(body?.data)) throw new Error('Invalid model list')
+  const models = [
+    ...new Set(
+      body.data.flatMap((model: unknown) => {
+        if (
+          !model ||
+          typeof model !== 'object' ||
+          !('id' in model) ||
+          typeof model.id !== 'string'
+        ) {
+          return []
+        }
+        const id = model.id.trim()
+        return id ? [id] : []
+      })
+    ),
+  ]
+  if (models.length === 0) throw new Error('No available models')
+  return models
 }

@@ -36,98 +36,75 @@ beforeEach(() => {
     JSON.stringify({ server_address: 'https://ewayai.fun/' })
   )
 })
-
 afterEach(() => {
   localStorage.clear()
   vi.unstubAllEnvs()
 })
 
 it.each([
-  ['OpenAI', 'https://openai.ewayai.fun'],
-  ['DeepSeek', 'https://deepseek.ewayai.fun'],
-  [' Claude ', 'https://claude.ewayai.fun'],
-  [' openai ', 'https://openai.ewayai.fun'],
+  [['gpt-6-sol', 'gpt-6-astra'], 'https://openai.ewayai.fun'],
+  [['claude-opus-5-5', 'claude-sonnet-5-5'], 'https://claude.ewayai.fun'],
+  [['deepseek-flash'], 'https://deepseek.ewayai.fun'],
 ])(
-  'exports %s connection info with its group endpoint and unchanged key',
-  (group, address) => {
-    const info = encodeChannelConnectionInfo(
-      'sk-test-only',
-      getTokenServerAddress(group)
-    )
-    expect(parseChannelConnectionInfo(info)).toEqual({
-      key: 'sk-test-only',
-      url: address,
-    })
-  }
-)
-
-it.each([
-  ['OpenAI', 'https://openai.ewayai.fun/v1'],
-  ['DeepSeek', 'https://deepseek.ewayai.fun/v1'],
-])(
-  'imports %s into Cockpit using the group endpoint regardless of token name',
-  (group, address) => {
-    const url = new URL(
-      buildCockpitToolsURL('sk-test-only', 'Unrelated token name', group)
-    )
-    expect(url.searchParams.get('api_base_url')).toBe(address)
-    expect(url.searchParams.get('activate')).toBe('false')
-    expect(JSON.parse(url.searchParams.get('token') || '')).toEqual({
-      auth_mode: 'apikey',
-      OPENAI_API_KEY: 'sk-test-only',
-      account_name: 'Unrelated token name',
-    })
-  }
-)
-
-it.each([
-  ['OpenAI', 'codex', 'https://openai.ewayai.fun/v1'],
-  ['DeepSeek', 'codex', 'https://deepseek.ewayai.fun/v1'],
-  ['DeepSeek', 'claude', 'https://deepseek.ewayai.fun'],
-  ['OpenAI', 'gemini', 'https://openai.ewayai.fun'],
-])(
-  'imports %s into CC Switch %s with the correct endpoint',
-  (group, app, endpoint) => {
-    const url = new URL(
-      buildCCSwitchURL(
-        app,
-        'Test & account',
-        { model: 'test-model' },
-        'sk-test-only',
-        group
+  'copies connection info using the available models %s',
+  (models, address) => {
+    expect(
+      parseChannelConnectionInfo(
+        encodeChannelConnectionInfo(
+          'sk-test-only',
+          getTokenServerAddress(models)
+        )
       )
-    )
-    expect(url.protocol).toBe('ccswitch:')
-    expect(url.searchParams.get('endpoint')).toBe(endpoint)
-    expect(url.searchParams.get('apiKey')).toBe('sk-test-only')
-    expect(url.searchParams.get('name')).toBe('Test & account')
-    expect(url.searchParams.get('model')).toBe('test-model')
-    expect(url.searchParams.get('homepage')).toBe(getTokenServerAddress(group))
+    ).toEqual({ key: 'sk-test-only', url: address })
   }
 )
 
-it.each(['auto', 'default', 'openai-other', '', null, undefined])(
-  'preserves the site address for unmapped group %s',
+it.each(['CC', 'CC-Kiro', 'a future renamed group', 'GPT'])(
+  'uses Claude models independently of group %s',
   (group) => {
-    expect(getTokenServerAddress(group)).toBe('https://ewayai.fun')
+    const url = new URL(
+      buildCockpitToolsURL('test-only', group, ['claude-sonnet-test'])
+    )
+    expect(url.searchParams.get('provider')).toBe('claude')
+    expect(JSON.parse(url.searchParams.get('token') || '')).toMatchObject({
+      api_base_url: 'https://claude.ewayai.fun',
+      auth_mode: 'api_key',
+      name: group,
+    })
   }
 )
 
-it('uses the site address when a group endpoint is not configured', () => {
-  vi.stubEnv('VITE_OPENAI_BASE_URL', '')
-  expect(getTokenServerAddress('OpenAI')).toBe('https://ewayai.fun')
-})
+it.each([[['gpt-6-sol', 'claude-sonnet-test']], [['unknown-model']], [[]]])(
+  'keeps the site address for mixed, unknown, or empty models %s',
+  (models) => {
+    expect(getTokenServerAddress(models)).toBe('https://ewayai.fun')
+  }
+)
 
+it('uses the site address when a model endpoint is not configured', () => {
+  vi.stubEnv('VITE_OPENAI_BASE_URL', '')
+  expect(getTokenServerAddress(['gpt-test'])).toBe('https://ewayai.fun')
+})
 it('removes trailing slashes before adding the protocol path', () => {
   vi.stubEnv('VITE_OPENAI_BASE_URL', 'https://openai.ewayai.fun///')
-  const url = new URL(buildCockpitToolsURL('test-only', 'Test', 'OpenAI'))
-  expect(url.searchParams.get('api_base_url')).toBe(
-    'https://openai.ewayai.fun/v1'
-  )
+  expect(
+    new URL(
+      buildCockpitToolsURL('test-only', 'Test', ['gpt-test'])
+    ).searchParams.get('api_base_url')
+  ).toBe('https://openai.ewayai.fun/v1')
 })
-
 it('falls back to the page origin when stored status is invalid', () => {
   localStorage.setItem('status', '{invalid')
-  expect(getTokenServerAddress('auto')).toBe(window.location.origin)
-  expect(getTokenServerAddress('DeepSeek')).toBe('https://deepseek.ewayai.fun')
+  expect(getTokenServerAddress([])).toBe(window.location.origin)
+})
+it.each([
+  ['codex', 'gpt-test', 'https://openai.ewayai.fun/v1'],
+  ['claude', 'claude-test', 'https://claude.ewayai.fun'],
+  ['codex', 'deepseek-flash', 'https://deepseek.ewayai.fun/v1'],
+])('uses the selected CC Switch model for %s', (app, model, endpoint) => {
+  const url = new URL(
+    buildCCSwitchURL(app, 'Test & account', { model }, 'sk-test-only')
+  )
+  expect(url.searchParams.get('endpoint')).toBe(endpoint)
+  expect(url.searchParams.get('apiKey')).toBe('sk-test-only')
 })
