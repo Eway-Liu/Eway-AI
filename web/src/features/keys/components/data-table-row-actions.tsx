@@ -272,8 +272,9 @@ export function DataTableRowActions<TData>({
               if (apiKey.group?.trim().toLowerCase() === 'claude') {
                 // Cockpit 1.3.57 can import Claude JSON but does not consume external links.
                 const account = new URL(url).searchParams.get('token')
-                if (!account)
+                if (!account) {
                   throw new Error('Missing Claude import configuration')
+                }
                 const fileUrl = URL.createObjectURL(
                   new Blob([account], { type: 'application/json' })
                 )
