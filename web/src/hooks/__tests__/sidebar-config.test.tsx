@@ -83,7 +83,12 @@ describe('security sidebar visibility', () => {
       result.current
         .find((group) => group.id === 'personal')
         ?.items.map((item) => item.title)
-    ).toEqual(['Wallet', 'Profile', 'Security & Access'])
+    ).toEqual([
+      'Wallet',
+      'Buy Redemption Codes',
+      'Profile',
+      'Security & Access',
+    ])
     expect(
       result.current
         .flatMap((group) => group.items)
@@ -178,5 +183,36 @@ describe('audit log sidebar entry', () => {
       .map((item) => item.title)
     expect(titles).not.toContain('Usage Logs')
     expect(titles).toContain('Audit Logs')
+  })
+})
+
+describe('redemption shop sidebar', () => {
+  it('shop follows wallet and only the shop is active on its route', () => {
+    const { result } = sidebarFor()
+    const items =
+      result.current.find((group) => group.id === 'personal')?.items ?? []
+    const shop = items.find((item) => item.url === '/redeem-shop')
+    const wallet = items.find((item) => item.url === '/wallet')
+    expect(shop).toBeDefined()
+    if (!shop || !wallet) {
+      throw new Error('Wallet and shop navigation must exist')
+    }
+    expect(items.indexOf(shop)).toBe(
+      items.findIndex((item) => item.url === '/wallet') + 1
+    )
+    expect(checkIsActive('/redeem-shop', shop)).toBe(true)
+    expect(checkIsActive('/redeem-shop', wallet)).toBe(false)
+  })
+
+  it.each([
+    [{ personal: { enabled: true, topup: false } }, undefined],
+    [undefined, { personal: { enabled: true, topup: false } }],
+  ])('hiding wallet also hides the shop (%j, %j)', (admin, user) => {
+    const { result } = sidebarFor(admin, user)
+    expect(
+      result.current
+        .flatMap((group) => group.items)
+        .some((item) => item.url === '/redeem-shop')
+    ).toBe(false)
   })
 })
