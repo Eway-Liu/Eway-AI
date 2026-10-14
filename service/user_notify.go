@@ -65,6 +65,14 @@ func NotifyUser(userId int, userEmail string, userSetting dto.UserSetting, data 
 	if !canSend {
 		return fmt.Errorf("notification limit exceeded for user %d with type %s", userId, notifyType)
 	}
+	return sendUserNotification(userId, userEmail, userSetting, data)
+}
+
+func sendUserNotification(userId int, userEmail string, userSetting dto.UserSetting, data dto.Notify) error {
+	notifyType := userSetting.NotifyType
+	if notifyType == "" {
+		notifyType = dto.NotifyTypeEmail
+	}
 
 	switch notifyType {
 	case dto.NotifyTypeEmail:

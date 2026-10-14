@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 const userCacheSchemaVersion = 2
@@ -159,7 +160,33 @@ func syncCreditUserQuotaCache(userId int, quota int, operation string) {
 	if quota <= 0 {
 		return
 	}
-	if err := cacheIncrUserQuota(userId, int64(quota)); err != nil {
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		var user User
+		if err := lockForUpdate(tx).Select("id", "quota", "setting").First(&user, userId).Error; err != nil {
+			return err
+		}
+		remaining := user.Quota
+		cacheUpdated := false
+		if common.RedisEnabled {
+			status, balance, err := cacheApplyUserQuotaDeltaWithBalance(userId, int64(quota))
+			if err != nil {
+				return err
+			}
+			if status == cacheQuotaOK {
+				remaining, cacheUpdated = balance, true
+			}
+		}
+		if !cacheUpdated && common.BatchUpdateEnabled {
+			batchUpdateLocks[BatchUpdateTypeUserQuota].Lock()
+			remaining += batchUpdateStores[BatchUpdateTypeUserQuota][userId]
+			batchUpdateLocks[BatchUpdateTypeUserQuota].Unlock()
+		}
+		if remaining > GetQuotaWarningThreshold(user.GetSetting()) {
+			return tx.Where("user_id = ?", userId).Delete(&QuotaWarningState{}).Error
+		}
+		return nil
+	})
+	if err != nil {
 		common.SysLog(common.LogText("failed to sync %s credit to user quota cache: %s", operation, err.Error()))
 	}
 }

@@ -35,7 +35,7 @@ func setupCockpitProfileTestDB(t *testing.T) *gorm.DB {
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.User{}))
+	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.User{}, &model.QuotaWarningState{}))
 	require.NoError(t, db.Create(&model.User{Id: 1, Username: "owner", AffCode: "owner", Quota: 2500000}).Error)
 	require.NoError(t, db.Create(&model.User{Id: 2, Username: "other", AffCode: "other", Quota: 99000000}).Error)
 	previousUnit := common.QuotaPerUnit
