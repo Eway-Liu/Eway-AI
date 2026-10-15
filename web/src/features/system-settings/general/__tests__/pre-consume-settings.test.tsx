@@ -42,7 +42,7 @@ function Fixture() {
         <QuotaSettingsSection
           defaultValues={{
             QuotaForNewUser: 0,
-            QuotaForInviter: 0,
+            InviteRebatePercent: 10,
             QuotaForInvitee: 0,
             TopUpLink: '',
             quota_setting: {
@@ -138,6 +138,42 @@ test.each(['', '-1'])(
     await renderSettings()
     const input = screen.getByRole('spinbutton', {
       name: 'Wallet pre-consume bypass threshold (USD)',
+    })
+    fireEvent.change(input, { target: { value } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(input).toHaveAttribute('aria-invalid', 'true'))
+    expect(api.put).not.toHaveBeenCalled()
+  }
+)
+
+test.each(['0', '12.5', '100'])(
+  'redemption referral rate %s saves the percentage directly',
+  async (value) => {
+    await renderSettings()
+    const input = screen.getByRole('spinbutton', {
+      name: 'Redemption referral rebate (%)',
+    })
+    expect(input).toHaveValue(10)
+    expect(
+      screen.queryByRole('spinbutton', { name: 'Inviter Reward' })
+    ).not.toBeInTheDocument()
+    fireEvent.change(input, { target: { value } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith('/api/option/', {
+        key: 'InviteRebatePercent',
+        value: Number(value),
+      })
+    )
+  }
+)
+
+test.each(['-1', '101'])(
+  'out of range referral rate %s prevents saving',
+  async (value) => {
+    await renderSettings()
+    const input = screen.getByRole('spinbutton', {
+      name: 'Redemption referral rebate (%)',
     })
     fireEvent.change(input, { target: { value } })
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))

@@ -1,8 +1,16 @@
 package model
 
 import (
+	"fmt"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/glebarez/sqlite"
+	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm/schema"
+	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/stretchr/testify/assert"
@@ -207,4 +215,186 @@ func TestRedeemConcurrentSingleSuccess(t *testing.T) {
 	var user User
 	require.NoError(t, DB.First(&user, "id = ?", userId).Error)
 	assert.Equal(t, 300, user.Quota, "quota must be credited exactly once")
+}
+
+// Regressions: referral credit must be atomic, direct-only, and tied to a code.
+func TestRedemptionReferral(t *testing.T) {
+	for _, engine := range []string{"sqlite", "mysql", "postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			var dialector gorm.Dialector
+			switch engine {
+			case "sqlite":
+				dialector = sqlite.Open(t.TempDir() + "/referral.db")
+			case "mysql":
+				dsn := os.Getenv("TEST_MYSQL_DSN")
+				if dsn == "" {
+					t.Skip("TEST_MYSQL_DSN not configured")
+				}
+				dialector = mysql.Open(dsn)
+			case "postgres":
+				dsn := os.Getenv("TEST_POSTGRES_DSN")
+				if dsn == "" {
+					t.Skip("TEST_POSTGRES_DSN not configured")
+				}
+				dialector = postgres.New(postgres.Config{DSN: dsn, PreferSimpleProtocol: true})
+			}
+			db, err := gorm.Open(dialector, &gorm.Config{NamingStrategy: schema.NamingStrategy{TablePrefix: fmt.Sprintf("ir_%d_", time.Now().UnixNano())}})
+			require.NoError(t, err)
+			sqlDB, err := db.DB()
+			require.NoError(t, err)
+			if engine == "sqlite" {
+				sqlDB.SetMaxOpenConns(1)
+			}
+			oldDB, oldLogDB, oldRedis, oldBatch := DB, LOG_DB, common.RedisEnabled, common.BatchUpdateEnabled
+			oldMain, oldLog := common.MainDatabaseType(), common.LogDatabaseType()
+			oldPayment := *operation_setting.GetPaymentSetting()
+			common.OptionMapRWMutex.Lock()
+			if common.OptionMap == nil {
+				common.OptionMap = map[string]string{}
+			}
+			oldRate := common.OptionMap["InviteRebatePercent"]
+			common.OptionMapRWMutex.Unlock()
+			if oldRate == "" {
+				oldRate = "0"
+			}
+			types := map[string]common.DatabaseType{"sqlite": common.DatabaseTypeSQLite, "mysql": common.DatabaseTypeMySQL, "postgres": common.DatabaseTypePostgreSQL}
+			common.SetDatabaseTypes(types[engine], types[engine])
+			initCol()
+			DB, LOG_DB, common.RedisEnabled, common.BatchUpdateEnabled = db, db, false, false
+			payment := operation_setting.GetPaymentSetting()
+			payment.ComplianceConfirmed = true
+			payment.ComplianceTermsVersion = operation_setting.CurrentComplianceTermsVersion
+			t.Cleanup(func() {
+				require.NoError(t, db.Migrator().DropTable(&Redemption{}, &User{}, &Log{}, &QuotaWarningState{}))
+				require.NoError(t, sqlDB.Close())
+				DB, LOG_DB, common.RedisEnabled, common.BatchUpdateEnabled = oldDB, oldLogDB, oldRedis, oldBatch
+				common.SetDatabaseTypes(oldMain, oldLog)
+				initCol()
+				*payment = oldPayment
+				require.NoError(t, updateOptionMap("InviteRebatePercent", oldRate))
+			})
+			require.NoError(t, db.AutoMigrate(&User{}, &Log{}, &Redemption{}, &QuotaWarningState{}))
+			for i, tc := range []struct {
+				name, rate   string
+				amount, want int
+				mode         string
+			}{
+				{"direct only and duplicate", "10", 1000, 100, "duplicate"},
+				{"concurrent code awards once", "10", 1000, 100, "concurrent"},
+				{"full balance percentage", "100", 1000, 1000, ""},
+				{"decimal rate rounds down in quota units", "12.5", 101, 12, ""},
+				{"zero disables", "0", 1000, 0, ""},
+				{"no inviter", "10", 1000, 0, "none"},
+				{"self referral ignored", "10", 1000, 0, "self"},
+				{"deleted inviter ignored", "10", 1000, 0, "deleted"},
+				{"expired code no reward", "10", 1000, 0, "expired"},
+				{"inviter overflow rolls back both credits", "10", 1000, 100, "overflow"},
+				{"small credit rounds down to zero", "0.1", 1, 0, ""},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					require.NoError(t, updateOptionMap("InviteRebatePercent", tc.rate))
+					a := User{Username: fmt.Sprintf("a%d", i), AffCode: fmt.Sprintf("a%d", i), Quota: 20}
+					require.NoError(t, db.Create(&a).Error)
+					b := User{Username: fmt.Sprintf("b%d", i), AffCode: fmt.Sprintf("b%d", i), Quota: 30, InviterId: a.Id, AffQuota: 7, AffHistoryQuota: 9}
+					require.NoError(t, db.Create(&b).Error)
+					c := User{Username: fmt.Sprintf("c%d", i), AffCode: fmt.Sprintf("c%d", i), Quota: 40, InviterId: b.Id}
+					if tc.mode == "none" {
+						c.InviterId = 0
+					}
+					require.NoError(t, db.Create(&c).Error)
+					if tc.mode == "self" {
+						require.NoError(t, db.Model(&c).Update("inviter_id", c.Id).Error)
+					}
+					if tc.mode == "deleted" {
+						require.NoError(t, db.Delete(&b).Error)
+					}
+					beforeB := 30
+					if tc.mode == "overflow" {
+						beforeB = common.MaxWalletQuota - 50
+						require.NoError(t, db.Model(&b).Update("quota", beforeB).Error)
+					}
+					code := Redemption{Key: fmt.Sprintf("%032d", i+100), Name: "referral", Status: common.RedemptionCodeStatusEnabled, Quota: tc.amount}
+					if tc.mode == "expired" {
+						code.ExpiredTime = common.GetTimestamp() - 1
+					}
+					require.NoError(t, db.Create(&code).Error)
+					var amount int
+					var err error
+					if tc.mode == "concurrent" {
+						var wg sync.WaitGroup
+						successes := make([]bool, 4)
+						for index := range successes {
+							wg.Go(func() { _, callErr := Redeem(code.Key, c.Id); successes[index] = callErr == nil })
+						}
+						wg.Wait()
+						count := 0
+						for _, success := range successes {
+							if success {
+								count++
+							}
+						}
+						require.Equal(t, 1, count)
+						amount = tc.amount
+					} else {
+						amount, err = Redeem(code.Key, c.Id)
+					}
+					failed := tc.mode == "expired" || tc.mode == "overflow"
+					if failed {
+						require.Error(t, err)
+					} else {
+						require.NoError(t, err)
+						assert.Equal(t, tc.amount, amount)
+					}
+					if tc.mode == "duplicate" {
+						_, err = Redeem(code.Key, c.Id)
+						require.Error(t, err)
+					}
+					require.NoError(t, db.First(&a, a.Id).Error)
+					assert.Equal(t, 20, a.Quota, "upstream inviter must never get cascading credit")
+					require.NoError(t, db.Unscoped().First(&b, b.Id).Error)
+					want := tc.want
+					if failed {
+						want = 0
+					}
+					assert.Equal(t, beforeB+want, b.Quota)
+					assert.Equal(t, 7, b.AffQuota, "rebate is immediately spendable, not pending")
+					assert.Equal(t, 9+want, b.AffHistoryQuota)
+					require.NoError(t, db.First(&c, c.Id).Error)
+					expectedC := 40
+					if !failed {
+						expectedC += tc.amount
+					}
+					assert.Equal(t, expectedC, c.Quota)
+					require.NoError(t, db.First(&code, code.Id).Error)
+					status := common.RedemptionCodeStatusUsed
+					if failed {
+						status = common.RedemptionCodeStatusEnabled
+					}
+					assert.Equal(t, status, code.Status)
+				})
+			}
+			t.Run("register counts invitations without fixed reward", func(t *testing.T) {
+				old := common.QuotaForInviter
+				common.QuotaForInviter = 500
+				t.Cleanup(func() { common.QuotaForInviter = old })
+				inviter := User{Username: "signup-inviter", AffCode: "signup-inviter", Quota: 20, AffQuota: 7, AffHistoryQuota: 9}
+				require.NoError(t, db.Create(&inviter).Error)
+				require.NoError(t, inviteUser(inviter.Id))
+				require.NoError(t, db.First(&inviter, inviter.Id).Error)
+				assert.Equal(t, 1, inviter.AffCount)
+				assert.Equal(t, 20, inviter.Quota)
+				assert.Equal(t, 7, inviter.AffQuota)
+				assert.Equal(t, 9, inviter.AffHistoryQuota)
+			})
+		})
+	}
+}
+
+func TestInviteRebatePercentValidation(t *testing.T) {
+	for _, value := range []string{"-1", "100.01", "NaN", "+Inf", "1e999", "", "oops"} {
+		assert.Error(t, validateOptionValue("InviteRebatePercent", value), value)
+	}
+	for _, value := range []string{"0", "10", "12.5", "100"} {
+		assert.NoError(t, validateOptionValue("InviteRebatePercent", value), value)
+	}
 }

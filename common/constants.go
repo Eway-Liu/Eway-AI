@@ -4,7 +4,9 @@ import (
 	"crypto/tls"
 	//"os"
 	//"strconv"
+	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -128,7 +130,18 @@ var TelegramBotToken = ""
 var TelegramBotName = ""
 
 var QuotaForNewUser = 0
-var QuotaForInviter = 0
+var QuotaForInviter = 0 // Retained for old clients; registration no longer credits inviter rewards.
+
+var inviteRebatePercent atomic.Uint64
+
+func GetInviteRebatePercent() float64 {
+	return math.Float64frombits(inviteRebatePercent.Load())
+}
+
+func SetInviteRebatePercent(percent float64) {
+	inviteRebatePercent.Store(math.Float64bits(percent))
+}
+
 var QuotaForInvitee = 0
 var ChannelDisableThreshold = 5.0
 var AutomaticDisableChannelEnabled = false

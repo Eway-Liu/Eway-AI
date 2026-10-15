@@ -75,7 +75,7 @@ export function AffiliateRewardsCard({
             </h3>
             <p className='text-muted-foreground line-clamp-1 text-xs'>
               {t(
-                'Earn rewards when users join through your referral link. Transfer accumulated rewards to your balance anytime.'
+                'Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.'
               )}
             </p>
           </div>

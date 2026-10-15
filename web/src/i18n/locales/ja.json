@@ -7270,5 +7270,10 @@
     "Zhipu V4": "Zhipu V 4",
     "Zoom": "ズーム"
   },
-  "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key."
+  "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.",
+  "Redemption referral rebate (%)": "Redemption referral rebate (%)",
+  "When an invited user redeems a code, credit this percentage of the redeemed balance directly to their inviter. 0 disables rebates. Rewards never trigger another rebate.": "When an invited user redeems a code, credit this percentage of the redeemed balance directly to their inviter. 0 disables rebates. Rewards never trigger another rebate.",
+  "Referral rebate must be a number between 0 and 100": "Referral rebate must be a number between 0 and 100",
+  "Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%": "Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%",
+  "Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.": "Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred."
 }

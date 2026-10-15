@@ -53,7 +53,7 @@ import { useUpdateOption } from '../hooks/use-update-option'
 
 const quotaSchema = z.object({
   QuotaForNewUser: z.coerce.number().min(0),
-  QuotaForInviter: z.coerce.number().min(0),
+  InviteRebatePercent: z.coerce.number().min(0).max(100),
   QuotaForInvitee: z.coerce.number().min(0),
   TopUpLink: z.string(),
   quota_setting: z.object({
@@ -226,13 +226,16 @@ export function QuotaSettingsSection({
 
             <FormField
               control={form.control}
-              name='QuotaForInviter'
+              name='InviteRebatePercent'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t('Inviter Reward')}</FormLabel>
+                  <FormLabel>{t('Redemption referral rebate (%)')}</FormLabel>
                   <FormControl>
                     <Input
                       type='number'
+                      min={0}
+                      max={100}
+                      step='any'
                       value={field.value ?? ''}
                       onChange={handleNumberChange(field.onChange)}
                       name={field.name}
@@ -242,10 +245,7 @@ export function QuotaSettingsSection({
                   </FormControl>
                   <FormDescription>
                     {t(
-                      'Quota given to users who invite others ({{formattedQuota}})',
-                      {
-                        formattedQuota: formatQuotaInputValue(field.value),
-                      }
+                      'When an invited user redeems a code, credit this percentage of the redeemed balance directly to their inviter. 0 disables rebates. Rewards never trigger another rebate.'
                     )}
                   </FormDescription>
                   <FormMessage />

@@ -7270,5 +7270,10 @@
     "Zhipu V4": "智谱 V4",
     "Zoom": "缩放"
   },
-  "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "已下载 Claude Code 配置，请在 Cockpit Tools → Claude Code → 添加账号中导入 JSON 文件。文件包含你的 API 密钥。"
+  "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "已下载 Claude Code 配置，请在 Cockpit Tools → Claude Code → 添加账号中导入 JSON 文件。文件包含你的 API 密钥。",
+  "Redemption referral rebate (%)": "兑换充值返点比例（%）",
+  "When an invited user redeems a code, credit this percentage of the redeemed balance directly to their inviter. 0 disables rebates. Rewards never trigger another rebate.": "被邀请人兑换充值码后，按到账余额的此比例直接奖励邀请人。设为 0 关闭；返点不会再次触发返点。",
+  "Referral rebate must be a number between 0 and 100": "返点比例必须为 0 至 100 之间的数字",
+  "Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%": "用户 {{user_id}} 兑换充值码（ID {{id}}），按 {{percent}}% 获得邀请返点 {{quota}}",
+  "Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.": "被邀请人兑换充值码后，返点自动计入可用余额；原有待领取奖励仍可转入余额。"
 }
