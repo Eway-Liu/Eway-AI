@@ -1,5 +1,8 @@
 {
   "translation": {
+    "Rewards Earned": "Полученные награды",
+    "Invite Count": "Количество приглашений",
+    "Earn rewards when invited users redeem codes. Rewards are credited directly to your balance.": "Награды за активацию кодов приглашёнными пользователями поступают прямо на ваш баланс.",
     "Current rebate rate: {{percent}}%": "Текущий процент возврата: {{percent}}%",
     "Rebates disabled": "Возврат отключён",
     "Open in new window": "Open in new window",

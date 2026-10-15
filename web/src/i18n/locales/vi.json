@@ -1,5 +1,8 @@
 {
   "translation": {
+    "Rewards Earned": "Phần thưởng đã nhận",
+    "Invite Count": "Số lượt mời",
+    "Earn rewards when invited users redeem codes. Rewards are credited directly to your balance.": "Khi người được mời đổi mã nạp tiền, phần thưởng được cộng trực tiếp vào số dư khả dụng của bạn.",
     "Current rebate rate: {{percent}}%": "Tỷ lệ hoàn tiền hiện tại: {{percent}}%",
     "Rebates disabled": "Hoàn tiền đã tắt",
     "Open in new window": "Open in new window",

@@ -1,5 +1,8 @@
 {
   "translation": {
+    "Rewards Earned": "Récompenses obtenues",
+    "Invite Count": "Nombre d’invitations",
+    "Earn rewards when invited users redeem codes. Rewards are credited directly to your balance.": "Les récompenses sont créditées directement sur votre solde lorsque les utilisateurs invités utilisent un code.",
     "Current rebate rate: {{percent}}%": "Taux de remise actuel : {{percent}} %",
     "Rebates disabled": "Remises désactivées",
     "Open in new window": "Open in new window",

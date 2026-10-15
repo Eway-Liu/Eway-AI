@@ -1,5 +1,8 @@
 {
   "translation": {
+    "Rewards Earned": "已得奖励",
+    "Invite Count": "邀请数",
+    "Earn rewards when invited users redeem codes. Rewards are credited directly to your balance.": "被邀请人兑换充值码后，奖励自动计入您的可用余额。",
     "Current rebate rate: {{percent}}%": "当前返现比例：{{percent}}%",
     "Rebates disabled": "返现已关闭",
     "Open in new window": "在新窗口打开",

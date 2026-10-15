@@ -96,17 +96,16 @@ export function AffiliateRewardsCard({
             </div>
             <p className='text-muted-foreground mt-1 text-xs leading-relaxed wrap-anywhere'>
               {t(
-                'Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.'
+                'Earn rewards when invited users redeem codes. Rewards are credited directly to your balance.'
               )}
             </p>
           </div>
         </div>
 
-        <div className='grid min-w-0 grid-cols-3 gap-2 text-center'>
+        <div className='grid min-w-0 grid-cols-2 gap-2 text-center'>
           {[
-            [t('Pending'), formatQuota(user?.aff_quota ?? 0)],
-            [t('Total Earned'), formatQuota(user?.aff_history_quota ?? 0)],
-            [t('Invites'), String(user?.aff_count ?? 0)],
+            [t('Rewards Earned'), formatQuota(user?.aff_history_quota ?? 0)],
+            [t('Invite Count'), String(user?.aff_count ?? 0)],
           ].map(([label, value]) => (
             <div key={label} className='min-w-0'>
               <div className='text-muted-foreground text-[10px] font-medium tracking-wider wrap-anywhere uppercase'>

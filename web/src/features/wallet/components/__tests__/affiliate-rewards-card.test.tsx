@@ -26,7 +26,7 @@ import zh from '@/i18n/locales/zh.json'
 import { AffiliateRewardsCard } from '../affiliate-rewards-card'
 
 const description =
-  'Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.'
+  'Earn rewards when invited users redeem codes. Rewards are credited directly to your balance.'
 const affiliateLink = `https://ewayai.fun/sign-up?aff=${'long-code'.repeat(30)}`
 
 it('keeps the full explanation and adapts to the card width', () => {
@@ -114,13 +114,11 @@ it.each([5, 12.5, 0])('shows the current configured rebate rate %s', (rate) => {
 
 it('translates the configured rate and updates the label when rewards are disabled', async () => {
   const i18n = createInstance()
-  await i18n
-    .use(initReactI18next)
-    .init({
-      lng: 'zh',
-      resources: { zh },
-      interpolation: { escapeValue: false },
-    })
+  await i18n.use(initReactI18next).init({
+    lng: 'zh',
+    resources: { zh },
+    interpolation: { escapeValue: false },
+  })
   const user = {
     id: 1,
     username: 'inviter',
@@ -153,4 +151,22 @@ it('translates the configured rate and updates the label when rewards are disabl
     </I18nextProvider>
   )
   expect(screen.getByText('返现已关闭')).toBeVisible()
+})
+
+it('shows only earned rewards and invite count in the Chinese statistics', async () => {
+  const i18n = createInstance()
+  await i18n.use(initReactI18next).init({ lng: 'zh', resources: { zh } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <AffiliateRewardsCard
+        user={null}
+        affiliateLink={affiliateLink}
+        onTransfer={vi.fn()}
+      />
+    </I18nextProvider>
+  )
+  expect(screen.getByText('已得奖励')).toBeVisible()
+  expect(screen.getByText('邀请数')).toBeVisible()
+  expect(screen.queryByText('待确认')).not.toBeInTheDocument()
+  expect(screen.queryByText('总收入')).not.toBeInTheDocument()
 })

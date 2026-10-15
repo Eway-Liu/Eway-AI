@@ -1,5 +1,8 @@
 {
   "translation": {
+    "Rewards Earned": "Rewards Earned",
+    "Invite Count": "Invite Count",
+    "Earn rewards when invited users redeem codes. Rewards are credited directly to your balance.": "Earn rewards when invited users redeem codes. Rewards are credited directly to your balance.",
     "Current rebate rate: {{percent}}%": "Current rebate rate: {{percent}}%",
     "Rebates disabled": "Rebates disabled",
     "Open in new window": "Open in new window",
