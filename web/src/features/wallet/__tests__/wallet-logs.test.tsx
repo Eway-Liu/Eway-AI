@@ -6,8 +6,15 @@ import { api } from '@/lib/api'
 
 import { WalletLogs } from '../components/wallet-logs'
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.restoreAllMocks()
+  const { default: i18n } = await import('i18next')
+  const { initReactI18next } = await import('react-i18next')
+  await i18n.use(initReactI18next).init({
+    lng: 'en',
+    fallbackLng: 'en',
+    resources: { en: { translation: {} } },
+  })
 })
 function renderLogs() {
   const client = new QueryClient({
@@ -107,14 +114,12 @@ it('shows wallet log controls in Chinese when using the Chinese catalog', async 
   const { I18nextProvider, initReactI18next } = await import('react-i18next')
   const zh = (await import('@/i18n/locales/zh.json')).default
   const i18n = createInstance()
-  await i18n
-    .use(initReactI18next)
-    .init({
-      lng: 'zh',
-      fallbackLng: false,
-      nsSeparator: false,
-      resources: { zh },
-    })
+  await i18n.use(initReactI18next).init({
+    lng: 'zh',
+    fallbackLng: false,
+    nsSeparator: false,
+    resources: { zh },
+  })
   const client = new QueryClient()
   render(
     <I18nextProvider i18n={i18n}>
@@ -126,4 +131,65 @@ it('shows wallet log controls in Chinese when using the Chinese catalog', async 
   expect(screen.getByRole('button', { name: '加载钱包日志' })).toBeVisible()
   expect(screen.getByLabelText('开始日期')).toBeVisible()
   expect(screen.getByText('钱包日志')).toBeVisible()
+})
+
+it('replaces status with recorded post-adjustment balances and preserves sign', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 9,
+            kind: 'adjustment',
+            created_at: 100000,
+            quota: -250000,
+            balance_after: 750000,
+            count: 0,
+            money: 0,
+            status: 'success',
+            trade_no: '',
+            payment_method: '',
+            adjustment_mode: 'subtract',
+          },
+        ],
+        has_more: false,
+      },
+    },
+  })
+  renderLogs()
+  fireEvent.click(screen.getByRole('button', { name: 'Load wallet logs' }))
+  expect(await screen.findByText('Administrator adjustment')).toBeVisible()
+  expect(
+    screen.getByRole('columnheader', { name: 'Recorded balance' })
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('columnheader', { name: 'Status' })
+  ).not.toBeInTheDocument()
+  expect(screen.getByText('$1.5')).toBeVisible()
+})
+it('shows unsettled for today and unavailable for older days without snapshots', async () => {
+  const now = Math.floor(Date.now() / 1000)
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        items: [
+          { id: 0, kind: 'consumption', created_at: now, quota: 10, count: 1 },
+          {
+            id: 0,
+            kind: 'consumption',
+            created_at: 100000,
+            quota: 10,
+            count: 1,
+          },
+        ],
+        has_more: false,
+      },
+    },
+  })
+  renderLogs()
+  fireEvent.click(screen.getByRole('button', { name: 'Load wallet logs' }))
+  expect(await screen.findByText('Not settled')).toBeVisible()
+  expect(screen.getByText('No snapshot')).toBeVisible()
 })

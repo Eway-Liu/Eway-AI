@@ -43,6 +43,9 @@ type WalletLog = {
   trade_no: string
   payment_method: string
   status: string
+  balance_after?: number | null
+  snapshot_at?: number
+  adjustment_mode?: string
 }
 
 function beijingDate(timestamp: number) {
@@ -107,6 +110,7 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
     { value: 'topup', label: t('Online top-up') },
     { value: 'redemption', label: t('Redemption code top-up') },
     { value: 'consumption', label: t('Daily consumption') },
+    { value: 'adjustment', label: t('Administrator adjustment') },
   ]
   const dateFormat = new Intl.DateTimeFormat(locale, {
     timeZone: 'Asia/Shanghai',
@@ -135,18 +139,17 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
       id: 'amount',
       header: t('Amount'),
       cell: (row) => {
-        const credited = row.kind !== 'consumption' && row.status === 'success'
+        const amount = row.kind === 'consumption' ? -row.quota : row.quota
         return (
           <span
             className={
-              row.kind === 'consumption'
+              amount < 0
                 ? 'text-foreground tabular-nums'
                 : 'text-success tabular-nums'
             }
           >
-            {credited ? '+' : ''}
-            {row.kind === 'consumption' ? '−' : ''}
-            {formatQuotaWithCurrency(row.quota, { locale })}
+            {amount > 0 && row.status === 'success' ? '+' : ''}
+            {formatQuotaWithCurrency(amount, { locale })}
           </span>
         )
       },
@@ -164,21 +167,54 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
             formatted: formatNumber(row.count, locale),
           })
         }
+        if (row.kind === 'adjustment') {
+          if (row.adjustment_mode === 'add') return t('Balance increased')
+          if (row.adjustment_mode === 'subtract') return t('Balance decreased')
+          return t('Balance set by administrator')
+        }
+        const status = getStatusConfig(row.status as TopupStatus)
         return (
           <span className='block max-w-64 truncate' title={row.trade_no}>
             {getPaymentMethodName(row.payment_method, t)} · {row.trade_no}
+            {row.status !== 'success' && (
+              <StatusBadge variant={status.variant}>
+                {t(status.label)}
+              </StatusBadge>
+            )}
           </span>
         )
       },
     },
     {
-      id: 'status',
-      header: t('Status'),
+      id: 'balance',
+      header: t('Recorded balance'),
       cell: (row) => {
-        if (row.kind === 'consumption') return t('Aggregated')
-        const status = getStatusConfig(row.status as TopupStatus)
+        if (
+          row.kind === 'consumption' &&
+          beijingDate(row.created_at * 1000) === beijingDate(Date.now())
+        ) {
+          return (
+            <span className='text-muted-foreground'>{t('Not settled')}</span>
+          )
+        }
+        if (row.balance_after == null) {
+          return (
+            <span className='text-muted-foreground'>{t('No snapshot')}</span>
+          )
+        }
         return (
-          <StatusBadge variant={status.variant}>{t(status.label)}</StatusBadge>
+          <span
+            className='tabular-nums'
+            title={
+              row.snapshot_at
+                ? t('Balance captured at {{time}}', {
+                    time: dateFormat.format(new Date(row.snapshot_at * 1000)),
+                  })
+                : undefined
+            }
+          >
+            {formatQuotaWithCurrency(row.balance_after, { locale })}
+          </span>
         )
       },
     },
@@ -188,7 +224,9 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
     <div id='wallet-logs' ref={container} className='scroll-mt-4'>
       <TitledCard
         title={t('Wallet logs')}
-        description={t('Top-ups and daily consumption · Beijing time (UTC+8)')}
+        description={t(
+          'Balance changes and daily consumption · Beijing time (UTC+8)'
+        )}
         icon={<History className='size-4' />}
         disableHoverEffect
         contentClassName='space-y-4'
@@ -256,7 +294,7 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
         )}
         <p className='text-muted-foreground text-xs'>
           {t(
-            'Up to 31 days per query. Daily consumption uses existing hourly statistics and may be delayed.'
+            'Up to 31 days per query. Daily consumption may be delayed. Daily balances are database snapshots near midnight and may exclude pending usage deductions; missing historical snapshots are unavailable.'
           )}
         </p>
         {!opened && (

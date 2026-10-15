@@ -7295,7 +7295,17 @@
     "Choose a date range of up to 31 days": "Choose a date range of up to 31 days",
     "Up to 31 days per query. Daily consumption uses existing hourly statistics and may be delayed.": "Up to 31 days per query. Daily consumption uses existing hourly statistics and may be delayed.",
     "Select filters and load your wallet logs.": "Select filters and load your wallet logs.",
-    "Wallet log pagination": "Wallet log pagination"
+    "Wallet log pagination": "Wallet log pagination",
+    "Administrator adjustment": "Administrator adjustment",
+    "Balance increased": "Balance increased",
+    "Balance decreased": "Balance decreased",
+    "Balance set by administrator": "Balance set by administrator",
+    "No snapshot": "No snapshot",
+    "Not settled": "Not settled",
+    "Balance changes and daily consumption · Beijing time (UTC+8)": "Balance changes and daily consumption · Beijing time (UTC+8)",
+    "Recorded balance": "Recorded balance",
+    "Up to 31 days per query. Daily consumption may be delayed. Daily balances are database snapshots near midnight and may exclude pending usage deductions; missing historical snapshots are unavailable.": "Up to 31 days per query. Daily consumption may be delayed. Daily balances are database snapshots near midnight and may exclude pending usage deductions; missing historical snapshots are unavailable.",
+    "Balance captured at {{time}}": "Balance captured at {{time}}"
   },
   "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key."
 }

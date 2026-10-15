@@ -7295,7 +7295,17 @@
     "Choose a date range of up to 31 days": "请选择不超过 31 天的日期范围",
     "Up to 31 days per query. Daily consumption uses existing hourly statistics and may be delayed.": "单次最多查询 31 天。每日消费复用现有小时统计，数据可能稍有延迟。",
     "Select filters and load your wallet logs.": "选择筛选条件后加载钱包日志。",
-    "Wallet log pagination": "钱包日志分页"
+    "Wallet log pagination": "钱包日志分页",
+    "Administrator adjustment": "管理员调整",
+    "Balance increased": "管理员增加余额",
+    "Balance decreased": "管理员扣减余额",
+    "Balance set by administrator": "管理员设置余额",
+    "No snapshot": "暂无数据",
+    "Not settled": "未结算",
+    "Balance changes and daily consumption · Beijing time (UTC+8)": "余额变动与每日消费 · 北京时间（UTC+8）",
+    "Recorded balance": "账面余额",
+    "Up to 31 days per query. Daily consumption may be delayed. Daily balances are database snapshots near midnight and may exclude pending usage deductions; missing historical snapshots are unavailable.": "每次最多查询 31 天。每日消费可能延迟。每日余额为零点附近采集的数据库快照，可能尚未扣除待入账消费；未采集的历史日期暂无数据。",
+    "Balance captured at {{time}}": "余额采集时间：{{time}}"
   },
   "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "已下载 Claude Code 配置，请在 Cockpit Tools → Claude Code → 添加账号中导入 JSON 文件。文件包含你的 API 密钥。"
 }

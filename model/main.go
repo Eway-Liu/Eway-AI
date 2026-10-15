@@ -238,7 +238,10 @@ func InitLogDB() (err error) {
 		common.SetLogDatabaseType(common.MainDatabaseType())
 		initCol()
 		if common.IsMasterNode {
-			return MigrateAuditLogs()
+			if err := MigrateAuditLogs(); err != nil {
+				return err
+			}
+			return migrateWalletAdjustmentIndex()
 		}
 		return
 	}
@@ -344,6 +347,7 @@ func migrateDB() error {
 		&Token{},
 		&User{},
 		&QuotaWarningState{},
+		&WalletDailyBalanceSnapshot{},
 		&UserSession{},
 		&AuthFlow{},
 		&ExternalIdentityClaim{},
@@ -409,7 +413,10 @@ func migrateLOGDB() error {
 	if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
 		return migrateClickHouseLogDB()
 	}
-	return LOG_DB.AutoMigrate(&Log{})
+	if err := LOG_DB.AutoMigrate(&Log{}); err != nil {
+		return err
+	}
+	return migrateWalletAdjustmentIndex()
 }
 
 func migrateClickHouseLogDB() error {

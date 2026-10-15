@@ -15,7 +15,7 @@ func GetWalletLogs(c *gin.Context) {
 	days := int(last.Sub(start).Hours()/24) + 1
 	kind := c.DefaultQuery("kind", "all")
 	page, err3 := strconv.Atoi(c.DefaultQuery("page", "1"))
-	if err1 != nil || err2 != nil || days < 1 || days > 31 || start.Year() < 1970 || err3 != nil || page < 1 || page > 500 || (kind != "all" && kind != "topup" && kind != "redemption" && kind != "consumption") {
+	if err1 != nil || err2 != nil || days < 1 || days > 31 || start.Year() < 1970 || err3 != nil || page < 1 || page > 500 || (kind != "all" && kind != "topup" && kind != "redemption" && kind != "consumption" && kind != "adjustment") {
 		common.ApiErrorMsg(c, "Invalid wallet log filters")
 		return
 	}

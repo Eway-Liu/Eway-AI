@@ -2,8 +2,10 @@ package model
 
 import (
 	"encoding/json"
+	"github.com/QuantumNous/new-api/common"
 	"github.com/stretchr/testify/require"
 	"testing"
+	"time"
 )
 
 func TestWalletLogsFilterPaginateAndHideSecrets(t *testing.T) {
@@ -78,4 +80,74 @@ func TestWalletStripeFractionalMoneyMatchesSettlementRounding(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.EqualValues(t, 1005000, rows[0].Quota)
+}
+
+func TestWalletAdministratorAdjustmentsAreScopedAndPaginated(t *testing.T) {
+	require.NoError(t, migrateWalletAdjustmentIndex())
+	truncateTables(t)
+	for _, row := range []Log{
+		{Id: 901, UserId: 1, CreatedAt: 100100, Type: LogTypeTopup, Other: `{"admin_info":{"username":"private-admin"},"op":{"action":"user.quota_subtract","params":{"from":1000000,"to":750000}}}`},
+		{Id: 902, UserId: 2, CreatedAt: 100200, Type: LogTypeTopup, Other: `{"op":{"action":"user.quota_add","params":{"from":0,"to":999}}}`},
+		{Id: 903, UserId: 1, CreatedAt: 100300, Type: LogTypeConsume, Other: `{"op":{"action":"user.quota_add","params":{"from":0,"to":999}}}`},
+		{Id: 904, UserId: 1, CreatedAt: 100400, Type: LogTypeTopup, Other: `{"op":{"action":"user.quota_override","params":{"from":10,"to":12}}}`},
+	} {
+		require.NoError(t, DB.Create(&row).Error)
+	}
+	rows, more, err := GetWalletLogs(1, 57600, 230400, "adjustment", 1, 1)
+	require.NoError(t, err)
+	require.True(t, more)
+	require.Len(t, rows, 1)
+	require.EqualValues(t, 904, rows[0].Id)
+	encoded, err := json.Marshal(rows)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"balance_after":12`)
+	require.NotContains(t, string(encoded), "private-admin")
+	rows, more, err = GetWalletLogs(1, 57600, 230400, "adjustment", 2, 1)
+	require.NoError(t, err)
+	require.False(t, more)
+	require.Len(t, rows, 1)
+	require.EqualValues(t, -250000, rows[0].Quota)
+	require.NoError(t, DB.AutoMigrate(&Redemption{}))
+	require.NoError(t, DB.Create(&TopUp{UserId: 1, Amount: 1, CreateTime: 100200, TradeNo: "merge-test", Status: "success"}).Error)
+	rows, more, err = GetWalletLogs(1, 57600, 230400, "all", 2, 1)
+	require.NoError(t, err)
+	require.True(t, more)
+	require.Len(t, rows, 1)
+	require.Equal(t, "topup", rows[0].Kind)
+}
+
+func TestWalletDailySnapshotsAreImmutableAndSkipLateCollections(t *testing.T) {
+	truncateTables(t)
+	require.NoError(t, DB.Exec("DELETE FROM wallet_daily_balance_snapshots").Error)
+	t.Cleanup(func() { DB.Exec("DELETE FROM wallet_daily_balance_snapshots") })
+	require.NoError(t, DB.Create(&User{Id: 7801, Username: "wallet-snapshot", Quota: 123456}).Error)
+	midnight := time.Date(2026, 10, 16, 0, 0, 0, 0, walletTimezone)
+	require.Equal(t, midnight, NextWalletDailyBalanceSnapshot(midnight.Add(-time.Second)))
+	require.NoError(t, RecordWalletDailyBalanceSnapshots(midnight.Add(3*time.Minute)))
+	var count int64
+	require.NoError(t, DB.Model(&WalletDailyBalanceSnapshot{}).Count(&count).Error)
+	require.Zero(t, count)
+	require.NoError(t, RecordWalletDailyBalanceSnapshots(midnight.Add(time.Second)))
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", 7801).Update("quota", 999).Error)
+	require.NoError(t, RecordWalletDailyBalanceSnapshots(midnight.Add(10*time.Second)))
+	var snapshot WalletDailyBalanceSnapshot
+	require.NoError(t, DB.Where("user_id = ? AND day = ?", 7801, midnight.Unix()-86400).First(&snapshot).Error)
+	require.EqualValues(t, 123456, snapshot.Balance)
+	require.Equal(t, midnight.Unix()+1, snapshot.CapturedAt)
+	require.NoError(t, DB.Create(&QuotaData{UserID: 7801, CreatedAt: midnight.Unix() - 3600, Quota: 100, Count: 1}).Error)
+	rows, _, err := GetWalletLogs(7801, midnight.Unix()-86400, midnight.Unix(), "consumption", 1, 20)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.NotNil(t, rows[0].BalanceAfter)
+	require.EqualValues(t, 123456, *rows[0].BalanceAfter)
+}
+
+func TestWalletSharedLogDatabaseCreatesAdjustmentIndex(t *testing.T) {
+	t.Setenv("LOG_SQL_DSN", "")
+	wasMaster := common.IsMasterNode
+	common.IsMasterNode = true
+	t.Cleanup(func() { common.IsMasterNode = wasMaster })
+	require.NoError(t, DB.Exec("DROP INDEX IF EXISTS idx_wallet_adjustment_user_time").Error)
+	require.NoError(t, InitLogDB())
+	require.True(t, LOG_DB.Migrator().HasIndex(&Log{}, "idx_wallet_adjustment_user_time"))
 }
