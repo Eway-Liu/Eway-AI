@@ -7281,5 +7281,23 @@
     "Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%": "使用者 {{user_id}} 兌換儲值碼（ID {{id}}），按 {{percent}}% 獲得邀請回饋 {{quota}}",
     "Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.": "受邀使用者兌換儲值碼後，回饋自動計入可用餘額；原有待領取獎勵仍可轉入餘額。"
   },
-  "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key."
+  "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.",
+  "Wallet logs": "Wallet logs",
+  "Top-ups and daily consumption · Beijing time (UTC+8)": "Top-ups and daily consumption · Beijing time (UTC+8)",
+  "Online top-up": "Online top-up",
+  "Redemption code top-up": "Redemption code top-up",
+  "Daily consumption": "Daily consumption",
+  "Code ID: {{id}}": "Code ID: {{id}}",
+  "{{formatted}} requests": "{{formatted}} requests",
+  "Aggregated": "Aggregated",
+  "Start date": "Start date",
+  "End date": "End date",
+  "Apply filters": "Apply filters",
+  "Load wallet logs": "Load wallet logs",
+  "Choose a date range of up to 31 days": "Choose a date range of up to 31 days",
+  "Up to 31 days per query. Daily consumption uses existing hourly statistics and may be delayed.": "Up to 31 days per query. Daily consumption uses existing hourly statistics and may be delayed.",
+  "Select filters and load your wallet logs.": "Select filters and load your wallet logs.",
+  "Wallet log pagination": "Wallet log pagination",
+  "Previous page": "Previous page",
+  "Next page": "Next page"
 }

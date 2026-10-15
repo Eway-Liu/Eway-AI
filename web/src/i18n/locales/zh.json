@@ -7281,5 +7281,23 @@
     "Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%": "用户 {{user_id}} 兑换充值码（ID {{id}}），按 {{percent}}% 获得邀请返点 {{quota}}",
     "Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.": "被邀请人兑换充值码后，返点自动计入可用余额；原有待领取奖励仍可转入余额。"
   },
-  "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "已下载 Claude Code 配置，请在 Cockpit Tools → Claude Code → 添加账号中导入 JSON 文件。文件包含你的 API 密钥。"
+  "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "已下载 Claude Code 配置，请在 Cockpit Tools → Claude Code → 添加账号中导入 JSON 文件。文件包含你的 API 密钥。",
+  "Wallet logs": "钱包日志",
+  "Top-ups and daily consumption · Beijing time (UTC+8)": "充值记录与每日消费 · 北京时间（UTC+8）",
+  "Online top-up": "在线充值",
+  "Redemption code top-up": "兑换码充值",
+  "Daily consumption": "每日消费",
+  "Code ID: {{id}}": "兑换码 ID：{{id}}",
+  "{{formatted}} requests": "{{formatted}} 次请求",
+  "Aggregated": "已汇总",
+  "Start date": "开始日期",
+  "End date": "结束日期",
+  "Apply filters": "应用筛选",
+  "Load wallet logs": "加载钱包日志",
+  "Choose a date range of up to 31 days": "请选择不超过 31 天的日期范围",
+  "Up to 31 days per query. Daily consumption uses existing hourly statistics and may be delayed.": "单次最多查询 31 天。每日消费复用现有小时统计，数据可能稍有延迟。",
+  "Select filters and load your wallet logs.": "选择筛选条件后加载钱包日志。",
+  "Wallet log pagination": "钱包日志分页",
+  "Previous page": "上一页",
+  "Next page": "下一页"
 }

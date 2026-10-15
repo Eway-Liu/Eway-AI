@@ -1,0 +1,105 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+import { api } from '@/lib/api'
+
+import { WalletLogs } from '../components/wallet-logs'
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+})
+function renderLogs() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={client}>
+      <WalletLogs />
+    </QueryClientProvider>
+  )
+}
+it('loads only when requested and shows redemption records without exposing a code', async () => {
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 7,
+            kind: 'redemption',
+            created_at: 100000,
+            quota: 500000,
+            count: 0,
+            money: 0,
+            status: 'success',
+            trade_no: '',
+            payment_method: '',
+          },
+        ],
+        has_more: false,
+      },
+    },
+  })
+  renderLogs()
+  expect(get).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Load wallet logs' }))
+  expect(await screen.findByText('Code ID: 7')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
+})
+it('shows an error with retry after a failed request', async () => {
+  vi.spyOn(api, 'get')
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({
+      data: { success: true, data: { items: [], has_more: false } },
+    })
+  renderLogs()
+  fireEvent.click(screen.getByRole('button', { name: 'Load wallet logs' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+  expect(await screen.findByText('No Data')).toBeVisible()
+})
+it('does not query while editing dates and rejects ranges longer than 31 days', async () => {
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: { items: [], has_more: false } },
+  })
+  renderLogs()
+  fireEvent.click(screen.getByRole('button', { name: 'Load wallet logs' }))
+  await screen.findByText('No Data')
+  fireEvent.change(screen.getByLabelText('Start date'), {
+    target: { value: '2026-01-01' },
+  })
+  fireEvent.change(screen.getByLabelText('End date'), {
+    target: { value: '2026-03-01' },
+  })
+  expect(get).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Choose a date range of up to 31 days'
+  )
+  expect(get).toHaveBeenCalledTimes(1)
+})
+
+it('requests the next page and resets pagination when new filters are applied', async () => {
+  const get = vi
+    .spyOn(api, 'get')
+    .mockResolvedValue({
+      data: { success: true, data: { items: [], has_more: true } },
+    })
+  renderLogs()
+  fireEvent.click(screen.getByRole('button', { name: 'Load wallet logs' }))
+  const next = await screen.findByRole('button', { name: 'Next page' })
+  fireEvent.click(next)
+  await screen.findByText('Page 2')
+  expect(get.mock.calls.at(-1)?.[1]).toMatchObject({ params: { page: 2 } })
+  fireEvent.change(screen.getByLabelText('Start date'), {
+    target: { value: '2026-10-01' },
+  })
+  fireEvent.change(screen.getByLabelText('End date'), {
+    target: { value: '2026-10-07' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
+  await screen.findByText('Page 1')
+  expect(get.mock.calls.at(-1)?.[1]).toMatchObject({
+    params: { page: 1, start_date: '2026-10-01', end_date: '2026-10-07' },
+  })
+})
