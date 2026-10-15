@@ -20,6 +20,7 @@ import { Share2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { IconBadge } from '@/components/ui/icon-badge'
@@ -47,11 +48,14 @@ export function AffiliateRewardsCard({
   const { t } = useTranslation()
   if (loading) {
     return (
-      <Card data-card-hover='false' className='bg-muted/20 py-0'>
-        <CardContent className='grid gap-4 p-3 sm:p-4 lg:grid-cols-[minmax(220px,1fr)_minmax(220px,0.72fr)_minmax(320px,1.15fr)] lg:items-center'>
-          <div>
+      <Card
+        data-card-hover='false'
+        className='bg-muted/20 @container/affiliate py-0'
+      >
+        <CardContent className='grid min-w-0 gap-4 p-3 @sm/affiliate:p-4 @2xl/affiliate:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] @6xl/affiliate:grid-cols-[minmax(0,1.2fr)_minmax(0,0.65fr)_minmax(0,1.4fr)] @6xl/affiliate:items-center'>
+          <div className='min-w-0 @2xl/affiliate:col-span-2 @6xl/affiliate:col-span-1'>
             <Skeleton className='h-5 w-32' />
-            <Skeleton className='mt-2 h-4 w-48' />
+            <Skeleton className='mt-2 h-4 w-48 max-w-full' />
           </div>
           <Skeleton className='h-14 rounded-lg' />
           <Skeleton className='h-10 rounded-lg' />
@@ -63,17 +67,34 @@ export function AffiliateRewardsCard({
   const hasRewards = (user?.aff_quota ?? 0) > 0
 
   return (
-    <Card data-card-hover='false' className='bg-muted/20 py-0'>
-      <CardContent className='grid gap-3 p-3 sm:gap-4 sm:p-4 lg:grid-cols-[minmax(200px,1fr)_minmax(180px,0.65fr)_minmax(280px,1fr)] lg:items-center'>
-        <div className='flex min-w-0 items-center gap-2.5'>
+    <Card
+      data-card-hover='false'
+      className='bg-muted/20 @container/affiliate py-0'
+    >
+      <CardContent className='grid min-w-0 gap-4 p-3 @sm/affiliate:p-4 @2xl/affiliate:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] @6xl/affiliate:grid-cols-[minmax(0,1.2fr)_minmax(0,0.65fr)_minmax(0,1.4fr)] @6xl/affiliate:items-center'>
+        <div className='flex min-w-0 items-start gap-2.5 @2xl/affiliate:col-span-2 @6xl/affiliate:col-span-1'>
           <IconBadge tone='chart-3'>
             <Share2 />
           </IconBadge>
           <div className='min-w-0'>
-            <h3 className='truncate text-sm font-semibold'>
-              {t('Referral Program')}
-            </h3>
-            <p className='text-muted-foreground line-clamp-1 text-xs'>
+            <div className='flex min-w-0 flex-wrap items-center gap-2'>
+              <h3 className='text-sm font-semibold wrap-anywhere'>
+                {t('Referral Program')}
+              </h3>
+              {typeof user?.invite_rebate_percent === 'number' && (
+                <Badge
+                  variant='secondary'
+                  className='h-auto max-w-full shrink px-2 py-0.5 wrap-anywhere whitespace-normal'
+                >
+                  {user.invite_rebate_percent === 0
+                    ? t('Rebates disabled')
+                    : t('Current rebate rate: {{percent}}%', {
+                        percent: user.invite_rebate_percent,
+                      })}
+                </Badge>
+              )}
+            </div>
+            <p className='text-muted-foreground mt-1 text-xs leading-relaxed wrap-anywhere'>
               {t(
                 'Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.'
               )}
@@ -81,42 +102,45 @@ export function AffiliateRewardsCard({
           </div>
         </div>
 
-        <div className='grid grid-cols-3 gap-1.5 text-center'>
+        <div className='grid min-w-0 grid-cols-3 gap-2 text-center'>
           {[
             [t('Pending'), formatQuota(user?.aff_quota ?? 0)],
             [t('Total Earned'), formatQuota(user?.aff_history_quota ?? 0)],
             [t('Invites'), String(user?.aff_count ?? 0)],
           ].map(([label, value]) => (
-            <div key={label}>
-              <div className='text-muted-foreground truncate text-[10px] font-medium tracking-wider uppercase'>
+            <div key={label} className='min-w-0'>
+              <div className='text-muted-foreground text-[10px] font-medium tracking-wider wrap-anywhere uppercase'>
                 {label}
               </div>
-              <div className='mt-0.5 truncate text-sm font-semibold tabular-nums'>
+              <div className='mt-0.5 text-sm font-semibold wrap-anywhere tabular-nums'>
                 {value}
               </div>
             </div>
           ))}
         </div>
 
-        <div className='flex items-center gap-2'>
-          <Input
-            value={affiliateLink}
-            readOnly
-            className='border-muted bg-background/70 h-9 min-w-0 flex-1 font-mono text-xs'
-          />
-          <CopyButton
-            value={affiliateLink}
-            variant='outline'
-            className='bg-background size-9 shrink-0'
-            iconClassName='size-4'
-            tooltip={t('Copy referral link')}
-            aria-label={t('Copy referral link')}
-          />
+        <div className='flex min-w-0 flex-wrap items-center gap-2'>
+          <div className='flex min-w-0 flex-1 basis-48 items-center gap-2'>
+            <Input
+              value={affiliateLink}
+              aria-label={t('Your Referral Link')}
+              readOnly
+              className='border-muted bg-background/70 h-9 min-w-0 flex-1 font-mono text-xs'
+            />
+            <CopyButton
+              value={affiliateLink}
+              variant='outline'
+              className='bg-background size-9 shrink-0'
+              iconClassName='size-4'
+              tooltip={t('Copy referral link')}
+              aria-label={t('Copy referral link')}
+            />
+          </div>
           {hasRewards && (
             <Button
               onClick={onTransfer}
               disabled={!complianceConfirmed}
-              className='h-9 shrink-0 px-3'
+              className='h-auto min-h-9 w-full shrink-0 px-3 whitespace-normal @sm/affiliate:w-auto'
               size='sm'
             >
               {t('Transfer to Balance')}
@@ -124,7 +148,7 @@ export function AffiliateRewardsCard({
           )}
         </div>
         {!complianceConfirmed ? (
-          <p className='text-muted-foreground text-xs lg:col-span-3'>
+          <p className='text-muted-foreground text-xs wrap-anywhere @2xl/affiliate:col-span-2 @6xl/affiliate:col-span-3'>
             {t(
               'Referral reward transfer is disabled until the administrator confirms compliance terms.'
             )}

@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Current rebate rate: {{percent}}%": "Taux de remise actuel : {{percent}} %",
+    "Rebates disabled": "Remises désactivées",
     "Open in new window": "Open in new window",
     "Buy Redemption Codes": "Acheter des codes de recharge",
     "360": "360",

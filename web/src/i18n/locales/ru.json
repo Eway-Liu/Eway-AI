@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Current rebate rate: {{percent}}%": "Текущий процент возврата: {{percent}}%",
+    "Rebates disabled": "Возврат отключён",
     "Open in new window": "Open in new window",
     "Buy Redemption Codes": "Купить коды пополнения",
     "360": "360",

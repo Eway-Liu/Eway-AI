@@ -240,6 +240,8 @@ export interface UserWalletData {
   aff_history_quota: number
   /** Number of successful affiliate invites */
   aff_count: number
+  /** Current percentage credited to direct inviters on code redemption */
+  invite_rebate_percent?: number
   /** User group */
   group: string
 }

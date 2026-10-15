@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Current rebate rate: {{percent}}%": "Current rebate rate: {{percent}}%",
+    "Rebates disabled": "Rebates disabled",
     "Open in new window": "Open in new window",
     "Buy Redemption Codes": "Buy Redemption Codes",
     "360": "360",

@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Current rebate rate: {{percent}}%": "目前返現比例：{{percent}}%",
+    "Rebates disabled": "返現已關閉",
     "Open in new window": "在新視窗開啟",
     "Buy Redemption Codes": "兌換碼購買",
     "360": "360",

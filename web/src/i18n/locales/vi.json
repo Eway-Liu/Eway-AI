@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Current rebate rate: {{percent}}%": "Tỷ lệ hoàn tiền hiện tại: {{percent}}%",
+    "Rebates disabled": "Hoàn tiền đã tắt",
     "Open in new window": "Open in new window",
     "Buy Redemption Codes": "Mua mã nạp tiền",
     "360": "360",

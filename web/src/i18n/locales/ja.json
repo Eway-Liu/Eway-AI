@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Current rebate rate: {{percent}}%": "現在の還元率：{{percent}}%",
+    "Rebates disabled": "還元は無効です",
     "Open in new window": "Open in new window",
     "Buy Redemption Codes": "チャージコード購入",
     "360": "360",
