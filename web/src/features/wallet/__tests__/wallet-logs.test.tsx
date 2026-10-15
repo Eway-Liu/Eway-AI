@@ -80,11 +80,9 @@ it('does not query while editing dates and rejects ranges longer than 31 days', 
 })
 
 it('requests the next page and resets pagination when new filters are applied', async () => {
-  const get = vi
-    .spyOn(api, 'get')
-    .mockResolvedValue({
-      data: { success: true, data: { items: [], has_more: true } },
-    })
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: { items: [], has_more: true } },
+  })
   renderLogs()
   fireEvent.click(screen.getByRole('button', { name: 'Load wallet logs' }))
   const next = await screen.findByRole('button', { name: 'Next page' })
@@ -102,4 +100,30 @@ it('requests the next page and resets pagination when new filters are applied', 
   expect(get.mock.calls.at(-1)?.[1]).toMatchObject({
     params: { page: 1, start_date: '2026-10-01', end_date: '2026-10-07' },
   })
+})
+
+it('shows wallet log controls in Chinese when using the Chinese catalog', async () => {
+  const { createInstance } = await import('i18next')
+  const { I18nextProvider, initReactI18next } = await import('react-i18next')
+  const zh = (await import('@/i18n/locales/zh.json')).default
+  const i18n = createInstance()
+  await i18n
+    .use(initReactI18next)
+    .init({
+      lng: 'zh',
+      fallbackLng: false,
+      nsSeparator: false,
+      resources: { zh },
+    })
+  const client = new QueryClient()
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={client}>
+        <WalletLogs />
+      </QueryClientProvider>
+    </I18nextProvider>
+  )
+  expect(screen.getByRole('button', { name: '加载钱包日志' })).toBeVisible()
+  expect(screen.getByLabelText('开始日期')).toBeVisible()
+  expect(screen.getByText('钱包日志')).toBeVisible()
 })
