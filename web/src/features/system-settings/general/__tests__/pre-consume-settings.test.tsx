@@ -25,9 +25,12 @@ import {
 } from '@tanstack/react-router'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createInstance } from 'i18next'
 import { useState } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 
+import zhTW from '@/i18n/locales/zh-TW.json'
+import zhCN from '@/i18n/locales/zh.json'
 import { api } from '@/lib/api'
 
 import { SettingsPageProvider } from '../../components/settings-page-context'
@@ -179,5 +182,37 @@ test.each(['-1', '101'])(
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
     await waitFor(() => expect(input).toHaveAttribute('aria-invalid', 'true'))
     expect(api.put).not.toHaveBeenCalled()
+  }
+)
+
+test.each([
+  ['zhCN', zhCN, '兑换充值返点比例（%）'],
+  ['zhTW', zhTW, '兌換儲值回饋比例（%）'],
+] as const)(
+  'real %s locale loads referral settings, wallet copy and reward logs',
+  async (language, resource, label) => {
+    const instance = createInstance()
+    await instance.init({
+      lng: language,
+      fallbackLng: false,
+      nsSeparator: false,
+      resources: { [language]: resource },
+    })
+    expect(instance.t('Redemption referral rebate (%)')).toBe(label)
+    for (const key of [
+      'When an invited user redeems a code, credit this percentage of the redeemed balance directly to their inviter. 0 disables rebates. Rewards never trigger another rebate.',
+      'Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.',
+      'Referral rebate must be a number between 0 and 100',
+      'Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%',
+    ]) {
+      const translated = instance.t(key, {
+        quota: '10',
+        user_id: 3,
+        id: 7,
+        percent: 10,
+      })
+      expect(translated).toMatch(/[\u3400-\u9fff]/)
+      expect(translated).not.toContain('Referral rebate')
+    }
   }
 )

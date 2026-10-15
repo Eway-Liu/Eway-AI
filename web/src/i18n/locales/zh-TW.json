@@ -2806,7 +2806,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "相關項目",
     "footer.defaultCopyright": "版權所有。",
-    "footer.new\u0061pi.projectAttributionSuffix": "版權所有，由項目貢獻者設計與開發。",
+    "footer.newapi.projectAttributionSuffix": "版權所有，由項目貢獻者設計與開發。",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "進階自訂渠道僅對 /v1/responses 且不做協定轉換的路由生效。",
     "GitHub ID is empty!": "GitHub ID 為空！",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "對於 2025 年 5 月 10 日之後新增的渠道，在部署時無需從模型名稱中移除 \".\"",
@@ -7268,12 +7268,12 @@
     "Zhipu": "智譜",
     "Zhipu GLM": "智譜GLM",
     "Zhipu V4": "智譜 V4",
-    "Zoom": "縮放"
+    "Zoom": "縮放",
+    "Redemption referral rebate (%)": "兌換儲值回饋比例（%）",
+    "When an invited user redeems a code, credit this percentage of the redeemed balance directly to their inviter. 0 disables rebates. Rewards never trigger another rebate.": "受邀使用者兌換儲值碼後，按入帳餘額的此比例直接獎勵邀請人。設為 0 關閉；回饋不會再次觸發回饋。",
+    "Referral rebate must be a number between 0 and 100": "回饋比例必須為 0 至 100 之間的數字",
+    "Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%": "使用者 {{user_id}} 兌換儲值碼（ID {{id}}），按 {{percent}}% 獲得邀請回饋 {{quota}}",
+    "Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.": "受邀使用者兌換儲值碼後，回饋自動計入可用餘額；原有待領取獎勵仍可轉入餘額。"
   },
-  "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.",
-  "Redemption referral rebate (%)": "兑换充值返点比例（%）",
-  "When an invited user redeems a code, credit this percentage of the redeemed balance directly to their inviter. 0 disables rebates. Rewards never trigger another rebate.": "被邀请人兑换充值码后，按到账余额的此比例直接奖励邀请人。设为 0 关闭；返点不会再次触发返点。",
-  "Referral rebate must be a number between 0 and 100": "返点比例必须为 0 至 100 之间的数字",
-  "Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%": "用户 {{user_id}} 兑换充值码（ID {{id}}），按 {{percent}}% 获得邀请返点 {{quota}}",
-  "Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.": "被邀请人兑换充值码后，返点自动计入可用余额；原有待领取奖励仍可转入余额。"
+  "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key.": "Claude Code configuration downloaded. Import the JSON file in Cockpit Tools > Claude Code > Add account. The file contains your API key."
 }
