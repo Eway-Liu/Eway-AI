@@ -124,6 +124,10 @@ export function SidebarModulesSection({
       },
     },
     personal: {
+      referrals: {
+        title: t('Referral Program'),
+        description: t('Your Referral Link'),
+      },
       topup: {
         title: t('Wallet'),
         description: t('Top up balance and view billing history.'),

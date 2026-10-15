@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createInstance } from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { expect, it, vi } from 'vitest'
@@ -169,4 +169,29 @@ it('shows only earned rewards and invite count in the Chinese statistics', async
   expect(screen.getByText('邀请数')).toBeVisible()
   expect(screen.queryByText('待确认')).not.toBeInTheDocument()
   expect(screen.queryByText('总收入')).not.toBeInTheDocument()
+})
+
+it('shows and separately copies the invitation code and the full invitation link', async () => {
+  const i18n = createInstance()
+  await i18n.use(initReactI18next).init({ lng: 'zh', resources: { zh } })
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText },
+  })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <AffiliateRewardsCard
+        user={null}
+        affiliateCode='code123'
+        affiliateLink={affiliateLink}
+        onTransfer={vi.fn()}
+      />
+    </I18nextProvider>
+  )
+  expect(screen.getByRole('textbox', { name: '邀请码' })).toHaveValue('code123')
+  fireEvent.click(screen.getByRole('button', { name: '复制邀请码' }))
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('code123'))
+  fireEvent.click(screen.getByRole('button', { name: '复制推荐链接' }))
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(affiliateLink))
 })

@@ -85,6 +85,7 @@ describe('security sidebar visibility', () => {
         ?.items.map((item) => item.title)
     ).toEqual([
       'Wallet',
+      'Referral Program',
       'Buy Redemption Codes',
       'Profile',
       'Security & Access',
@@ -198,7 +199,7 @@ describe('redemption shop sidebar', () => {
       throw new Error('Wallet and shop navigation must exist')
     }
     expect(items.indexOf(shop)).toBe(
-      items.findIndex((item) => item.url === '/wallet') + 1
+      items.findIndex((item) => item.url === '/referrals') + 1
     )
     expect(checkIsActive('/redeem-shop', shop)).toBe(true)
     expect(checkIsActive('/redeem-shop', wallet)).toBe(false)
@@ -214,5 +215,31 @@ describe('redemption shop sidebar', () => {
         .flatMap((group) => group.items)
         .some((item) => item.url === '/redeem-shop')
     ).toBe(false)
+  })
+})
+
+describe('referral sidebar', () => {
+  it('shows the independent personal page after wallet for legacy configurations', () => {
+    const { result } = sidebarFor({ personal: { enabled: true, topup: true } })
+    const items = result.current.find((g) => g.id === 'personal')?.items ?? []
+    expect(
+      items[items.findIndex((i) => i.url === '/wallet') + 1]
+    ).toMatchObject({ title: 'Referral Program', url: '/referrals' })
+  })
+  it.each([
+    [{ personal: { enabled: true, referrals: false } }, undefined],
+    [undefined, { personal: { enabled: true, referrals: false } }],
+    [{ personal: { enabled: false } }, undefined],
+  ])('honors independent referral visibility (%j, %j)', (admin, user) => {
+    const { result } = sidebarFor(admin, user)
+    expect(
+      result.current.flatMap((g) => g.items).some((i) => i.url === '/referrals')
+    ).toBe(false)
+  })
+  it('keeps referrals visible when wallet is hidden', () => {
+    const { result } = sidebarFor({ personal: { enabled: true, topup: false } })
+    expect(
+      result.current.flatMap((g) => g.items).some((i) => i.url === '/referrals')
+    ).toBe(true)
   })
 })

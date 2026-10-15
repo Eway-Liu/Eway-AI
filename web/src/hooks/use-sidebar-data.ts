@@ -32,6 +32,7 @@ import {
   ServerCog,
   Settings,
   ShieldCheck,
+  Share2,
   ShoppingBag,
   Ticket,
   User,
@@ -117,6 +118,7 @@ export function useSidebarData(): SidebarData {
             url: '/wallet',
             icon: Wallet,
           },
+          { title: t('Referral Program'), url: '/referrals', icon: Share2 },
           {
             title: t('Buy Redemption Codes'),
             url: '/redeem-shop',

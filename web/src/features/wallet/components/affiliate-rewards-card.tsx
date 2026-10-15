@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatQuota } from '@/lib/format'
 
@@ -32,6 +33,7 @@ import type { UserWalletData } from '../types'
 
 interface AffiliateRewardsCardProps {
   user: UserWalletData | null
+  affiliateCode?: string
   affiliateLink: string
   onTransfer: () => void
   complianceConfirmed?: boolean
@@ -40,6 +42,7 @@ interface AffiliateRewardsCardProps {
 
 export function AffiliateRewardsCard({
   user,
+  affiliateCode,
   affiliateLink,
   onTransfer,
   complianceConfirmed = true,
@@ -118,23 +121,45 @@ export function AffiliateRewardsCard({
           ))}
         </div>
 
-        <div className='flex min-w-0 flex-wrap items-center gap-2'>
-          <div className='flex min-w-0 flex-1 basis-48 items-center gap-2'>
-            <Input
-              value={affiliateLink}
-              aria-label={t('Your Referral Link')}
-              readOnly
-              className='border-muted bg-background/70 h-9 min-w-0 flex-1 font-mono text-xs'
-            />
-            <CopyButton
-              value={affiliateLink}
-              variant='outline'
-              className='bg-background size-9 shrink-0'
-              iconClassName='size-4'
-              tooltip={t('Copy referral link')}
-              aria-label={t('Copy referral link')}
-            />
-          </div>
+        <div className='grid min-w-0 gap-4'>
+          {[
+            ...(affiliateCode
+              ? [
+                  {
+                    label: t('Invitation Code'),
+                    value: affiliateCode,
+                    copyLabel: t('Copy invitation code'),
+                    id: 'referral-code',
+                  },
+                ]
+              : []),
+            {
+              label: t('Your Referral Link'),
+              value: affiliateLink,
+              copyLabel: t('Copy referral link'),
+              id: 'referral-link',
+            },
+          ].map(({ label, value, copyLabel, id }) => (
+            <div key={id} className='grid min-w-0 gap-2'>
+              <Label htmlFor={id}>{label}</Label>
+              <div className='flex min-w-0 items-center gap-2'>
+                <Input
+                  id={id}
+                  value={value}
+                  readOnly
+                  className='border-muted bg-background/70 h-10 min-w-0 flex-1 font-mono text-sm'
+                />
+                <CopyButton
+                  value={value}
+                  variant='outline'
+                  className='bg-background size-10 shrink-0'
+                  iconClassName='size-4'
+                  tooltip={copyLabel}
+                  aria-label={copyLabel}
+                />
+              </div>
+            </div>
+          ))}
           {hasRewards && (
             <Button
               onClick={onTransfer}
