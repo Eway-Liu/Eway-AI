@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/textproto"
 	"regexp"
 	"strings"
@@ -21,8 +22,10 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/oauth"
+	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
@@ -651,7 +654,7 @@ func TestSecurityAccountEmailResendAndAttemptLimit(t *testing.T) {
 	_, identity := setupSecurityEnrollmentTest(t)
 	mailbox := newSecurityMailbox(t)
 	flow := startSecurityEmailBinding(t, identity, "new@example.com", service.VerificationMethodPassword)
-	_, err := service.ResendAccountEmailBinding(identity, flow.FlowToken)
+	_, err := service.ResendAccountEmailBinding(identity, flow.FlowToken, "")
 	assert.ErrorIs(t, err, model.ErrEmailBindingResendWait)
 	_, err = service.FinishEmailBinding(identity, flow.FlowToken, "invalid", "")
 	assert.ErrorIs(t, err, model.ErrEmailBindingCodeInvalid)
@@ -662,7 +665,7 @@ func TestSecurityAccountEmailResendAndAttemptLimit(t *testing.T) {
 	payload, err := common.Marshal(state)
 	require.NoError(t, err)
 	require.NoError(t, model.DB.Model(stored).Update("payload", string(payload)).Error)
-	replacement, err := service.ResendAccountEmailBinding(identity, flow.FlowToken)
+	replacement, err := service.ResendAccountEmailBinding(identity, flow.FlowToken, "")
 	require.NoError(t, err)
 	assert.Equal(t, flow.ExpiresAt, replacement.ExpiresAt)
 	_, state, err = model.GetEmailBinding(identity, flow.FlowToken)
@@ -680,6 +683,63 @@ func TestSecurityAccountEmailResendAndAttemptLimit(t *testing.T) {
 	}
 	_, err = service.FinishEmailBinding(identity, flow.FlowToken, mailbox.code(t, flow.Email), "")
 	assert.ErrorIs(t, err, model.ErrEmailBindingLocked)
+}
+
+// Account mail keeps the custom template and saved-language/site-default
+// fallback after the upstream notification signatures change.
+func TestSecurityAccountMailsFollowTheOwnersLanguage(t *testing.T) {
+	user, identity := setupSecurityEnrollmentTest(t)
+	mailbox := newSecurityMailbox(t)
+	previousDefault := common.DefaultLanguage
+	common.DefaultLanguage = "zh-CN"
+	t.Cleanup(func() { common.DefaultLanguage = previousDefault })
+	mails := func(receiver string) string {
+		mailbox.mutex.Lock()
+		defer mailbox.mutex.Unlock()
+		return strings.Join(mailbox.mail[receiver], "\n")
+	}
+	saveLanguage := func(language string) {
+		setting, err := common.Marshal(dto.UserSetting{Language: language})
+		require.NoError(t, err)
+		require.NoError(t, model.DB.Model(user).Update("setting", string(setting)).Error)
+	}
+	saveLanguage("zhCN")
+	require.NoError(t, model.DB.Model(user).Update("email", "previous@example.com").Error)
+	flow := startSecurityEmailBinding(t, identity, "new@example.com", service.VerificationMethodPassword)
+	request, err := common.Marshal(map[string]string{"flow_token": flow.FlowToken, "new_code": mailbox.code(t, flow.Email), "old_code": mailbox.code(t, "previous@example.com")})
+	require.NoError(t, err)
+	response := securityEnrollmentRequest("POST", "/api/oauth/email/bind", string(request), "", identity, EmailBind)
+	require.Contains(t, response.Body.String(), `"success":true`)
+	assert.Contains(t, mails("new@example.com"), "请使用下方验证码，确认将此邮箱绑定至您的账户。")
+	assert.Contains(t, mails("new@example.com"), "新邮箱已确认")
+	assert.Contains(t, mails("previous@example.com"), "您的账户申请了更换邮箱。请使用下方验证码确认更换当前邮箱。")
+	assert.Contains(t, mails("previous@example.com"), "账户邮箱已更换")
+	assert.Contains(t, mails("new@example.com"), `class="mail-card"`)
+	assert.Contains(t, mails("previous@example.com"), `class="mail-card"`)
+	for _, tc := range []struct {
+		name, saved, siteDefault, acceptLanguage, receiver, want string
+	}{
+		{"site default over browser language", "", "zh-CN", "zh-TW", "site@example.com", "已绑定登录账户：&lt;b&gt;Corp&lt;/b&gt;"},
+		{"saved language over site and browser", "en", "zh-CN", "zh-TW", "en@example.com", "Login account linked: &lt;b&gt;Corp&lt;/b&gt;"},
+		{"saved traditional Chinese", "zhTW", "zh-CN", "en", "tw@example.com", "已綁定登入帳戶：&lt;b&gt;Corp&lt;/b&gt;"},
+		{"empty saved language uses site default", "", "zh-CN", "", "default@example.com", "已绑定登录账户：&lt;b&gt;Corp&lt;/b&gt;"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			saveLanguage(tc.saved)
+			common.DefaultLanguage = tc.siteDefault
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/oauth/github", nil)
+			if tc.acceptLanguage != "" {
+				c.Request.Header.Set("Accept-Language", tc.acceptLanguage)
+			}
+			lang := service.AccountMailLanguage(c, user.Id)
+			require.NoError(t, service.NotifyAccountSecurityChange(lang, tc.receiver, i18n.MsgSecurityEventLoginLinked, map[string]any{"Provider": "<b>Corp</b>"}))
+			message := mails(tc.receiver)
+			assert.Contains(t, message, tc.want)
+			assert.Contains(t, message, `class="mail-card"`)
+			assert.NotContains(t, message, "<b>Corp</b>")
+		})
+	}
 }
 
 func TestSecurityAccountEmailConcurrentClaimsHaveOneOwner(t *testing.T) {

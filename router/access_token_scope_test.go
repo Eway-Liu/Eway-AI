@@ -69,6 +69,7 @@ var accessTokenExemptRoutes = []string{
 
 	// API key authentication (TokenAuthReadOnly).
 	"GET /api/usage/token/",
+	"GET /api/cockpit-tools/token-profile",
 	"GET /api/log/token",
 }
 

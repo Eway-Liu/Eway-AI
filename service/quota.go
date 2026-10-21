@@ -484,49 +484,54 @@ func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, pre
 }
 
 func checkAndSendQuotaNotify(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int) {
-	gopool.Go(func() {
-		userSetting := relayInfo.UserSetting
-		switch userSetting.NotifyType {
-		case "", dto.NotifyTypeEmail:
-			if userSetting.NotificationEmail == "" && relayInfo.UserEmail == "" {
-				return
-			}
-		case dto.NotifyTypeWebhook:
-			if userSetting.WebhookUrl == "" {
-				return
-			}
-		case dto.NotifyTypeBark:
-			if userSetting.BarkUrl == "" {
-				return
-			}
-		case dto.NotifyTypeGotify:
-			if userSetting.GotifyUrl == "" || userSetting.GotifyToken == "" {
-				return
-			}
-		default:
+	gopool.Go(func() { sendWalletQuotaReminder(relayInfo, quota, preConsumedQuota) })
+}
+
+func sendWalletQuotaReminder(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int) {
+	userSetting := relayInfo.UserSetting
+	if !common.QuotaRemindEnabled || (userSetting.QuotaWarningEnabled != nil && !*userSetting.QuotaWarningEnabled) {
+		return
+	}
+	switch userSetting.NotifyType {
+	case "", dto.NotifyTypeEmail:
+		if userSetting.NotificationEmail == "" && relayInfo.UserEmail == "" {
 			return
 		}
-		remaining := relayInfo.UserQuota - (quota + preConsumedQuota)
-		claim, err := model.ClaimQuotaWarning(relayInfo.UserId, remaining, model.GetQuotaWarningThreshold(userSetting))
-		if err != nil {
+	case dto.NotifyTypeWebhook:
+		if userSetting.WebhookUrl == "" {
+			return
+		}
+	case dto.NotifyTypeBark:
+		if userSetting.BarkUrl == "" {
+			return
+		}
+	case dto.NotifyTypeGotify:
+		if userSetting.GotifyUrl == "" || userSetting.GotifyToken == "" {
+			return
+		}
+	default:
+		return
+	}
+	remaining := relayInfo.UserQuota - (quota + preConsumedQuota)
+	claim, err := model.ClaimQuotaWarning(relayInfo.UserId, remaining, model.GetQuotaWarningThreshold(userSetting))
+	if err != nil {
+		common.SysError(common.LogText("failed to send quota notify to user %d: %s", relayInfo.UserId, err.Error()))
+		return
+	}
+	if claim == "" {
+		return
+	}
+	lang := userSetting.Language
+	prompt := i18n.Translate(lang, i18n.MsgNotifyQuotaLowTitle)
+	content, values := quotaNotifyContent(lang, userSetting.NotifyType, prompt, logger.FormatQuota(remaining))
+	// The persistent claim replaces time-based throttling for wallet
+	// warnings, so each recovered balance can start a new warning cycle.
+	if err := sendUserNotification(relayInfo.UserId, relayInfo.UserEmail, userSetting, dto.NewNotify(dto.NotifyTypeQuotaExceed, prompt, content, values)); err != nil {
+		common.SysError(common.LogText("failed to send quota notify to user %d: %s", relayInfo.UserId, err.Error()))
+		if err := model.ReleaseQuotaWarning(relayInfo.UserId, claim); err != nil {
 			common.SysError(common.LogText("failed to send quota notify to user %d: %s", relayInfo.UserId, err.Error()))
-			return
 		}
-		if claim == "" {
-			return
-		}
-		lang := userSetting.Language
-		prompt := i18n.Translate(lang, i18n.MsgNotifyQuotaLowTitle)
-		content, values := quotaNotifyContent(lang, userSetting.NotifyType, prompt, logger.FormatQuota(remaining))
-		// The persistent claim replaces time-based throttling for wallet
-		// warnings, so each recovered balance can start a new warning cycle.
-		if err := sendUserNotification(relayInfo.UserId, relayInfo.UserEmail, userSetting, dto.NewNotify(dto.NotifyTypeQuotaExceed, prompt, content, values)); err != nil {
-			common.SysError(common.LogText("failed to send quota notify to user %d: %s", relayInfo.UserId, err.Error()))
-			if err := model.ReleaseQuotaWarning(relayInfo.UserId, claim); err != nil {
-				common.SysError(common.LogText("failed to send quota notify to user %d: %s", relayInfo.UserId, err.Error()))
-			}
-		}
-	})
+	}
 }
 
 func checkAndSendSubscriptionQuotaNotify(relayInfo *relaycommon.RelayInfo) {
@@ -539,14 +544,10 @@ func checkAndSendSubscriptionQuotaNotify(relayInfo *relaycommon.RelayInfo) {
 		}
 
 		userSetting := relayInfo.UserSetting
-		threshold := common.QuotaRemindThreshold
-		if userSetting.QuotaWarningThreshold != 0 {
-			threshold = int(userSetting.QuotaWarningThreshold)
-		}
-
+		usedBefore := relayInfo.SubscriptionAmountUsedAfterPreConsume - relayInfo.SubscriptionPreConsumed
 		usedAfter := relayInfo.SubscriptionAmountUsedAfterPreConsume + relayInfo.SubscriptionPostDelta
 		remaining := relayInfo.SubscriptionAmountTotal - usedAfter
-		if remaining >= int64(threshold) {
+		if !quotaReminderDue(userSetting, relayInfo.SubscriptionAmountTotal-usedBefore, remaining) {
 			return
 		}
 
@@ -557,6 +558,26 @@ func checkAndSendSubscriptionQuotaNotify(relayInfo *relaycommon.RelayInfo) {
 			common.SysError(common.LogText("failed to send subscription quota notify to user %d: %s", relayInfo.UserId, err.Error()))
 		}
 	})
+}
+
+// quotaReminderDue reports whether a subscription charge crossing its
+// threshold earns a low-balance reminder. Wallets use durable claims. The site
+// and the user must both have reminders on, and the charge must cross the
+// user's threshold, or the site default when the user set none. A balance
+// already below the threshold earns nothing more until a top-up lifts it back
+// above, so a user gets one reminder per drop.
+func quotaReminderDue(userSetting dto.UserSetting, before int64, after int64) bool {
+	if !common.QuotaRemindEnabled {
+		return false
+	}
+	if userSetting.QuotaWarningEnabled != nil && !*userSetting.QuotaWarningEnabled {
+		return false
+	}
+	threshold := float64(common.QuotaRemindThreshold)
+	if userSetting.QuotaWarningThreshold != 0 {
+		threshold = userSetting.QuotaWarningThreshold
+	}
+	return float64(before) >= threshold && float64(after) < threshold
 }
 
 // quotaNotifyContent renders a low-quota notice in the user's saved language.

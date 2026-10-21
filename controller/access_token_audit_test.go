@@ -70,6 +70,31 @@ func auditRequest(router http.Handler, method, path, token string) *httptest.Res
 	return response
 }
 
+func TestWalletHistoryAccessPreservesLegacyAndRequiresWalletScope(t *testing.T) {
+	user, legacy := setupAccessTokenAudit(t)
+	wallet, _ := createScopedAccessToken(t, user.Id, 0, "wallet:read")
+	profile, _ := createScopedAccessToken(t, user.Id, 0, "profile:read")
+	router := gin.New()
+	router.GET("/api/user/wallet/logs", middleware.UserAuth(), GetWalletLogs)
+	for _, tc := range []struct {
+		name, credential string
+		status           int
+	}{
+		{"existing legacy client", legacy, http.StatusOK},
+		{"wallet read grant", wallet, http.StatusOK},
+		{"unrelated grant", profile, http.StatusForbidden},
+		{"anonymous", "", http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := auditRequest(router, http.MethodGet, "/api/user/wallet/logs", tc.credential)
+			require.Equal(t, tc.status, response.Code, response.Body.String())
+			if tc.status == http.StatusOK {
+				assert.Contains(t, response.Body.String(), "Invalid wallet log filters", "authorized requests reach the actual wallet handler")
+			}
+		})
+	}
+}
+
 // newAccessTokenTestRouter mirrors the production paths, so the access token
 // route rules keyed by gin full path apply unchanged.
 func newAccessTokenTestRouter() *gin.Engine {

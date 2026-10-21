@@ -14,7 +14,63 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"gorm.io/gorm/schema"
 )
+
+// Upgrading the token table must not expose an existing owner's wallet or
+// lose custom limits. A second migration must preserve explicit false values.
+func TestTokenQuotaQueryUpgradeDatabaseMatrix(t *testing.T) {
+	for _, engine := range []string{"sqlite", "mysql", "postgres"} {
+		for _, legacy := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/legacy=%v", engine, legacy), func(t *testing.T) {
+				var driver gorm.Dialector = sqlite.Open(":memory:")
+				if engine != "sqlite" {
+					dsn := os.Getenv("TEST_" + strings.ToUpper(engine) + "_DSN")
+					if dsn == "" {
+						t.Skip("isolated " + engine + " test database is not configured")
+					}
+					if engine == "mysql" {
+						driver = mysql.Open(dsn)
+					} else {
+						driver = postgres.New(postgres.Config{DSN: dsn, PreferSimpleProtocol: true})
+					}
+				}
+				db, err := gorm.Open(driver, &gorm.Config{NamingStrategy: schema.NamingStrategy{TablePrefix: fmt.Sprintf("rc45_%d_", time.Now().UnixNano())}})
+				require.NoError(t, err)
+				sqlDB, err := db.DB()
+				require.NoError(t, err)
+				t.Cleanup(func() {
+					require.NoError(t, db.Migrator().DropTable(&Token{}))
+					require.NoError(t, sqlDB.Close())
+				})
+				require.NoError(t, db.AutoMigrate(&Token{}))
+				old := Token{UserId: 123, Key: "preserved-custom-token", Name: "custom limit", RemainQuota: 4567, UsedQuota: 89, AutoGroups: `["custom"]`}
+				require.NoError(t, db.Create(&old).Error)
+				if legacy {
+					require.NoError(t, db.Migrator().DropColumn(&Token{}, "allow_user_quota_query"))
+					require.False(t, db.Migrator().HasColumn(&Token{}, "allow_user_quota_query"))
+				}
+				for range 2 {
+					require.NoError(t, db.AutoMigrate(&Token{}))
+					var restored Token
+					require.NoError(t, db.First(&restored, old.Id).Error)
+					assert.False(t, restored.AllowUserQuotaQuery)
+					assert.Equal(t, "custom limit", restored.Name)
+					assert.Equal(t, 4567, restored.RemainQuota)
+					assert.Equal(t, 89, restored.UsedQuota)
+					assert.Equal(t, `["custom"]`, restored.AutoGroups)
+				}
+				created := Token{UserId: 123, Key: "new-quota-query-token", AllowUserQuotaQuery: true}
+				require.NoError(t, db.Create(&created).Error)
+				require.NoError(t, db.Model(&created).Update("allow_user_quota_query", false).Error)
+				require.NoError(t, db.AutoMigrate(&Token{}))
+				var restored Token
+				require.NoError(t, db.First(&restored, created.Id).Error)
+				assert.False(t, restored.AllowUserQuotaQuery, "a restart must not turn a saved false back on")
+			})
+		}
+	}
+}
 
 func requireTokenConstraintExists(t *testing.T, db *gorm.DB, constraintName string) {
 	t.Helper()
