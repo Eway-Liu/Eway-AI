@@ -16,286 +16,153 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  ThemeCustomizationProvider,
-  useThemeCustomization,
-} from '@/context/theme-customization-provider'
+import { ThemeSwitch } from '@/components/theme-switch'
 import { ThemeProvider, useTheme } from '@/context/theme-provider'
 import { initializeFrontendCache } from '@/lib/frontend-cache'
 
-const savedPreferences = {
-  'newapi:theme:v1:mode': 'dark',
-  'newapi:theme:v1:preset': 'rose-garden',
-  'newapi:theme:v1:font': 'serif',
-  'newapi:theme:v1:radius': 'lg',
-  'newapi:theme:v1:scale': 'sm',
-  'newapi:theme:v1:content-layout': 'centered',
+let systemDark = false
+const listeners = new Set<() => void>()
+function SystemChange(dark: boolean) {
+  systemDark = dark
+  listeners.forEach((listener) => listener())
 }
-
-function ThemeControls() {
+function Mode() {
   const theme = useTheme()
-  const customization = useThemeCustomization()
-
-  return (
-    <>
-      <output aria-label='Theme mode'>{theme.theme}</output>
-      <button type='button' onClick={() => customization.setFont('sans')}>
-        Sans font
-      </button>
-      <button type='button' onClick={() => customization.setFont('default')}>
-        Auto font
-      </button>
-      <button
-        type='button'
-        onClick={() => customization.setPreset('anthropic')}
-      >
-        Anthropic preset
-      </button>
-      <button type='button' onClick={() => customization.setPreset('default')}>
-        Default preset
-      </button>
-      <button
-        type='button'
-        onClick={() => {
-          theme.setTheme('dark')
-          customization.setPreset('rose-garden')
-          customization.setFont('serif')
-          customization.setRadius('lg')
-          customization.setScale('sm')
-          customization.setContentLayout('centered')
-        }}
-      >
-        Customize
-      </button>
-      <button
-        type='button'
-        onClick={() => {
-          theme.resetTheme()
-          customization.resetCustomization()
-        }}
-      >
-        Reset
-      </button>
-    </>
-  )
+  return <output aria-label='Theme mode'>{theme.theme}</output>
 }
-
-function ThemeFixture() {
+function Fixture() {
   return (
     <ThemeProvider>
-      <ThemeCustomizationProvider>
-        <ThemeControls />
-      </ThemeCustomizationProvider>
+      <ThemeSwitch />
+      <Mode />
     </ThemeProvider>
   )
 }
 
 beforeEach(() => {
   localStorage.clear()
+  systemDark = false
+  listeners.clear()
+  vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    get matches() {
+      return systemDark
+    },
+    media: query,
+    onchange: null,
+    addListener: (listener: () => void) => listeners.add(listener),
+    removeListener: (listener: () => void) => listeners.delete(listener),
+    addEventListener: (
+      _type: string,
+      listener: EventListenerOrEventListenerObject
+    ) => listeners.add(listener as () => void),
+    removeEventListener: (
+      _type: string,
+      listener: EventListenerOrEventListenerObject
+    ) => listeners.delete(listener as () => void),
+    dispatchEvent: () => true,
+  }))
 })
-
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   localStorage.clear()
-  for (const cookie of document.cookie.split(';')) {
-    const name = cookie.trim().split('=')[0]
-    document.cookie = `${name}=; path=/; max-age=0`
-  }
-  document.documentElement.classList.remove('light', 'dark')
-  for (const name of document.body.getAttributeNames()) {
-    if (name.startsWith('data-theme-')) document.body.removeAttribute(name)
-  }
+  listeners.clear()
+  document.documentElement.className = ''
+  document.documentElement.style.colorScheme = ''
+  document.body.removeAttribute('data-theme-preset')
 })
 
-describe('theme preference persistence', () => {
-  it('starts with defaults when only shared legacy theme cookies exist', () => {
-    document.cookie = 'theme_preset=ocean-breeze; path=/'
-    document.cookie = 'vite-ui-theme=dark; path=/'
-    document.cookie = 'theme_font=serif; path=/'
-    document.cookie = 'theme_radius=xl; path=/'
-    document.cookie = 'theme_scale=lg; path=/'
-    document.cookie = 'theme_content_layout=centered; path=/'
-
-    render(<ThemeFixture />)
-
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('system')
-    expect(document.documentElement).toHaveClass('light')
-    expect(document.body).not.toHaveAttribute('data-theme-preset')
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
-    expect(document.body).not.toHaveAttribute('data-theme-radius')
-    expect(document.body).not.toHaveAttribute('data-theme-scale')
-    expect(document.body).toHaveAttribute('data-theme-content-layout', 'full')
+describe('light, dark and system modes', () => {
+  it('offers exactly three mutually exclusive modes', async () => {
+    render(<Fixture />)
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle theme' }))
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(3)
+    expect(
+      screen.getByRole('menuitemradio', { name: 'Follow system' })
+    ).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByText('Theme preset')).not.toBeInTheDocument()
   })
 
-  it('restores all customized preferences after remounting without writing cookies', async () => {
-    const user = userEvent.setup()
-    const first = render(<ThemeFixture />)
-
-    await user.click(screen.getByRole('button', { name: 'Customize' }))
-    first.unmount()
-    render(<ThemeFixture />)
-
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('dark')
-    expect(document.documentElement).toHaveClass('dark')
-    expect(document.body).toHaveAttribute('data-theme-preset', 'rose-garden')
-    expect(document.body).toHaveAttribute('data-theme-font', 'serif')
-    expect(document.body).toHaveAttribute('data-theme-radius', 'lg')
-    expect(document.body).toHaveAttribute('data-theme-scale', 'sm')
-    expect(document.body).toHaveAttribute(
-      'data-theme-content-layout',
-      'centered'
-    )
-    for (const [key, value] of Object.entries(savedPreferences)) {
-      expect(localStorage.getItem(key)).toBe(value)
+  it('removes obsolete style preferences while preserving the saved mode and unrelated data', () => {
+    const obsolete = ['preset', 'font', 'radius', 'scale', 'content-layout']
+    for (const key of obsolete) {
+      localStorage.setItem(`newapi:theme:v1:${key}`, 'old')
     }
-    expect(document.cookie).toBe('')
-  })
-
-  it('keeps a reset after remounting even when the legacy ocean cookie remains', async () => {
-    for (const [key, value] of Object.entries(savedPreferences)) {
-      localStorage.setItem(key, value)
-    }
+    localStorage.setItem('newapi:theme:v1:mode', 'dark')
     localStorage.setItem('unrelated-preference', 'keep')
-    document.cookie = 'theme_preset=ocean-breeze; path=/'
-    const user = userEvent.setup()
-    const first = render(<ThemeFixture />)
-
-    await user.click(screen.getByRole('button', { name: 'Reset' }))
-    first.unmount()
-    render(<ThemeFixture />)
-
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('system')
-    expect(document.documentElement).toHaveClass('light')
+    document.body.setAttribute('data-theme-preset', 'rose-garden')
+    document.documentElement.classList.add('font-manrope')
+    render(<Fixture />)
+    expect(document.documentElement).toHaveClass('dark')
+    expect(document.documentElement).not.toHaveClass('font-manrope')
     expect(document.body).not.toHaveAttribute('data-theme-preset')
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
-    expect(document.body).not.toHaveAttribute('data-theme-radius')
-    expect(document.body).not.toHaveAttribute('data-theme-scale')
-    expect(document.body).toHaveAttribute('data-theme-content-layout', 'full')
-    for (const key of Object.keys(savedPreferences)) {
-      expect(localStorage.getItem(key)).toBeNull()
+    for (const key of obsolete) {
+      expect(localStorage.getItem(`newapi:theme:v1:${key}`)).toBeNull()
     }
+    expect(localStorage.getItem('newapi:theme:v1:mode')).toBe('dark')
     expect(localStorage.getItem('unrelated-preference')).toBe('keep')
-    expect(document.cookie).toContain('theme_preset=ocean-breeze')
+  })
+
+  it('follows system changes and updates native control color scheme', () => {
+    render(<Fixture />)
+    expect(document.documentElement).toHaveClass('light')
+    act(() => SystemChange(true))
+    expect(document.documentElement).toHaveClass('dark')
+    expect(document.documentElement.style.colorScheme).toBe('dark')
+    act(() => SystemChange(false))
+    expect(document.documentElement).toHaveClass('light')
+    expect(document.documentElement.style.colorScheme).toBe('light')
+  })
+
+  it('restores an explicit mode after remounting and ignores system changes', async () => {
+    const user = userEvent.setup()
+    const first = render(<Fixture />)
+    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+    await user.click(screen.getByRole('menuitemradio', { name: 'Dark' }))
+    first.unmount()
+    render(<Fixture />)
+    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('dark')
+    expect(localStorage.getItem('newapi:theme:v1:mode')).toBe('dark')
+    SystemChange(false)
+    expect(document.documentElement).toHaveClass('dark')
   })
 
   it.each(['', 'unknown'])(
-    'uses defaults when stored preferences are %j',
+    'falls back to system for the invalid stored mode %j',
     (value) => {
-      for (const key of Object.keys(savedPreferences)) {
-        localStorage.setItem(key, value)
-      }
-
-      render(<ThemeFixture />)
-
+      localStorage.setItem('newapi:theme:v1:mode', value)
+      systemDark = true
+      render(<Fixture />)
       expect(screen.getByLabelText('Theme mode')).toHaveTextContent('system')
-      expect(document.body).not.toHaveAttribute('data-theme-preset')
-      expect(document.body).toHaveAttribute('data-theme-font', 'system')
-      expect(document.body).not.toHaveAttribute('data-theme-radius')
-      expect(document.body).not.toHaveAttribute('data-theme-scale')
-      expect(document.body).toHaveAttribute('data-theme-content-layout', 'full')
+      expect(document.documentElement).toHaveClass('dark')
     }
   )
 
-  it('renders defaults when reading local storage fails', () => {
+  it('keeps mode selection usable when storage is unavailable', async () => {
     vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
-      throw new DOMException('Storage unavailable', 'SecurityError')
+      throw new Error('unavailable')
     })
-
-    render(<ThemeFixture />)
-
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('system')
-    expect(document.body).not.toHaveAttribute('data-theme-preset')
-  })
-
-  it('still applies and resets preferences when storage writes fail', async () => {
     vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
-      throw new DOMException('Storage full', 'QuotaExceededError')
+      throw new Error('unavailable')
     })
     vi.spyOn(localStorage, 'removeItem').mockImplementation(() => {
-      throw new DOMException('Storage unavailable', 'SecurityError')
+      throw new Error('unavailable')
     })
-    const user = userEvent.setup()
-    render(<ThemeFixture />)
-
-    await user.click(screen.getByRole('button', { name: 'Customize' }))
-
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('dark')
-    expect(document.body).toHaveAttribute('data-theme-preset', 'rose-garden')
-
-    await user.click(screen.getByRole('button', { name: 'Reset' }))
-
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('system')
-    expect(document.body).not.toHaveAttribute('data-theme-preset')
+    render(<Fixture />)
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle theme' }))
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }))
+    expect(document.documentElement).toHaveClass('dark')
   })
 
-  it('preserves saved theme preferences during frontend cache initialization', () => {
-    for (const [key, value] of Object.entries(savedPreferences)) {
-      localStorage.setItem(key, value)
-    }
-    localStorage.setItem('stale-ui-cache', 'old')
-
+  it('retains the mode during frontend cache initialization', () => {
+    localStorage.setItem('newapi:theme:v1:mode', 'dark')
     initializeFrontendCache()
-    initializeFrontendCache()
-    render(<ThemeFixture />)
-
-    expect(screen.getByLabelText('Theme mode')).toHaveTextContent('dark')
-    expect(document.body).toHaveAttribute('data-theme-preset', 'rose-garden')
-    for (const [key, value] of Object.entries(savedPreferences)) {
-      expect(localStorage.getItem(key)).toBe(value)
-    }
-    expect(localStorage.getItem('stale-ui-cache')).toBeNull()
-  })
-})
-
-describe('theme font selection', () => {
-  it('keeps manually selected Sans after remounting and switching presets', async () => {
-    const user = userEvent.setup()
-    const first = render(<ThemeFixture />)
-
-    await user.click(screen.getByRole('button', { name: 'Sans font' }))
-    first.unmount()
-    render(<ThemeFixture />)
-
-    expect(document.body).toHaveAttribute('data-theme-font', 'sans')
-    expect(localStorage.getItem('newapi:theme:v1:font')).toBe('sans')
-
-    await user.click(screen.getByRole('button', { name: 'Anthropic preset' }))
-
-    expect(document.body).toHaveAttribute('data-theme-font', 'sans')
-  })
-
-  it('restores the browser font after selecting Auto and remounting', async () => {
-    localStorage.setItem('newapi:theme:v1:font', 'sans')
-    const user = userEvent.setup()
-    const first = render(<ThemeFixture />)
-
-    await user.click(screen.getByRole('button', { name: 'Auto font' }))
-
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
-    expect(localStorage.getItem('newapi:theme:v1:font')).toBeNull()
-
-    first.unmount()
-    render(<ThemeFixture />)
-
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
-  })
-
-  it('uses the preset font in Auto and restores the browser font on the default preset', async () => {
-    const user = userEvent.setup()
-    render(<ThemeFixture />)
-
-    await user.click(screen.getByRole('button', { name: 'Anthropic preset' }))
-
-    expect(document.body).toHaveAttribute('data-theme-font', 'serif')
-
-    await user.click(screen.getByRole('button', { name: 'Default preset' }))
-
-    expect(document.body).toHaveAttribute('data-theme-font', 'system')
-    expect(localStorage.getItem('newapi:theme:v1:font')).toBeNull()
+    render(<Fixture />)
+    expect(document.documentElement).toHaveClass('dark')
+    expect(localStorage.getItem('newapi:theme:v1:mode')).toBe('dark')
   })
 })

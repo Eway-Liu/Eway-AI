@@ -346,6 +346,10 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 	upstreamRequestId := c.GetString(common.UpstreamRequestIdKey)
 	createdAt := common.GetTimestamp()
 	other := params.Other
+	if other == nil {
+		other = NewLogOther()
+	}
+	other.SetAdmin("node_name", common.NodeName)
 	content := other.setContent(params.Content)
 	otherStr := other.JSONString()
 	// 判断是否需要记录 IP
@@ -427,6 +431,14 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 	}
 	createdAt := common.GetTimestamp()
 	other := params.Other
+	if other == nil {
+		other = NewLogOther()
+	}
+	nodeName := params.NodeName
+	if nodeName == "" {
+		nodeName = common.NodeName
+	}
+	other.SetAdmin("node_name", nodeName)
 	log := &Log{
 		UserId:    params.UserId,
 		Username:  username,
@@ -446,10 +458,6 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 		common.SysLog(common.LogText("failed to record task billing log: %s", err.Error()))
 	}
 	if params.LogType == LogTypeConsume && common.DataExportEnabled {
-		nodeName := params.NodeName
-		if nodeName == "" {
-			nodeName = common.NodeName
-		}
 		LogQuotaData(QuotaDataLogParams{
 			UserID:    params.UserId,
 			Username:  username,
@@ -503,7 +511,7 @@ func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
 		tx = tx.Where("logs.created_at >= ?", f.StartTimestamp)
 	}
 	if f.EndTimestamp != 0 {
-		tx = tx.Where("logs.created_at <= ?", f.EndTimestamp)
+		tx = tx.Where("logs.created_at < ?", f.EndTimestamp)
 	}
 	if f.Channel != 0 {
 		tx = tx.Where("logs.channel_id = ?", f.Channel)
@@ -697,7 +705,7 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 		tx = tx.Where("created_at >= ?", startTimestamp)
 	}
 	if endTimestamp != 0 {
-		tx = tx.Where("created_at <= ?", endTimestamp)
+		tx = tx.Where("created_at < ?", endTimestamp)
 	}
 	if tx, err = applyExplicitLogTextFilter(tx, "model_name", modelName); err != nil {
 		return stat, err
@@ -718,7 +726,8 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 	rpmTpmQuery = rpmTpmQuery.Where("type = ?", LogTypeConsume)
 
 	// 只统计最近60秒的rpm和tpm
-	rpmTpmQuery = rpmTpmQuery.Where("created_at >= ?", time.Now().Add(-60*time.Second).Unix())
+	now := time.Now().Unix()
+	rpmTpmQuery = rpmTpmQuery.Where("created_at >= ? AND created_at < ?", now-60, now)
 
 	// 执行查询
 	if err := tx.Scan(&stat).Error; err != nil {
@@ -751,7 +760,7 @@ func SumUsedToken(logType int, startTimestamp int64, endTimestamp int64, modelNa
 		tx = tx.Where("created_at >= ?", startTimestamp)
 	}
 	if endTimestamp != 0 {
-		tx = tx.Where("created_at <= ?", endTimestamp)
+		tx = tx.Where("created_at < ?", endTimestamp)
 	}
 	if modelName != "" {
 		tx = tx.Where("model_name = ?", modelName)

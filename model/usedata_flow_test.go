@@ -1,6 +1,14 @@
 package model
 
 import (
+	"errors"
+	"github.com/glebarez/sqlite"
+	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
@@ -10,6 +18,76 @@ import (
 func seedFlowQuotaData(t *testing.T, quotaData QuotaData) {
 	t.Helper()
 	require.NoError(t, DB.Create(&quotaData).Error)
+}
+
+func seedFlowConsumeLogs(t *testing.T, q QuotaData) {
+	t.Helper()
+	other := NewLogOther()
+	other.SetAdmin("node_name", q.NodeName)
+	for i := range q.Count {
+		quota, tokens := q.Quota/q.Count, q.TokenUsed/q.Count
+		if i == 0 {
+			quota += q.Quota % q.Count
+			tokens += q.TokenUsed % q.Count
+		}
+		require.NoError(t, LOG_DB.Create(&Log{UserId: q.UserID, Username: q.Username, ModelName: q.ModelName, CreatedAt: q.CreatedAt, Type: LogTypeConsume, Quota: quota, PromptTokens: tokens, Group: q.UseGroup, TokenId: q.TokenID, ChannelId: q.ChannelID, Other: other.JSONString()}).Error)
+	}
+}
+
+func TestUsageStatisticsReadsDurableLogsBeforeCacheFlush(t *testing.T) {
+	truncateTables(t)
+	// A stale hourly summary must not replace or duplicate retained detail.
+	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "gpt-a", CreatedAt: 3600, Count: 99, Quota: 999})
+	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "archive", CreatedAt: 0, Count: 2, Quota: 7})
+	for _, timestamp := range []int64{3660, 3700, 3799, 3800} {
+		require.NoError(t, DB.Create(&Log{UserId: 1, Username: "alice", ModelName: "gpt-a", CreatedAt: timestamp, Type: LogTypeConsume, Quota: 10, PromptTokens: 5, Group: "vip"}).Error)
+	}
+	rows, err := GetAllQuotaDates(3700, 3800, "")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, 2, rows[0].Count)
+	require.Equal(t, 20, rows[0].Quota)
+	flow, err := GetFlowQuotaData(3700, 3800, "", 1, common.RoleCommonUser)
+	require.NoError(t, err)
+	require.Len(t, flow, 1)
+	require.Equal(t, 20, flow[0].Quota)
+	rankings, err := GetRankingQuotaTotals(3700, 3800)
+	require.NoError(t, err)
+	require.Len(t, rankings, 1)
+	require.Equal(t, int64(10), rankings[0].TotalTokens)
+	rows, err = GetAllQuotaDates(0, 3800, "")
+	require.NoError(t, err)
+	var total int
+	for _, row := range rows {
+		total += row.Quota
+	}
+	require.Equal(t, 30, total, "never mix archives into retained log statistics")
+}
+
+func TestUsageRangesIncludeStartAndExcludeEnd(t *testing.T) {
+	truncateTables(t)
+	for _, timestamp := range []int64{3599, 3600, 7199, 7200} {
+		seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "gpt-a", UseGroup: "vip", CreatedAt: timestamp, Quota: 10, Count: 1, TokenUsed: 5})
+		require.NoError(t, DB.Create(&Log{UserId: 1, Username: "alice", ModelName: "gpt-a", CreatedAt: timestamp, Type: LogTypeConsume, Quota: 10, PromptTokens: 5, Group: "vip"}).Error)
+	}
+	rows, err := GetAllQuotaDates(3600, 7200, "")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, 2, rows[0].Count)
+	flow, err := GetFlowQuotaData(3600, 7200, "", 1, common.RoleCommonUser)
+	require.NoError(t, err)
+	require.Len(t, flow, 1)
+	require.Equal(t, 20, flow[0].Quota)
+	rankings, err := GetRankingQuotaTotals(3600, 7200)
+	require.NoError(t, err)
+	require.Len(t, rankings, 1)
+	require.Equal(t, int64(10), rankings[0].TotalTokens)
+	_, total, err := GetAllLogs(LogFilter{Type: LogTypeConsume, StartTimestamp: 3600, EndTimestamp: 7200}, 0, 20)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), total)
+	stat, err := SumUsedQuota(LogTypeConsume, 3600, 7200, "", "", "", 0, "")
+	require.NoError(t, err)
+	require.Equal(t, 20, stat.Quota)
 }
 
 func seedFlowLookupData(t *testing.T) {
@@ -25,7 +103,7 @@ func TestGetFlowQuotaDataUsesQuotaDataRoleSpecificDimensions(t *testing.T) {
 	truncateTables(t)
 	seedFlowLookupData(t)
 
-	seedFlowQuotaData(t, QuotaData{
+	seedFlowConsumeLogs(t, QuotaData{
 		UserID:    1,
 		Username:  "alice",
 		NodeName:  "node-a",
@@ -38,7 +116,7 @@ func TestGetFlowQuotaDataUsesQuotaDataRoleSpecificDimensions(t *testing.T) {
 		Quota:     100,
 		TokenUsed: 40,
 	})
-	seedFlowQuotaData(t, QuotaData{
+	seedFlowConsumeLogs(t, QuotaData{
 		UserID:    1,
 		Username:  "alice",
 		NodeName:  "node-a",
@@ -51,7 +129,7 @@ func TestGetFlowQuotaDataUsesQuotaDataRoleSpecificDimensions(t *testing.T) {
 		Quota:     50,
 		TokenUsed: 20,
 	})
-	seedFlowQuotaData(t, QuotaData{
+	seedFlowConsumeLogs(t, QuotaData{
 		UserID:    1,
 		Username:  "alice",
 		NodeName:  "node-a",
@@ -64,7 +142,7 @@ func TestGetFlowQuotaDataUsesQuotaDataRoleSpecificDimensions(t *testing.T) {
 		Quota:     25,
 		TokenUsed: 10,
 	})
-	seedFlowQuotaData(t, QuotaData{
+	seedFlowConsumeLogs(t, QuotaData{
 		UserID:    2,
 		Username:  "bob",
 		NodeName:  "node-b",
@@ -77,7 +155,7 @@ func TestGetFlowQuotaDataUsesQuotaDataRoleSpecificDimensions(t *testing.T) {
 		Quota:     70,
 		TokenUsed: 30,
 	})
-	seedFlowQuotaData(t, QuotaData{
+	seedFlowConsumeLogs(t, QuotaData{
 		UserID:    1,
 		Username:  "alice",
 		ModelName: "legacy",
@@ -190,4 +268,124 @@ func TestLogQuotaDataSplitsRowsByUseGroupTokenChannelAndNode(t *testing.T) {
 	require.Equal(t, 60, rows[0].TokenUsed)
 	require.Equal(t, "default", rows[1].UseGroup)
 	require.Equal(t, 25, rows[1].Quota)
+}
+
+func TestSaveQuotaDataCacheRetainsFailedBatchAndRetries(t *testing.T) {
+	truncateTables(t)
+	CacheQuotaDataLock.Lock()
+	CacheQuotaData = make(map[string]*QuotaData)
+	CacheQuotaDataLock.Unlock()
+	t.Cleanup(func() {
+		CacheQuotaDataLock.Lock()
+		CacheQuotaData = make(map[string]*QuotaData)
+		CacheQuotaDataLock.Unlock()
+	})
+	for _, modelName := range []string{"gpt-a", "gpt-b"} {
+		seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: modelName, CreatedAt: 3600, Quota: 10, Count: 1})
+		LogQuotaData(QuotaDataLogParams{UserID: 1, Username: "alice", ModelName: modelName, CreatedAt: 3700, Quota: 25, TokenUsed: 5})
+	}
+	const callback = "test:fail_quota_flush"
+	writes := 0
+	require.NoError(t, DB.Callback().Update().Before("gorm:update").Register(callback, func(tx *gorm.DB) {
+		writes++
+		if writes == 2 {
+			tx.AddError(errors.New("injected write failure"))
+		}
+	}))
+	t.Cleanup(func() { DB.Callback().Update().Remove(callback) })
+	SaveQuotaDataCache()
+	require.Len(t, CacheQuotaData, 2)
+	var total int
+	require.NoError(t, DB.Model(&QuotaData{}).Select("sum(quota)").Scan(&total).Error)
+	require.Equal(t, 20, total, "the first successful statement must also roll back")
+	var row QuotaData
+	require.NoError(t, DB.First(&row).Error)
+	require.Equal(t, 10, row.Quota)
+	require.NoError(t, DB.Callback().Update().Remove(callback))
+	SaveQuotaDataCache()
+	require.Empty(t, CacheQuotaData)
+	require.NoError(t, DB.First(&row).Error)
+	require.Equal(t, 35, row.Quota)
+	require.Equal(t, 2, row.Count)
+	require.Equal(t, 5, row.TokenUsed)
+	require.NoError(t, DB.Model(&QuotaData{}).Select("sum(quota)").Scan(&total).Error)
+	require.Equal(t, 70, total)
+	SaveQuotaDataCache()
+	require.NoError(t, DB.First(&row).Error)
+	require.Equal(t, 35, row.Quota)
+}
+
+func TestUsageStatisticsDatabaseMatrix(t *testing.T) {
+	for _, engine := range []string{"sqlite", "mysql", "postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			var driver gorm.Dialector
+			dbType := common.DatabaseTypeSQLite
+			switch engine {
+			case "sqlite":
+				driver = sqlite.Open(filepath.Join(t.TempDir(), "usage.db"))
+			case "mysql":
+				dsn := os.Getenv("TEST_MYSQL_DSN")
+				if dsn == "" {
+					t.Skip("TEST_MYSQL_DSN not configured")
+				}
+				driver, dbType = mysql.Open(dsn), common.DatabaseTypeMySQL
+			case "postgres":
+				dsn := os.Getenv("TEST_POSTGRES_DSN")
+				if dsn == "" {
+					t.Skip("TEST_POSTGRES_DSN not configured")
+				}
+				driver, dbType = postgres.Open(dsn), common.DatabaseTypePostgreSQL
+			}
+			db, err := gorm.Open(driver, &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+			require.NoError(t, err)
+			conn, err := db.DB()
+			require.NoError(t, err)
+			oldDB, oldLogDB := DB, LOG_DB
+			oldMainType, oldLogType := common.MainDatabaseType(), common.LogDatabaseType()
+			DB, LOG_DB = db, db
+			common.SetDatabaseTypes(dbType, dbType)
+			initCol()
+			t.Cleanup(func() {
+				DB, LOG_DB = oldDB, oldLogDB
+				common.SetDatabaseTypes(oldMainType, oldLogType)
+				initCol()
+				conn.Close()
+			})
+			require.NoError(t, db.AutoMigrate(&Log{}, &QuotaData{}, &Token{}, &Channel{}))
+			var version string
+			if engine == "sqlite" {
+				require.NoError(t, db.Raw("select sqlite_version()").Scan(&version).Error)
+			} else {
+				require.NoError(t, db.Raw("select version()").Scan(&version).Error)
+			}
+			t.Logf("%s: %s", engine, version)
+			t.Run("exact-boundaries", TestUsageRangesIncludeStartAndExcludeEnd)
+			t.Run("durable-source", TestUsageStatisticsReadsDurableLogsBeforeCacheFlush)
+			t.Run("role-isolation", TestGetFlowQuotaDataUsesQuotaDataRoleSpecificDimensions)
+			t.Run("rollback-and-retry", TestSaveQuotaDataCacheRetainsFailedBatchAndRetries)
+		})
+	}
+}
+
+func TestUsageStatisticsSeparateLogDatabaseAndQueryFailure(t *testing.T) {
+	logDB, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "separate-logs.db")), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, logDB.AutoMigrate(&Log{}))
+	previous := LOG_DB
+	LOG_DB = logDB
+	t.Cleanup(func() { LOG_DB = previous; conn, _ := logDB.DB(); conn.Close() })
+	require.NoError(t, logDB.Create(&Log{UserId: 1, Username: "alice", Type: LogTypeConsume, CreatedAt: 3700, Quota: 17, Group: "vip"}).Error)
+	rows, err := GetQuotaDataByUserId(1, 3700, 3800)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, 17, rows[0].Quota)
+	_, err = GetQuotaDataByUserId(0, 3700, 3800)
+	require.Error(t, err)
+	_, err = GetFlowQuotaData(3700, 3800, "", 0, common.RoleCommonUser)
+	require.Error(t, err)
+	require.NoError(t, logDB.Migrator().DropTable(&Log{}))
+	_, err = GetQuotaDataByUserId(1, 3700, 3800)
+	require.Error(t, err)
+	_, err = GetRankingQuotaTotals(3700, 3800)
+	require.Error(t, err)
 }

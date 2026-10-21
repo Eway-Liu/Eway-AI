@@ -111,7 +111,7 @@ export function AffiliateRewardsCard({
             [t('Invite Count'), String(user?.aff_count ?? 0)],
           ].map(([label, value]) => (
             <div key={label} className='min-w-0'>
-              <div className='text-muted-foreground text-[10px] font-medium tracking-wider wrap-anywhere uppercase'>
+              <div className='text-muted-foreground text-xs font-medium tracking-wider wrap-anywhere uppercase'>
                 {label}
               </div>
               <div className='mt-0.5 text-sm font-semibold wrap-anywhere tabular-nums'>

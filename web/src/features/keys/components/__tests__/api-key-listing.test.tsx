@@ -164,7 +164,7 @@ it('shows desktop remaining and used amounts side by side without labels, with t
   expect(
     trigger.querySelector('[data-slot="api-key-quota-values"]')
   ).toHaveClass('grid-cols-2')
-  expect(within(trigger).getByText('80')).toHaveClass('text-left')
+  expect(within(trigger).getByText('80')).toHaveClass('text-right')
   expect(within(trigger).getByText('120')).toHaveClass('text-right')
   expect(trigger.parentElement).toHaveClass('max-w-45')
   expect(trigger).not.toHaveTextContent('$')
@@ -202,7 +202,7 @@ it('shows unlimited with cumulative usage and explains it on demand', async () =
   expect(button).toHaveTextContent('Unlimited')
   expect(button).toHaveTextContent('Unlimited120')
   expect(button).not.toHaveTextContent(/Remaining|Used amount/)
-  expect(within(button).getByText('Unlimited')).toHaveClass('text-left')
+  expect(within(button).getByText('Unlimited')).toHaveClass('text-right')
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   await userEvent.click(button)
   const detail = await screen.findByRole('dialog')

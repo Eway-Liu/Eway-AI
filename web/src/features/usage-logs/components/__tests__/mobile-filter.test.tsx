@@ -124,6 +124,29 @@ afterEach(async () => {
   await i18next.changeLanguage('en')
 })
 
+it('applies Today from midnight to the following midnight while retaining other filters', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 9, 20, 18, 54, 59))
+  const router = await renderMobileFilter()
+  const user = userEvent.setup()
+  const dateRange = screen.getByRole('button', { name: /^\d{4}-\d{2}/ })
+  expect(dateRange).toHaveAttribute(
+    'aria-label',
+    '2026-10-20 00:00:00 ~ 2026-10-21 00:00:00'
+  )
+  await user.click(dateRange)
+  await user.click(screen.getByRole('button', { name: /^Today$/ }))
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({
+      page: 1,
+      group: 'default',
+      type: ['2'],
+      startTime: new Date(2026, 9, 20).getTime(),
+      endTime: new Date(2026, 9, 21).getTime(),
+    })
+  )
+})
+
 it('applies the selected mobile date range directly and resets pagination while retaining filters', async () => {
   const router = await renderMobileFilter()
   const user = userEvent.setup()
@@ -259,14 +282,16 @@ it('collapses only date and statistics while keeping the right-hand quick action
     screen
       .getByRole('button', { name: /^\d{4}-\d{2}/ })
       .getAttribute('aria-label') ?? ''
-  expect(await screen.findByText('Usage')).toBeVisible()
+  expect(await screen.findByText('Deducted (selected range)')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Collapse' }))
   expect(screen.getByRole('button', { name: 'Expand' })).toHaveAttribute(
     'aria-expanded',
     'false'
   )
   expect(screen.queryByRole('button', { name: date })).not.toBeInTheDocument()
-  expect(screen.queryByText('Usage')).not.toBeInTheDocument()
+  expect(
+    screen.queryByText('Deducted (selected range)')
+  ).not.toBeInTheDocument()
   const actions = screen.getByRole('group', { name: 'Actions' })
   for (const name of ['Hide', 'Filter', 'Search', 'Export', 'View']) {
     expect(within(actions).getByRole('button', { name })).toBeVisible()
@@ -280,7 +305,7 @@ it('collapses only date and statistics while keeping the right-hand quick action
     'true'
   )
   expect(screen.getByRole('button', { name: date })).toBeVisible()
-  expect(await screen.findByText('Usage')).toBeVisible()
+  expect(await screen.findByText('Deducted (selected range)')).toBeVisible()
 })
 
 it.each([

@@ -52,6 +52,14 @@ it('loads only when requested and shows redemption records without exposing a co
   expect(get).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Load wallet logs' }))
   expect(await screen.findByText('Code ID: 7')).toBeVisible()
+  const amountHeader = screen.getByRole('columnheader', { name: 'Amount' })
+  expect(amountHeader).toHaveClass('text-right')
+  const amountIndex = [...(amountHeader.parentElement?.children ?? [])].indexOf(
+    amountHeader
+  )
+  expect(screen.getAllByRole('row')[1].children[amountIndex]).toHaveClass(
+    'text-right'
+  )
   expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
 })
 it('shows an error with retry after a failed request', async () => {

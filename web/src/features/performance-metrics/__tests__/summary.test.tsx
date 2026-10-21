@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PerformanceOverview } from '@/features/dashboard/components/models/performance-overview'
 import { PerformanceHealthPanel } from '@/features/dashboard/components/overview/performance-health-panel'
+import * as perfApi from '@/features/performance-metrics/api'
 import { ModelDetailsPerformance } from '@/features/pricing/components/model-details-performance'
 import { UptimeSparkline } from '@/features/pricing/components/model-details-uptime-sparkline'
 
@@ -206,3 +207,23 @@ describe('server performance summaries', () => {
     expect(screen.queryByText('0.00%')).not.toBeInTheDocument()
   })
 })
+
+it.each([PerformanceOverview, PerformanceHealthPanel])(
+  'a failed performance request displays unavailable instead of no data',
+  async (Component) => {
+    vi.spyOn(perfApi, 'getPerfMetricsSummary').mockRejectedValue(
+      new Error('offline')
+    )
+    render(
+      <QueryClientProvider client={client}>
+        <Component />
+      </QueryClientProvider>
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Statistics unavailable'
+    )
+    expect(
+      screen.queryByText('No performance data available')
+    ).not.toBeInTheDocument()
+  }
+)

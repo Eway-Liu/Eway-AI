@@ -19,11 +19,29 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, test } from 'vitest'
 
-import { loginMethodLabel, sessionDevice } from '../login-session-utils'
+import { groupLoginSessions, loginMethodLabel, sessionDevice } from '../login-session-utils'
+import type { LoginSession } from '@/stores/auth-store'
 
 const translate = ((key: string) => key) as TFunction
 
 describe('login session presentation', () => {
+  test('shows exact browser and IP matches once while keeping every session available for revocation', () => {
+    const session = (sid: string, ip: string, userAgent: string): LoginSession => ({
+      sid, current: sid === 'current', ip, user_agent: userAgent,
+      login_method: 'password', created_at: 1, last_active_at: 1, expires_at: 2,
+    })
+    const groups = groupLoginSessions([
+      session('current', '1.1.1.1', 'Safari Mac'),
+      session('old', '1.1.1.1', 'Safari Mac'),
+      session('other-ip', '2.2.2.2', 'Safari Mac'),
+      session('unknown-1', '', ''),
+      session('unknown-2', '', ''),
+    ])
+    expect(groups.map((group) => group.map(({ sid }) => sid))).toEqual([
+      ['current', 'old'], ['other-ip'], ['unknown-1'], ['unknown-2'],
+    ])
+  })
+
   test('labels built-in and provider OAuth login methods', () => {
     expect(loginMethodLabel('password', translate)).toBe('Password')
     expect(loginMethodLabel('2fa', translate)).toBe('Two-factor Authentication')

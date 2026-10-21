@@ -18,12 +18,21 @@ For commercial licensing, please contact support@quantumnous.com
 */
 export const THEME_STORAGE_KEYS = {
   mode: 'newapi:theme:v1:mode',
-  preset: 'newapi:theme:v1:preset',
-  font: 'newapi:theme:v1:font',
-  radius: 'newapi:theme:v1:radius',
-  scale: 'newapi:theme:v1:scale',
-  contentLayout: 'newapi:theme:v1:content-layout',
 } as const
+
+export function clearObsoleteThemePreferences(): void {
+  for (const name of ['preset', 'font', 'radius', 'scale', 'content-layout']) {
+    writeThemePreference(`newapi:theme:v1:${name}`, null)
+    document.body.removeAttribute(`data-theme-${name}`)
+  }
+  document.documentElement.classList.remove(
+    'font-inter',
+    'font-manrope',
+    'font-system',
+    'font-serif',
+    'font-public-sans'
+  )
+}
 
 export function readThemePreference<T extends string>(
   key: string,

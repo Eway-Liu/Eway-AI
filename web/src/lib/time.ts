@@ -122,16 +122,16 @@ export function computeTimeRange(
       ? toStartOfDay(dateToUnixTimestamp(startDate))
       : end - days * 24 * 3600
 
+    const nextDay = new Date(end * 1000)
+    nextDay.setDate(nextDay.getDate() + 1)
     return {
       start_timestamp: start,
-      end_timestamp: end + 24 * 3600 - 1, // End of day
+      end_timestamp: dateToUnixTimestamp(nextDay),
     }
   }
 
-  // Normal mode without day normalization
-  // Add 1 hour buffer to end time (matches legacy frontend behavior)
-  // This ensures the current hour's data is fully included
-  const end = endDate ? dateToUnixTimestamp(endDate) : now + 3600
+  // A rolling interval ends now; hour buckets must not shift its boundaries.
+  const end = endDate ? dateToUnixTimestamp(endDate) : now
   const start = startDate
     ? dateToUnixTimestamp(startDate)
     : end - days * 24 * 3600

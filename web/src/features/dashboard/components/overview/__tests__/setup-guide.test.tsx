@@ -239,3 +239,33 @@ describe('overview setup guide', () => {
     ).not.toBeInTheDocument()
   })
 })
+
+it('refreshing summary usage advances the rolling range to the current time', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1792051200000)
+  await renderOverview()
+  await waitFor(() =>
+    expect(api.get).toHaveBeenCalledWith(
+      '/api/data/self',
+      expect.objectContaining({
+        params: expect.objectContaining({ end_timestamp: 1792051200 }),
+      })
+    )
+  )
+  now.mockReturnValue(1792054800000)
+  await act(async () => {
+    await client.invalidateQueries({
+      queryKey: ['dashboard', 'overview', 'summary-sparklines'],
+    })
+  })
+  await waitFor(() =>
+    expect(api.get).toHaveBeenCalledWith(
+      '/api/data/self',
+      expect.objectContaining({
+        params: expect.objectContaining({
+          start_timestamp: 1791968400,
+          end_timestamp: 1792054800,
+        }),
+      })
+    )
+  )
+})

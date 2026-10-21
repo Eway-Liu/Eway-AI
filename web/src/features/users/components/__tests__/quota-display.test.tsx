@@ -316,7 +316,7 @@ async function renderUsersList(emptyInvitation = false) {
   return get
 }
 
-it('sends balance sorting to the server and keeps invitation details on two lines', async () => {
+it('shows referral rewards in a separate column after invitation details', async () => {
   const get = await renderUsersList()
   expect(
     screen.getByRole('columnheader', { name: 'User Group' })
@@ -334,7 +334,35 @@ it('sends balance sorting to the server and keeps invitation details on two line
     screen.queryByRole('button', { name: 'Total Used' })
   ).not.toBeInTheDocument()
   expect(screen.getByText('Inviter ID: 42')).toBeInTheDocument()
-  expect(screen.getByText(/Invited 2 users · Earnings:/)).toBeInTheDocument()
+  expect(screen.getByText('Invited 2 users')).toBeInTheDocument()
+  expect(screen.queryByText(/Earnings:/)).not.toBeInTheDocument()
+  const headers = screen
+    .getAllByRole('columnheader')
+    .map((header) => header.textContent)
+  expect(headers.indexOf('Referral Rewards Earned')).toBe(
+    headers.indexOf('Invite Info') + 1
+  )
+  const row = screen.getByRole('row', {
+    name: /long-user-name-for-table-layout/,
+  })
+  expect(within(row).getByText('$1')).toBeInTheDocument()
+})
+
+it('shows zero rewards and the requested Chinese column title', async () => {
+  i18n.addResourceBundle('zh', 'translation', zh.translation)
+  await i18n.changeLanguage('zh')
+  try {
+    await renderUsersList(true)
+    expect(
+      screen.getByRole('columnheader', { name: '推荐计划已获奖励' })
+    ).toBeInTheDocument()
+    const row = screen.getByRole('row', {
+      name: /long-user-name-for-table-layout/,
+    })
+    expect(within(row).getByText('$0')).toBeInTheDocument()
+  } finally {
+    await i18n.changeLanguage('en')
+  }
 })
 
 it('shows balance above usage on mobile cards in Chinese', async () => {

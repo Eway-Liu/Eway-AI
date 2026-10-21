@@ -241,10 +241,9 @@ export function useUsersColumns(): ColumnDef<User>[] {
         cell: ({ row }) => {
           const user = row.original
           const affCount = user.aff_count || 0
-          const affHistoryQuota = user.aff_history_quota || 0
           const inviterId = user.inviter_id || 0
 
-          if (affCount === 0 && affHistoryQuota === 0 && inviterId === 0) {
+          if (affCount === 0 && inviterId === 0) {
             return <span className='text-muted-foreground text-sm'>—</span>
           }
 
@@ -253,13 +252,9 @@ export function useUsersColumns(): ColumnDef<User>[] {
               data-table-text='secondary'
               className='min-w-0 space-y-1 text-xs font-normal'
             >
-              {(affCount > 0 || affHistoryQuota !== 0) && (
+              {affCount > 0 && (
                 <LongText>
-                  {t('Invited {{count}} users', { count: affCount })} ·{' '}
-                  {t('Earnings')}:{' '}
-                  <span className='tabular-nums'>
-                    {formatQuota(affHistoryQuota)}
-                  </span>
+                  {t('Invited {{count}} users', { count: affCount })}
                 </LongText>
               )}
               {inviterId > 0 && (
@@ -270,7 +265,19 @@ export function useUsersColumns(): ColumnDef<User>[] {
             </div>
           )
         },
-        size: 240,
+        size: 160,
+        enableSorting: false,
+        meta: { mobileHidden: true },
+      },
+      {
+        id: 'referral_rewards_earned',
+        header: t('Referral Rewards Earned'),
+        cell: ({ row }) => (
+          <span className='tabular-nums'>
+            {formatQuota(row.original.aff_history_quota ?? 0)}
+          </span>
+        ),
+        size: 170,
         enableSorting: false,
         meta: { mobileHidden: true },
       },

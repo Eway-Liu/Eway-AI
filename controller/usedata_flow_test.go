@@ -20,7 +20,10 @@ type flowQuotaResponse struct {
 func setupFlowControllerTestDB(t *testing.T) {
 	t.Helper()
 	db := setupModelListControllerTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.QuotaData{}))
+	previousLogDB := model.LOG_DB
+	model.LOG_DB = db
+	t.Cleanup(func() { model.LOG_DB = previousLogDB })
+	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.QuotaData{}, &model.Log{}))
 	require.NoError(t, model.DB.Create(&model.Channel{Id: 1, Name: "east"}).Error)
 	require.NoError(t, model.DB.Create(&model.Token{Id: 11, UserId: 1, Key: "sk-primary", Name: "primary"}).Error)
 	require.NoError(t, model.DB.Create(&model.Token{Id: 22, UserId: 2, Key: "sk-backup", Name: "backup"}).Error)
@@ -50,6 +53,13 @@ func setupFlowControllerTestDB(t *testing.T) {
 		Quota:     70,
 		TokenUsed: 30,
 	}).Error)
+	for _, log := range []model.Log{
+		{UserId: 1, Username: "alice", ModelName: "gpt-a", CreatedAt: 1100, Type: model.LogTypeConsume, Quota: 100, PromptTokens: 40, Group: "default", TokenId: 11, ChannelId: 1, Other: `{"admin_info":{"node_name":"node-a"}}`},
+		{UserId: 2, Username: "bob", ModelName: "gpt-b", CreatedAt: 1200, Type: model.LogTypeConsume, Quota: 70, PromptTokens: 30, Group: "vip", TokenId: 22, ChannelId: 1, Other: `{"admin_info":{"node_name":"node-b"}}`},
+	} {
+		require.NoError(t, db.Create(&log).Error)
+	}
+
 }
 
 func decodeFlowQuotaResponse(t *testing.T, recorder *httptest.ResponseRecorder) flowQuotaResponse {
@@ -132,4 +142,41 @@ func TestGetUserFlowQuotaDatesRejectsInvalidTimeRange(t *testing.T) {
 	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &payload))
 	require.False(t, payload.Success)
 	require.Equal(t, "invalid start_timestamp", payload.Message)
+}
+
+func TestQuotaEndpointsRejectInvalidTimeRanges(t *testing.T) {
+	handlers := map[string]gin.HandlerFunc{
+		"models":    GetAllQuotaDates,
+		"users":     GetQuotaDatesByUser,
+		"self":      GetUserQuotaDates,
+		"flow":      GetAllFlowQuotaDates,
+		"flow-self": GetUserFlowQuotaDates,
+	}
+	cases := []struct {
+		query   string
+		message string
+	}{
+		{"start_timestamp=bad&end_timestamp=2000", "invalid start_timestamp"},
+		{"start_timestamp=0&end_timestamp=2000", "invalid start_timestamp"},
+		{"start_timestamp=1000&end_timestamp=bad", "invalid end_timestamp"},
+		{"start_timestamp=1000&end_timestamp=-1", "invalid end_timestamp"},
+		{"start_timestamp=2000&end_timestamp=1000", "invalid time range"},
+		{"start_timestamp=9223372036854775808&end_timestamp=2000", "invalid start_timestamp"},
+	}
+	for name, handler := range handlers {
+		for _, tc := range cases {
+			t.Run(name+"/"+tc.query, func(t *testing.T) {
+				recorder := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(recorder)
+				ctx.Set("id", 1)
+				ctx.Request = httptest.NewRequest(http.MethodGet, "/api/data?"+tc.query, nil)
+				handler(ctx)
+				require.Equal(t, http.StatusOK, recorder.Code)
+				var payload flowQuotaResponse
+				require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &payload))
+				require.False(t, payload.Success)
+				require.Equal(t, tc.message, payload.Message)
+			})
+		}
+	}
 }

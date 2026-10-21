@@ -85,7 +85,7 @@ func sendUserNotification(userId int, userEmail string, userSetting dto.UserSett
 			common.SysLog(common.LogText("user %d has no email, skip sending email", userId))
 			return nil
 		}
-		return sendEmailNotify(emailToUse, data)
+		return sendEmailNotify(emailToUse, userSetting.Language, data)
 	case dto.NotifyTypeWebhook:
 		webhookURLStr := userSetting.WebhookUrl
 		if webhookURLStr == "" {
@@ -115,14 +115,8 @@ func sendUserNotification(userId int, userEmail string, userSetting dto.UserSett
 	return nil
 }
 
-func sendEmailNotify(userEmail string, data dto.Notify) error {
-	// make email content
-	content := data.Content
-	// 处理占位符
-	for _, value := range data.Values {
-		content = strings.Replace(content, dto.ContentValueParam, fmt.Sprintf("%v", value), 1)
-	}
-	return common.SendEmail(data.Title, userEmail, content)
+func sendEmailNotify(userEmail, lang string, data dto.Notify) error {
+	return SendStyledEmail(lang, userEmail, notificationEmail(lang, data))
 }
 
 func sendBarkNotify(barkURL string, data dto.Notify) error {

@@ -17,6 +17,29 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
+import type { LoginSession } from '@/stores/auth-store'
+
+export function groupLoginSessions(sessions: LoginSession[]): LoginSession[][] {
+  const groups: LoginSession[][] = []
+  const byDevice = new Map<string, LoginSession[]>()
+  for (const session of sessions) {
+    // Missing metadata cannot identify a browser, so keep its session separate.
+    if (!session.ip || !session.user_agent) {
+      groups.push([session])
+      continue
+    }
+    const key = `${session.ip}\0${session.user_agent}`
+    const group = byDevice.get(key)
+    if (group) {
+      group.push(session)
+    } else {
+      const nextGroup = [session]
+      byDevice.set(key, nextGroup)
+      groups.push(nextGroup)
+    }
+  }
+  return groups
+}
 
 export function sessionDevice(
   userAgent: string,

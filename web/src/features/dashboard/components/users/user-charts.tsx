@@ -17,102 +17,47 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { VChart } from '@visactor/react-vchart'
 import { Users, Loader2 } from 'lucide-react'
-import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
+import { useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { EmptyState } from '@/components/empty-state'
+import { Button } from '@/components/ui/button'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useTheme } from '@/context/theme-provider'
 import { getUserQuotaDataByUsers } from '@/features/dashboard/api'
-import {
-  TIME_GRANULARITY_OPTIONS,
-  TIME_RANGE_PRESETS,
-} from '@/features/dashboard/constants'
-import {
-  getDefaultDays,
-  saveGranularity,
-  processUserChartData,
-} from '@/features/dashboard/lib'
+import { processUserChartData } from '@/features/dashboard/lib'
 import type {
-  ProcessedUserChartData,
   UserChartsFilters,
+  ResolvedDashboardRange,
 } from '@/features/dashboard/types'
 import { requireServerSuccess } from '@/lib/server-error-message'
-import { getRollingDateRange, type TimeGranularity } from '@/lib/time'
-import { VCHART_OPTION } from '@/lib/vchart'
+import { useSystemConfigStore } from '@/stores/system-config-store'
 
-let themeManagerPromise: Promise<
-  (typeof import('@visactor/vchart'))['ThemeManager']
-> | null = null
-
-const USER_CHARTS: {
-  value: string
-  labelKey: string
-  specKey: keyof ProcessedUserChartData
-}[] = [
-  {
-    value: 'rank',
-    labelKey: 'User Consumption Ranking',
-    specKey: 'spec_user_rank',
-  },
-  {
-    value: 'trend',
-    labelKey: 'User Consumption Trend',
-    specKey: 'spec_user_trend',
-  },
-]
+import { buildQueryParams } from '../../lib/filters'
+import { resolveDashboardRange } from '../../lib/time-range'
+import { ChartRanking } from '../ui/chart-ranking'
+import { DashboardTimeChart } from '../ui/dashboard-time-chart'
 
 const TOP_USER_LIMIT_OPTIONS = [5, 10, 20, 50]
 
 interface UserChartsProps {
+  onRefresh?: () => void
+  range?: ResolvedDashboardRange
   filters: UserChartsFilters
   onFiltersChange: (filters: UserChartsFilters) => void
 }
 
 export function UserCharts(props: UserChartsProps) {
   const { t } = useTranslation()
-  const { resolvedTheme } = useTheme()
-  const [themeReady, setThemeReady] = useState(false)
-  const themeManagerRef = useRef<
-    (typeof import('@visactor/vchart'))['ThemeManager'] | null
-  >(null)
+  const currency = useSystemConfigStore((state) => state.config.currency)
 
   // The selection is owned by the dashboard parent so it persists across
   // sub-section switches; the rolling window is derived from the chosen range.
   const timeGranularity = props.filters.timeGranularity
-  const selectedRange = props.filters.selectedRange
   const topUserLimit = props.filters.topUserLimit
   const onFiltersChange = props.onFiltersChange
-
-  const timeRange = useMemo(() => {
-    const { start, end } = getRollingDateRange(selectedRange)
-    return {
-      start_timestamp: Math.floor(start.getTime() / 1000),
-      end_timestamp: Math.floor(end.getTime() / 1000),
-    }
-  }, [selectedRange])
-
-  const handleRangeChange = useCallback(
-    (days: number) => {
-      onFiltersChange({ ...props.filters, selectedRange: days })
-    },
-    [onFiltersChange, props.filters]
-  )
-
-  const handleGranularityChange = useCallback(
-    (g: TimeGranularity) => {
-      saveGranularity(g)
-      onFiltersChange({
-        ...props.filters,
-        timeGranularity: g,
-        selectedRange: getDefaultDays(g),
-      })
-    },
-    [onFiltersChange, props.filters]
-  )
 
   const handleTopUserLimitChange = useCallback(
     (limit: number) => {
@@ -121,82 +66,65 @@ export function UserCharts(props: UserChartsProps) {
     [onFiltersChange, props.filters]
   )
 
-  useEffect(() => {
-    const updateTheme = async () => {
-      setThemeReady(false)
-      if (!themeManagerPromise) {
-        themeManagerPromise = import('@visactor/vchart').then(
-          (m) => m.ThemeManager
-        )
-      }
-      const ThemeManager = await themeManagerPromise
-      themeManagerRef.current = ThemeManager
-      ThemeManager.setCurrentTheme(resolvedTheme === 'dark' ? 'dark' : 'light')
-      setThemeReady(true)
-    }
-    updateTheme()
-  }, [resolvedTheme])
-
-  const { data: userData, isLoading } = useQuery({
+  const timeRange = useMemo(
+    () =>
+      props.range ??
+      resolveDashboardRange(
+        props.filters.range ?? { mode: 'preset', preset: 'today' }
+      ),
+    [props.range, props.filters.range]
+  )
+  const {
+    data: userResult,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['dashboard', 'user-quota', timeRange],
-    queryFn: async () =>
-      requireServerSuccess(await getUserQuotaDataByUsers(timeRange)),
-    select: (res) => (res.success ? res.data : []),
+    queryFn: async () => ({
+      data:
+        timeRange.queried_at <= timeRange.start_timestamp
+          ? []
+          : requireServerSuccess(
+              await getUserQuotaDataByUsers(buildQueryParams(timeRange))
+            ).data,
+      range: timeRange,
+    }),
+    retry: false,
     staleTime: 60_000,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   })
-
   const chartData = useMemo(
     () =>
       processUserChartData(
-        isLoading ? [] : (userData ?? []),
+        isLoading ? [] : (userResult?.data ?? []),
         timeGranularity,
         t,
-        topUserLimit
+        topUserLimit,
+        userResult?.range,
+        currency
       ),
-    [userData, isLoading, timeGranularity, t, topUserLimit]
+    [userResult, isLoading, timeGranularity, t, topUserLimit, currency]
   )
 
+  let trendContent = null
+  if (isLoading) trendContent = <Skeleton className='m-4 h-[300px]' />
+  else if (!isError) {
+    trendContent = chartData.hasData ? (
+      <DashboardTimeChart
+        spec={chartData.spec_user_trend}
+        details={chartData.details}
+        label={t('Selected users cost trend')}
+      />
+    ) : (
+      <EmptyState />
+    )
+  }
   return (
     <div className='space-y-3'>
       <div className='flex items-center gap-1.5 overflow-x-auto pb-1 sm:gap-2'>
-        <Tabs
-          value={String(selectedRange)}
-          onValueChange={(value) => handleRangeChange(Number(value))}
-          className='shrink-0'
-        >
-          <TabsList>
-            {TIME_RANGE_PRESETS.map((preset) => (
-              <TabsTrigger
-                key={preset.days}
-                value={String(preset.days)}
-                className='px-2.5 text-xs'
-              >
-                {t(preset.label)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-
-        <Tabs
-          value={timeGranularity}
-          onValueChange={(value) =>
-            handleGranularityChange(value as TimeGranularity)
-          }
-          className='shrink-0'
-        >
-          <TabsList>
-            {TIME_GRANULARITY_OPTIONS.map((opt) => (
-              <TabsTrigger
-                key={opt.value}
-                value={opt.value}
-                className='px-2.5 text-xs'
-              >
-                {t(opt.label)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-
         <Tabs
           value={String(topUserLimit)}
           onValueChange={(value) => handleTopUserLimitChange(Number(value))}
@@ -223,43 +151,61 @@ export function UserCharts(props: UserChartsProps) {
         )}
       </div>
 
-      <div className='grid gap-3'>
-        {USER_CHARTS.map((chart) => {
-          const spec = chartData[chart.specKey]
-
-          return (
-            <div
-              key={chart.value}
-              className='overflow-hidden rounded-lg border'
-            >
-              <div className='flex w-full items-center gap-2 border-b px-3 py-2 sm:px-5 sm:py-3'>
-                <IconBadge tone='info' size='sm'>
-                  <Users />
-                </IconBadge>
-                <div className='text-sm font-semibold'>{t(chart.labelKey)}</div>
-              </div>
-
-              <div className='h-[300px] p-1.5 sm:h-96 sm:p-2'>
-                {isLoading ? (
-                  <Skeleton className='h-full w-full' />
-                ) : (
-                  themeReady &&
-                  spec && (
-                    <VChart
-                      key={`user-${chart.value}-${topUserLimit}-${resolvedTheme}`}
-                      spec={{
-                        ...spec,
-                        theme: resolvedTheme === 'dark' ? 'dark' : 'light',
-                        background: 'transparent',
-                      }}
-                      option={VCHART_OPTION}
-                    />
-                  )
-                )}
-              </div>
-            </div>
-          )
-        })}
+      {isError && (
+        <p role='alert' className='text-destructive text-xs'>
+          {t('Statistics unavailable')}{' '}
+          <Button
+            variant='outline'
+            size='sm'
+            onClick={() =>
+              props.onRefresh ? props.onRefresh() : void refetch()
+            }
+          >
+            {t('Retry')}
+          </Button>
+        </p>
+      )}
+      <div className='grid gap-4'>
+        <section
+          className='bg-card overflow-hidden rounded-xl border'
+          aria-label={t('User Consumption Ranking')}
+        >
+          <div className='flex items-center gap-2 border-b px-4 py-3 sm:px-5'>
+            <IconBadge tone='info' size='sm'>
+              <Users />
+            </IconBadge>
+            <h3 className='text-sm font-semibold'>
+              {t('User Consumption Ranking')}
+            </h3>
+          </div>
+          {isLoading ? (
+            <Skeleton className='m-4 h-[300px]' />
+          ) : (
+            !isError && (
+              <ChartRanking
+                items={chartData.ranking}
+                label={t('User Consumption Ranking')}
+              />
+            )
+          )}
+        </section>
+        <section
+          className='bg-card overflow-hidden rounded-xl border'
+          aria-label={t('Selected users cost trend')}
+        >
+          <div className='border-b px-4 py-3 sm:px-5'>
+            <h3 className='text-sm font-semibold'>
+              {t('Selected users cost trend')}
+            </h3>
+            <p className='text-muted-foreground mt-1 text-xs'>
+              {t('Top users combined total')} · {t('Total:')}{' '}
+              <span className='text-foreground tabular-nums'>
+                {chartData.totalDisplay}
+              </span>
+            </p>
+          </div>
+          {trendContent}
+        </section>
       </div>
     </div>
   )

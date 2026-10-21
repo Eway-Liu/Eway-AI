@@ -59,6 +59,17 @@ export function PerformanceOverview() {
   const loading = metricsQuery.isLoading
   const hasData = models.length > 0
 
+  if (metricsQuery.isError) {
+    return (
+      <div
+        role='alert'
+        className='text-destructive rounded-lg border px-4 py-3 text-xs'
+      >
+        {t('Statistics unavailable')}
+      </div>
+    )
+  }
+
   if (!loading && !hasData) {
     return (
       <div className='text-muted-foreground overflow-hidden rounded-lg border px-4 py-3 text-center text-xs'>
@@ -77,6 +88,9 @@ export function PerformanceOverview() {
           </IconBadge>
           <span className='text-xs font-semibold whitespace-nowrap'>
             {t('Performance health')}
+          </span>
+          <span className='text-muted-foreground text-xs'>
+            {t('Performance metrics for the last 24 hours')}
           </span>
         </div>
 
@@ -149,7 +163,7 @@ function InlineMetric(props: {
       <IconBadge tone={props.tone} size='xs'>
         <Icon />
       </IconBadge>
-      <span className='text-muted-foreground text-[11px]'>{props.label}</span>
+      <span className='text-muted-foreground text-xs'>{props.label}</span>
       <span
         className={cn(
           'font-mono text-xs font-semibold tabular-nums',
@@ -167,7 +181,7 @@ function ModelBadge(props: { model: PerfModelSummary }) {
 
   return (
     <span className='bg-muted/50 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1'>
-      <span className='max-w-[10rem] truncate font-mono text-[11px]'>
+      <span className='max-w-[10rem] truncate font-mono text-xs'>
         {model.model_name}
       </span>
       <span
@@ -179,7 +193,7 @@ function ModelBadge(props: { model: PerfModelSummary }) {
       />
       <span
         className={cn(
-          'font-mono text-[11px] font-semibold tabular-nums',
+          'font-mono text-xs font-semibold tabular-nums',
           getSuccessRateTextClass(model.success_rate)
         )}
       >

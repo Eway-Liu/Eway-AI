@@ -48,7 +48,7 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     {
       key: 'count',
       title: t('Total Count'),
-      description: t('Statistical count'),
+      description: t('Settlement events'),
       icon: Hash,
       iconTone: 'info',
       getValue: (stat) => stat?.rpm ?? 0,
@@ -56,22 +56,22 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     {
       key: 'quota',
       title: t('Total Quota'),
-      description: t('Statistical quota'),
+      description: t('Deducted quota'),
       icon: Coins,
       iconTone: 'success',
       getValue: (stat) => stat?.quota ?? 0,
     },
     {
       key: 'tokens',
-      title: t('Total Tokens'),
-      description: t('Statistical tokens'),
+      title: t('Input + output tokens'),
+      description: t('Cache inclusion varies by provider'),
       icon: Layers,
       iconTone: 'chart-4',
       getValue: (stat) => stat?.tpm ?? 0,
     },
     {
       key: 'avgRpm',
-      title: t('Average RPM'),
+      title: t('Period average RPM'),
       description: t('Requests per minute'),
       icon: Gauge,
       iconTone: 'chart-2',
@@ -80,7 +80,7 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
     },
     {
       key: 'avgTpm',
-      title: t('Average TPM'),
+      title: t('Period average TPM'),
       description: t('Tokens per minute'),
       icon: Zap,
       iconTone: 'warning',
@@ -94,7 +94,6 @@ export function useSummaryCardsConfig(totals: {
   todayUsageDisplay: string
   usedDisplay: string
   requestCountDisplay: string
-  currencyLabel: string
   currencyEnabled: boolean
 }) {
   const { t } = useTranslation()
@@ -104,9 +103,7 @@ export function useSummaryCardsConfig(totals: {
       key: 'todayUsage',
       title: t('Last 24h usage'),
       value: totals.todayUsageDisplay,
-      description: totals.currencyEnabled
-        ? `${t('Consumed in the last 24 hours')} (${totals.currencyLabel})`
-        : t('Consumed in the last 24 hours'),
+      description: t('Consumed in the last 24 hours'),
       icon: Flame,
     },
     {
@@ -114,7 +111,7 @@ export function useSummaryCardsConfig(totals: {
       title: t('Historical Usage'),
       value: totals.usedDisplay,
       description: totals.currencyEnabled
-        ? `${t('Total consumed')} (${totals.currencyLabel})`
+        ? t('Total consumed')
         : t('Total consumed quota'),
       icon: TrendingUp,
     },

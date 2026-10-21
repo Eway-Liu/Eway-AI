@@ -33,137 +33,6 @@ export interface QuotaDataItem {
   quota?: number
 }
 
-export interface FlowQuotaDataItem {
-  user_id?: number
-  username?: string
-  node_name?: string
-  use_group?: string
-  token_id?: number
-  token_name?: string
-  channel_id?: number
-  channel_name?: string
-  model_name?: string
-  token_used?: number
-  count?: number
-  quota?: number
-}
-
-export type FlowMetric = 'quota' | 'tokens' | 'requests'
-
-export type FlowOverflowMode = 'aggregate' | 'hide'
-
-export type FlowRole = 'user' | 'admin' | 'root'
-
-export type FlowNodeKind =
-  | 'user'
-  | 'node'
-  | 'token'
-  | 'group'
-  | 'model'
-  | 'channel'
-
-export interface FlowNodeFilter {
-  kind: FlowNodeKind
-  id: string
-}
-
-export interface FlowLinkSelection {
-  source: string
-  target: string
-}
-
-export interface FlowBuildOptions {
-  role?: FlowRole
-  selectedUsers?: string[]
-  selectedNodes?: FlowNodeFilter[]
-  activeNode?: FlowNodeFilter
-  activeLink?: FlowLinkSelection
-  colorPalette?: readonly string[]
-  visibleStages?: FlowNodeKind[]
-  topNodeLimit?: number
-  overflowMode?: FlowOverflowMode
-  // When true, sensitive node labels (users, tokens, nodes, groups, channels)
-  // are partially masked in the rendered graph while keeping node identity so
-  // the Sankey shape stays intact.
-  maskSensitive?: boolean
-  // Resolves the label for a token whose record no longer exists (deleted).
-  // Lets the caller inject a localized string such as "Deleted (123)".
-  deletedTokenLabel?: (tokenId: number) => string
-  otherNodeLabel?: (kind: FlowNodeKind) => string
-}
-
-export interface DashboardFlowNode {
-  id: string
-  label: string
-  kind: FlowNodeKind
-  value: number
-  requests: number
-  quota: number
-  tokens: number
-  color: string
-  colorKey: string
-  highlighted?: boolean
-  dimmed?: boolean
-}
-
-export interface DashboardFlowLink {
-  source: string
-  target: string
-  value: number
-  requests: number
-  quota: number
-  tokens: number
-  sourceLabel: string
-  targetLabel: string
-  color: string
-  linkColor: string
-  linkAlpha: number
-  hoverColor: string
-  colorKey: string
-  share: number
-  highlighted?: boolean
-  dimmed?: boolean
-}
-
-export interface DashboardFlowGraph {
-  nodes: DashboardFlowNode[]
-  links: DashboardFlowLink[]
-}
-
-export interface FlowUserFilterOption {
-  value: string
-  label: string
-  valueLabel: string
-  valueRaw: number
-  color: string
-}
-
-export interface FlowNodeFilterOption {
-  kind: FlowNodeKind
-  value: string
-  label: string
-  valueLabel: string
-  valueRaw: number
-  color: string
-}
-
-export interface FlowFilterOptions {
-  users: FlowUserFilterOption[]
-  nodes: FlowNodeFilterOption[]
-}
-
-export interface FlowSummary {
-  quota: number
-  tokens: number
-  requests: number
-}
-
-export interface ProcessedFlowData {
-  summary: FlowSummary
-  flow: DashboardFlowGraph
-  filterOptions: FlowFilterOptions
-}
-
 // ============================================================================
 // Uptime Monitoring Types
 // ============================================================================
@@ -185,6 +54,7 @@ export interface UptimeGroupResult {
 // ============================================================================
 
 export interface DashboardFilters {
+  range?: DashboardRangeSelection
   start_timestamp?: Date
   end_timestamp?: Date
   time_granularity?: TimeGranularity
@@ -193,20 +63,35 @@ export interface DashboardFilters {
 
 export type ConsumptionDistributionChartType = 'bar' | 'area'
 
-export type ModelAnalyticsChartTab = 'trend' | 'proportion' | 'top'
+export type ModelAnalyticsChartTab = 'trend' | 'top'
 
-export interface DashboardChartPreferences {
-  consumptionDistributionChart: ConsumptionDistributionChartType
-  modelAnalyticsChart: ModelAnalyticsChartTab
-  defaultTimeRangeDays: number
-  defaultTimeGranularity: TimeGranularity
+export type DashboardPreset =
+  | 'last24h'
+  | 'today'
+  | 'yesterday'
+  | 'last7days'
+  | 'last14days'
+  | 'last29days'
+export type DashboardRangeSelection =
+  | { mode: 'preset'; preset: DashboardPreset }
+  | { mode: 'custom'; start: Date; end: Date }
+export interface ResolvedDashboardRange {
+  refresh_id?: number
+  start_timestamp: number
+  end_timestamp: number
+  queried_at: number
+  timezone: 'Asia/Shanghai'
+}
+export interface DashboardResult {
+  data: QuotaDataItem[]
+  range: ResolvedDashboardRange
 }
 
 // User analytics selections are held by the dashboard parent so they survive
-// switching between dashboard sub-sections, matching the model/flow filters.
+// switching between dashboard sub-sections, matching the model filters.
 export interface UserChartsFilters {
   timeGranularity: TimeGranularity
-  selectedRange: number
+  range?: DashboardRangeSelection
   topUserLimit: number
 }
 
@@ -236,19 +121,41 @@ export type PingStatusMap = Record<string, PingStatus>
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type VChartSpec = Record<string, any>
 
+export interface DashboardChartItem {
+  label: string
+  value: number
+  display: string
+  share?: number
+}
+
+export interface DashboardChartDetail {
+  key: string
+  title: string
+  totalLabel: string
+  totalDisplay: string
+  total: number
+  items: DashboardChartItem[]
+  future: boolean
+}
+
 export interface ProcessedChartData {
-  spec_pie: VChartSpec
   spec_line: VChartSpec
   spec_area: VChartSpec
   spec_model_line: VChartSpec
-  spec_rank_bar: VChartSpec
+  quotaDetails: DashboardChartDetail[]
+  callDetails: DashboardChartDetail[]
+  modelRanking: DashboardChartItem[]
   totalQuotaDisplay: string
   totalCountDisplay: string
+  hasData: boolean
 }
 
 export interface ProcessedUserChartData {
-  spec_user_rank: VChartSpec
   spec_user_trend: VChartSpec
+  details: DashboardChartDetail[]
+  ranking: DashboardChartItem[]
+  totalDisplay: string
+  hasData: boolean
 }
 
 // ============================================================================

@@ -17,46 +17,32 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
-import { Eye, EyeOff } from 'lucide-react'
 import { useState, useCallback, useMemo, lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { SectionPageLayout } from '@/components/layout'
 import { FadeIn } from '@/components/page-transition'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
 import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { ModelsChartPreferences } from './components/models/models-chart-preferences'
 import { ModelsFilter } from './components/models/models-filter-dialog'
 import { OverviewDashboard } from './components/overview/overview-dashboard'
 import { DEFAULT_TIME_GRANULARITY } from './constants'
-import {
-  buildDefaultDashboardFilters,
-  getDefaultDays,
-  getSavedChartPreferences,
-  getSavedGranularity,
-  saveChartPreferences,
-} from './lib'
+import { useDashboardStatistics } from './hooks/use-dashboard-data'
+import { useDashboardRange } from './hooks/use-dashboard-range'
+import { buildDefaultDashboardFilters } from './lib'
+import { formatDashboardTime } from './lib/time-range'
 import {
   type DashboardSectionId,
   DASHBOARD_DEFAULT_SECTION,
   DASHBOARD_SECTION_IDS,
 } from './section-registry'
-import type {
-  DashboardChartPreferences,
-  DashboardFilters,
-  QuotaDataItem,
-  UserChartsFilters,
-} from './types'
+import type { DashboardFilters, UserChartsFilters } from './types'
 
 const route = getRouteApi('/_authenticated/dashboard/$section')
 
@@ -83,15 +69,9 @@ const LazyLogStatCards = lazy(() =>
   }))
 )
 
-const LazyModelCharts = lazy(() =>
-  import('./components/models/model-charts').then((m) => ({
-    default: m.ModelCharts,
-  }))
-)
-
-const LazyConsumptionDistributionChart = lazy(() =>
-  import('./components/models/consumption-distribution-chart').then((m) => ({
-    default: m.ConsumptionDistributionChart,
+const LazyModelAnalytics = lazy(() =>
+  import('./components/models/model-analytics').then((m) => ({
+    default: m.ModelAnalytics,
   }))
 )
 
@@ -104,12 +84,6 @@ const LazyPerformanceOverview = lazy(() =>
 const LazyUserCharts = lazy(() =>
   import('./components/users/user-charts').then((m) => ({
     default: m.UserCharts,
-  }))
-)
-
-const LazyFlowCharts = lazy(() =>
-  import('./components/flow/flow-charts').then((m) => ({
-    default: m.FlowCharts,
   }))
 )
 
@@ -183,9 +157,6 @@ const SECTION_META: Record<DashboardSectionId, { titleKey: string }> = {
   models: {
     titleKey: 'Model Call Analytics',
   },
-  flow: {
-    titleKey: 'Flow',
-  },
   users: {
     titleKey: 'User Analytics',
   },
@@ -199,52 +170,47 @@ export function Dashboard() {
   const activeSection = (params.section ??
     DASHBOARD_DEFAULT_SECTION) as DashboardSectionId
 
-  const [modelData, setModelData] = useState<QuotaDataItem[]>([])
-  const [dataLoading, setDataLoading] = useState(false)
-  const [chartPreferences, setChartPreferences] =
-    useState<DashboardChartPreferences>(() => getSavedChartPreferences())
-  const [modelFilters, setModelFilters] = useState<DashboardFilters>(() =>
-    buildDefaultDashboardFilters(getSavedChartPreferences())
+  const [modelFilters, setModelFilters] = useState<DashboardFilters>(
+    buildDefaultDashboardFilters
   )
   const [userChartsFilters, setUserChartsFilters] = useState<UserChartsFilters>(
-    () => {
-      const granularity = getSavedGranularity()
-      return {
-        timeGranularity: granularity,
-        selectedRange: getDefaultDays(granularity),
-        topUserLimit: 10,
-      }
-    }
+    () => ({
+      timeGranularity: 'hour',
+      range: { mode: 'preset', preset: 'today' },
+      topUserLimit: 10,
+    })
   )
-  const [flowSensitiveVisible, setFlowSensitiveVisible] = useState(true)
 
   const handleFilterChange = useCallback((filters: DashboardFilters) => {
     setModelFilters(filters)
   }, [])
 
-  const handleResetFilters = useCallback(() => {
-    setModelFilters(buildDefaultDashboardFilters(chartPreferences))
-  }, [chartPreferences])
-
-  const handleDataUpdate = useCallback(
-    (data: QuotaDataItem[], loading: boolean) => {
-      setModelData(data)
-      setDataLoading(loading)
-    },
-    []
-  )
-
-  const handleChartPreferencesChange = useCallback(
-    (preferences: DashboardChartPreferences) => {
-      setChartPreferences(preferences)
-      setModelFilters(buildDefaultDashboardFilters(preferences))
-      saveChartPreferences(preferences)
-    },
+  const handleResetFilters = useCallback(
+    () => setModelFilters(buildDefaultDashboardFilters()),
     []
   )
 
   const meta = SECTION_META[activeSection] ?? SECTION_META.overview
   const isAdmin = Boolean(userRole && userRole >= ROLE.ADMIN)
+  const activeFilters = useMemo(
+    () =>
+      activeSection === 'users'
+        ? {
+            range: userChartsFilters.range,
+            time_granularity: userChartsFilters.timeGranularity,
+          }
+        : modelFilters,
+    [activeSection, userChartsFilters, modelFilters]
+  )
+  const { range, refresh } = useDashboardRange(activeFilters, activeSection)
+  const statistics = useDashboardStatistics(
+    modelFilters,
+    range,
+    isAdmin,
+    activeSection === 'models'
+  )
+  const modelData = statistics.data?.data ?? []
+  const dataLoading = statistics.isPending
   const visibleSections = useMemo(
     () =>
       DASHBOARD_SECTION_IDS.filter(
@@ -265,57 +231,34 @@ export function Dashboard() {
     activeSection !== 'overview' && visibleSections.length > 1
   const modelActions =
     activeSection === 'models' ? (
-      <>
-        <ModelsChartPreferences
-          preferences={chartPreferences}
-          onPreferencesChange={handleChartPreferencesChange}
-        />
-        <ModelsFilter
-          preferences={chartPreferences}
-          currentFilters={modelFilters}
-          onFilterChange={handleFilterChange}
-          onReset={handleResetFilters}
-        />
-      </>
+      <ModelsFilter
+        currentFilters={modelFilters}
+        onFilterChange={handleFilterChange}
+        onReset={handleResetFilters}
+      />
     ) : null
-  const flowActions =
-    activeSection === 'flow' ? (
-      <>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant='ghost'
-                size='icon'
-                onClick={() => setFlowSensitiveVisible((prev) => !prev)}
-                aria-label={
-                  flowSensitiveVisible
-                    ? t('Hide sensitive data')
-                    : t('Show sensitive data')
-                }
-                className='text-muted-foreground hover:text-foreground size-8'
-              />
-            }
-          >
-            {flowSensitiveVisible ? <Eye /> : <EyeOff />}
-          </TooltipTrigger>
-          <TooltipContent>
-            {flowSensitiveVisible
-              ? t('Hide sensitive data')
-              : t('Show sensitive data')}
-          </TooltipContent>
-        </Tooltip>
-        <ModelsFilter
-          preferences={chartPreferences}
-          currentFilters={modelFilters}
-          onFilterChange={handleFilterChange}
-          onReset={handleResetFilters}
-          titleKey='Flow Filters'
-          descriptionKey='Filter the traffic flow view by time range and user.'
-        />
-      </>
+  const userActions =
+    activeSection === 'users' ? (
+      <ModelsFilter
+        showUsername={false}
+        currentFilters={activeFilters}
+        onFilterChange={(filters) =>
+          setUserChartsFilters((previous) => ({
+            ...previous,
+            range: filters.range,
+            timeGranularity: filters.time_granularity ?? 'hour',
+          }))
+        }
+        onReset={() =>
+          setUserChartsFilters((previous) => ({
+            ...previous,
+            range: { mode: 'preset', preset: 'today' },
+            timeGranularity: 'hour',
+          }))
+        }
+      />
     ) : null
-  const sectionActions = modelActions ?? flowActions
+  const sectionActions = modelActions ?? userActions
 
   if (activeSection === 'overview') {
     return <OverviewDashboard />
@@ -346,13 +289,26 @@ export function Dashboard() {
               </div>
             )}
           </div>
+          <div className='text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs'>
+            <p>
+              {t('Beijing time')} · {formatDashboardTime(range.start_timestamp)}{' '}
+              → {formatDashboardTime(range.end_timestamp)}
+              <br />
+              {t('Data as of query time')}:{' '}
+              {formatDashboardTime(range.queried_at)}
+            </p>
+            <Button variant='outline' size='sm' onClick={refresh}>
+              {t('Refresh')}
+            </Button>
+          </div>
           {activeSection === 'models' && (
             <>
               <FadeIn>
                 <Suspense fallback={<LogStatCardsFallback />}>
                   <LazyLogStatCards
-                    filters={modelFilters}
-                    onDataUpdate={handleDataUpdate}
+                    result={statistics.data}
+                    loading={dataLoading}
+                    error={statistics.isError}
                   />
                 </Suspense>
               </FadeIn>
@@ -363,50 +319,38 @@ export function Dashboard() {
                   </Suspense>
                 </FadeIn>
               )}
-              <FadeIn delay={0.1}>
-                <Suspense fallback={<ModelChartsFallback />}>
-                  <LazyConsumptionDistributionChart
-                    data={modelData}
-                    loading={dataLoading}
-                    defaultChartType={
-                      chartPreferences.consumptionDistributionChart
-                    }
-                    timeGranularity={
-                      modelFilters.time_granularity || DEFAULT_TIME_GRANULARITY
-                    }
+              {statistics.isError ? (
+                <div role='alert'>
+                  <ErrorState
+                    title={t('Statistics unavailable')}
+                    onRetry={refresh}
                   />
-                </Suspense>
-              </FadeIn>
-              <FadeIn delay={0.15}>
-                <Suspense fallback={<ModelChartsFallback />}>
-                  <LazyModelCharts
-                    data={modelData}
-                    loading={dataLoading}
-                    defaultChartTab={chartPreferences.modelAnalyticsChart}
-                    timeGranularity={
-                      modelFilters.time_granularity || DEFAULT_TIME_GRANULARITY
-                    }
-                  />
-                </Suspense>
-              </FadeIn>
+                </div>
+              ) : (
+                <FadeIn delay={0.1}>
+                  <Suspense fallback={<ModelChartsFallback />}>
+                    <LazyModelAnalytics
+                      data={modelData}
+                      loading={dataLoading}
+                      range={statistics.data?.range}
+                      timeGranularity={
+                        modelFilters.time_granularity ||
+                        DEFAULT_TIME_GRANULARITY
+                      }
+                    />
+                  </Suspense>
+                </FadeIn>
+              )}
             </>
           )}
           {activeSection === 'users' && (
             <FadeIn>
               <Suspense fallback={<ModelChartsFallback />}>
                 <LazyUserCharts
+                  onRefresh={refresh}
                   filters={userChartsFilters}
+                  range={range}
                   onFiltersChange={setUserChartsFilters}
-                />
-              </Suspense>
-            </FadeIn>
-          )}
-          {activeSection === 'flow' && (
-            <FadeIn>
-              <Suspense fallback={<ModelChartsFallback />}>
-                <LazyFlowCharts
-                  filters={modelFilters}
-                  sensitiveVisible={flowSensitiveVisible}
                 />
               </Suspense>
             </FadeIn>

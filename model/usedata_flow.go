@@ -1,10 +1,11 @@
 package model
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/QuantumNous/new-api/common"
-	"gorm.io/gorm"
+	"sort"
 )
 
 type FlowQuotaData struct {
@@ -23,72 +24,60 @@ type FlowQuotaData struct {
 }
 
 func GetFlowQuotaData(startTime int64, endTime int64, username string, userID int, role int) ([]*FlowQuotaData, error) {
-	switch {
-	case role >= common.RoleRootUser:
-		return getRootFlowQuotaData(startTime, endTime, username)
-	case role >= common.RoleAdminUser:
-		return getAdminFlowQuotaData(startTime, endTime, username)
-	default:
-		return getSelfFlowQuotaData(startTime, endTime, userID)
+	if role < common.RoleAdminUser {
+		if userID <= 0 {
+			return nil, errors.New("invalid user id")
+		}
+		username = ""
+	} else {
+		userID = 0
 	}
-}
-
-func flowQuotaBaseQuery(startTime int64, endTime int64) *gorm.DB {
-	query := DB.Table("quota_data").
-		Where("use_group <> ''").
-		Where("created_at >= ? and created_at <= ?", startTime, endTime)
-	return query
-}
-
-func getSelfFlowQuotaData(startTime int64, endTime int64, userID int) ([]*FlowQuotaData, error) {
-	rows := make([]*FlowQuotaData, 0)
-	err := flowQuotaBaseQuery(startTime, endTime).
-		Select("token_id, use_group, model_name, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
-		Where("user_id = ?", userID).
-		Group("token_id, use_group, model_name").
-		Order("quota DESC").
-		Find(&rows).Error
+	facts, err := usageStatisticsRows(startTime, endTime, username, userID)
 	if err != nil {
 		return nil, err
 	}
-	return rows, fillFlowTokenNames(rows)
-}
-
-func getAdminFlowQuotaData(startTime int64, endTime int64, username string) ([]*FlowQuotaData, error) {
+	type key struct {
+		userID, tokenID, channelID   int
+		username, node, group, model string
+	}
+	byFlow := make(map[key]*FlowQuotaData)
 	rows := make([]*FlowQuotaData, 0)
-	query := flowQuotaBaseQuery(startTime, endTime).
-		Select("user_id, username, use_group, model_name, channel_id, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used")
-	if username != "" {
-		query = query.Where("username = ?", username)
+	for _, fact := range facts {
+		if fact.UseGroup == "" {
+			continue
+		}
+		k := key{group: fact.UseGroup, model: fact.ModelName}
+		if role >= common.RoleAdminUser {
+			k.userID, k.username, k.channelID = fact.UserID, fact.Username, fact.ChannelID
+		}
+		if role < common.RoleAdminUser || role >= common.RoleRootUser {
+			k.tokenID = fact.TokenID
+		}
+		if role >= common.RoleRootUser {
+			k.node = fact.NodeName
+		}
+		row := byFlow[k]
+		if row == nil {
+			row = &FlowQuotaData{UserID: k.userID, Username: k.username, TokenID: k.tokenID, ChannelID: k.channelID, NodeName: k.node, UseGroup: k.group, ModelName: k.model}
+			byFlow[k] = row
+			rows = append(rows, row)
+		}
+		row.Count += fact.Count
+		row.Quota += fact.Quota
+		row.TokenUsed += fact.TokenUsed
 	}
-	err := query.
-		Group("user_id, username, use_group, model_name, channel_id").
-		Order("quota DESC").
-		Find(&rows).Error
-	if err != nil {
-		return nil, err
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Quota > rows[j].Quota })
+	if role < common.RoleAdminUser || role >= common.RoleRootUser {
+		if err := fillFlowTokenNames(rows); err != nil {
+			return nil, err
+		}
 	}
-	return rows, fillFlowChannelNames(rows)
-}
-
-func getRootFlowQuotaData(startTime int64, endTime int64, username string) ([]*FlowQuotaData, error) {
-	rows := make([]*FlowQuotaData, 0)
-	query := flowQuotaBaseQuery(startTime, endTime).
-		Select("user_id, username, node_name, token_id, use_group, model_name, channel_id, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used")
-	if username != "" {
-		query = query.Where("username = ?", username)
+	if role >= common.RoleAdminUser {
+		if err := fillFlowChannelNames(rows); err != nil {
+			return nil, err
+		}
 	}
-	err := query.
-		Group("user_id, username, node_name, token_id, use_group, model_name, channel_id").
-		Order("quota DESC").
-		Find(&rows).Error
-	if err != nil {
-		return nil, err
-	}
-	if err := fillFlowTokenNames(rows); err != nil {
-		return rows, err
-	}
-	return rows, fillFlowChannelNames(rows)
+	return rows, nil
 }
 
 func fillFlowTokenNames(rows []*FlowQuotaData) error {

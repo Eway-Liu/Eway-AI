@@ -1,3 +1,5 @@
+import timezone from 'dayjs/plugin/timezone'
+import utc from 'dayjs/plugin/utc'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -32,6 +34,9 @@ import {
 import dayjs from '@/lib/dayjs'
 import { cn } from '@/lib/utils'
 
+dayjs.extend(utc)
+dayjs.extend(timezone)
+
 const calendarLocales = {
   en: enUS,
   zhCN,
@@ -43,6 +48,8 @@ const calendarLocales = {
 } as const
 
 interface DateTimePickerProps {
+  id?: string
+  timeZone?: string
   value?: Date
   onChange?: (date: Date | undefined) => void
   placeholder?: string
@@ -50,6 +57,8 @@ interface DateTimePickerProps {
 }
 
 export function DateTimePicker({
+  id,
+  timeZone,
   value,
   onChange,
   placeholder,
@@ -62,24 +71,47 @@ export function DateTimePicker({
   const currentYear = new Date().getFullYear()
   const [open, setOpen] = React.useState(false)
   const [date, setDate] = React.useState<Date | undefined>(value)
-  const [month, setMonth] = React.useState<Date | undefined>(value)
+  const zonedValue = date && timeZone ? dayjs(date).tz(timeZone) : dayjs(date)
+  const calendarValue =
+    date && timeZone
+      ? new Date(zonedValue.year(), zonedValue.month(), zonedValue.date())
+      : date
+  const [month, setMonth] = React.useState<Date | undefined>(calendarValue)
   const [time, setTime] = React.useState<string>('00:00:00')
 
   React.useEffect(() => {
     setDate(value)
-    setMonth(value)
+    const calendarDate =
+      value && timeZone ? dayjs(value).tz(timeZone) : undefined
+    setMonth(
+      calendarDate
+        ? new Date(
+            calendarDate.year(),
+            calendarDate.month(),
+            calendarDate.date()
+          )
+        : value
+    )
     if (value) {
-      setTime(dayjs(value).format('HH:mm:ss'))
+      setTime(
+        (timeZone ? dayjs(value).tz(timeZone) : dayjs(value)).format('HH:mm:ss')
+      )
     }
-  }, [value])
+  }, [value, timeZone])
 
   const handleDateSelect = (selectedDate: Date | undefined) => {
     if (selectedDate) {
       const [hours, minutes, seconds = 0] = time.split(':').map(Number)
-      const newDate = new Date(selectedDate)
-      newDate.setHours(hours, minutes, seconds, 0)
+      let newDate = new Date(selectedDate)
+      if (timeZone) {
+        newDate = dayjs
+          .tz(`${dayjs(selectedDate).format('YYYY-MM-DD')} ${time}`, timeZone)
+          .toDate()
+      } else {
+        newDate.setHours(hours, minutes, seconds, 0)
+      }
       setDate(newDate)
-      setMonth(newDate)
+      setMonth(selectedDate)
       onChange?.(newDate)
       setOpen(false)
     } else {
@@ -99,8 +131,17 @@ export function DateTimePicker({
     if (date) {
       // A browser may omit :00 seconds from the value.
       const [hours, minutes, seconds = 0] = newTime.split(':').map(Number)
-      const newDate = new Date(date)
-      newDate.setHours(hours, minutes, seconds, 0)
+      let newDate = new Date(date)
+      if (timeZone) {
+        newDate = dayjs
+          .tz(
+            `${dayjs(date).tz(timeZone).format('YYYY-MM-DD')} ${newTime}`,
+            timeZone
+          )
+          .toDate()
+      } else {
+        newDate.setHours(hours, minutes, seconds, 0)
+      }
       setDate(newDate)
       onChange?.(newDate)
     }
@@ -119,6 +160,7 @@ export function DateTimePicker({
         <PopoverTrigger
           render={
             <Button
+              id={id}
               variant='outline'
               className={cn(
                 'flex-1 justify-between font-normal',
@@ -127,13 +169,17 @@ export function DateTimePicker({
             />
           }
         >
-          {date ? dayjs(date).format('YYYY-MM-DD') : placeholderText}
+          {date
+            ? (timeZone ? dayjs(date).tz(timeZone) : dayjs(date)).format(
+                'YYYY-MM-DD'
+              )
+            : placeholderText}
           <ChevronDownIcon className='h-4 w-4 opacity-50' />
         </PopoverTrigger>
         <PopoverContent className='w-auto overflow-hidden p-0' align='start'>
           <Calendar
             mode='single'
-            selected={date}
+            selected={calendarValue}
             month={month}
             onMonthChange={setMonth}
             captionLayout='dropdown'

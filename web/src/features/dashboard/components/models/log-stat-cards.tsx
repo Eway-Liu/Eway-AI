@@ -1,3 +1,12 @@
+import { useTranslation } from 'react-i18next'
+
+import { IconBadge } from '@/components/ui/icon-badge'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useModelStatCardsConfig } from '@/features/dashboard/hooks/use-dashboard-config'
+import { calculateDashboardStats } from '@/features/dashboard/lib'
+import type { DashboardResult } from '@/features/dashboard/types'
+import { toIntlLocale } from '@/i18n/languages'
+import { formatCompactNumber, formatNumber, formatQuota } from '@/lib/format'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -16,31 +25,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-
-import { IconBadge } from '@/components/ui/icon-badge'
-import { Skeleton } from '@/components/ui/skeleton'
-import { getUserQuotaDates } from '@/features/dashboard/api'
-import { useModelStatCardsConfig } from '@/features/dashboard/hooks/use-dashboard-config'
-import {
-  buildQueryParams,
-  calculateDashboardStats,
-  getDefaultDays,
-} from '@/features/dashboard/lib'
-import type {
-  QuotaDataItem,
-  DashboardFilters,
-} from '@/features/dashboard/types'
-import { toIntlLocale } from '@/i18n/languages'
-import { formatCompactNumber, formatNumber, formatQuota } from '@/lib/format'
-import { computeTimeRange } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores/auth-store'
+
+import { getDashboardRangeMinutes } from '../../lib/time-range'
 
 interface LogStatCardsProps {
-  filters?: DashboardFilters
-  onDataUpdate?: (data: QuotaDataItem[], loading: boolean) => void
+  result?: DashboardResult
+  loading?: boolean
+  error?: boolean
 }
 
 const MAX_INLINE_STAT_CHARS = 9
@@ -61,59 +53,12 @@ function formatStatNumber(value: number, locale: Intl.LocalesArgument) {
 export function LogStatCards(props: LogStatCardsProps) {
   const { i18n } = useTranslation()
   const statCardsConfig = useModelStatCardsConfig()
-  const user = useAuthStore((state) => state.auth.user)
-  const isAdmin = !!(user?.role && user.role >= 10)
-  const [stats, setStats] = useState<{
-    totalQuota: number
-    totalCount: number
-    totalTokens: number
-  } | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-
-  const [timeRangeMinutes, setTimeRangeMinutes] = useState(0)
-
-  const { filters, onDataUpdate } = props
-
-  useEffect(() => {
-    const abortController = new AbortController()
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true)
-
-    setError(false)
-    onDataUpdate?.([], true)
-
-    const timeRange = computeTimeRange(
-      getDefaultDays(filters?.time_granularity),
-      filters?.start_timestamp,
-      filters?.end_timestamp
-    )
-    const timeDiff = (timeRange.end_timestamp - timeRange.start_timestamp) / 60
-    setTimeRangeMinutes(timeDiff)
-
-    void getUserQuotaDates(buildQueryParams(timeRange, filters), isAdmin)
-      .then((res) => {
-        if (abortController.signal.aborted) return
-        const data = res?.data || []
-        setStats(calculateDashboardStats(data))
-        onDataUpdate?.(data, false)
-      })
-      .catch(() => {
-        if (abortController.signal.aborted) return
-        setStats(null)
-        setError(true)
-        onDataUpdate?.([], false)
-      })
-      .finally(() => {
-        if (!abortController.signal.aborted) {
-          setLoading(false)
-        }
-      })
-
-    return () => {
-      abortController.abort()
-    }
-  }, [filters, isAdmin, onDataUpdate])
+  const stats = props.result ? calculateDashboardStats(props.result.data) : null
+  const timeRangeMinutes = props.result
+    ? getDashboardRangeMinutes(props.result.range)
+    : 0
+  const loading = props.loading ?? false
+  const error = props.error ?? false
 
   const adaptedStats = {
     rpm: stats?.totalCount ?? 0,
@@ -123,6 +68,8 @@ export function LogStatCards(props: LogStatCardsProps) {
 
   const items = statCardsConfig.map((config) => {
     const rawValue = config.getValue(adaptedStats, timeRangeMinutes)
+    const rateUnavailable =
+      config.key.startsWith('avg') && timeRangeMinutes <= 0
     const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
     const formatted =
       config.key === 'quota'
@@ -134,8 +81,8 @@ export function LogStatCards(props: LogStatCardsProps) {
 
     return {
       title: config.title,
-      value: formatted.displayValue,
-      fullValue: formatted.fullValue,
+      value: rateUnavailable ? '--' : formatted.displayValue,
+      fullValue: rateUnavailable ? '--' : formatted.fullValue,
       desc: config.description,
       icon: config.icon,
       iconTone: config.iconTone,
@@ -158,10 +105,10 @@ export function LogStatCards(props: LogStatCardsProps) {
           } else if (error) {
             valueContent = (
               <>
-                <div className='text-muted-foreground mt-1 font-mono text-base leading-tight font-bold tracking-tight tabular-nums sm:mt-2 sm:text-2xl sm:leading-normal'>
+                <div className='metric-value text-muted-foreground mt-1 sm:mt-2'>
                   --
                 </div>
-                <div className='text-muted-foreground/40 mt-1 hidden text-xs md:block'>
+                <div className='text-muted-foreground mt-1 hidden text-xs md:block'>
                   {it.desc}
                 </div>
               </>
@@ -170,12 +117,12 @@ export function LogStatCards(props: LogStatCardsProps) {
             valueContent = (
               <>
                 <div
-                  className='text-foreground mt-1 max-w-full truncate font-mono text-base leading-tight font-bold tracking-tight tabular-nums sm:mt-2 sm:text-2xl sm:leading-normal'
+                  className='metric-value text-foreground mt-1 max-w-full truncate sm:mt-2'
                   title={it.fullValue}
                 >
                   {it.value}
                 </div>
-                <div className='text-muted-foreground/60 mt-1 hidden text-xs md:block'>
+                <div className='text-muted-foreground mt-1 hidden text-xs md:block'>
                   {it.desc}
                 </div>
               </>
@@ -185,6 +132,8 @@ export function LogStatCards(props: LogStatCardsProps) {
           return (
             <div
               key={it.title}
+              role='group'
+              aria-label={it.title}
               className={cn(
                 'min-w-0 px-2.5 py-1.5 sm:px-5 sm:py-4',
                 idx === items.length - 1 &&
@@ -200,7 +149,7 @@ export function LogStatCards(props: LogStatCardsProps) {
                 >
                   <Icon />
                 </IconBadge>
-                <div className='text-muted-foreground truncate text-[11px] leading-4 font-medium tracking-wide uppercase sm:text-xs sm:tracking-wider'>
+                <div className='text-muted-foreground truncate text-xs leading-4 font-medium tracking-wide uppercase sm:text-xs sm:tracking-wider'>
                   {it.title}
                 </div>
               </div>

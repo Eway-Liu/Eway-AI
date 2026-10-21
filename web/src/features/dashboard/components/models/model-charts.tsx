@@ -16,154 +16,80 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { VChart } from '@visactor/react-vchart'
-import { PieChart as PieChartIcon } from 'lucide-react'
-import { useEffect, useMemo, useState, useRef } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { IconBadge } from '@/components/ui/icon-badge'
-import { useThemeCustomization } from '@/context/theme-customization-provider'
-import { useTheme } from '@/context/theme-provider'
-import {
-  DEFAULT_TIME_GRANULARITY,
-  MODEL_ANALYTICS_CHART_OPTIONS,
-} from '@/features/dashboard/constants'
-import { processChartData } from '@/features/dashboard/lib'
-import type {
-  ModelAnalyticsChartTab,
-  QuotaDataItem,
-} from '@/features/dashboard/types'
-import { useThemeRadiusPx } from '@/lib/theme-radius'
-import type { TimeGranularity } from '@/lib/time'
-import { VCHART_OPTION } from '@/lib/vchart'
+import { EmptyState } from '@/components/empty-state'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-let themeManagerPromise: Promise<
-  (typeof import('@visactor/vchart'))['ThemeManager']
-> | null = null
+import { MODEL_ANALYTICS_CHART_OPTIONS } from '../../constants'
+import type { ModelAnalyticsChartTab, ProcessedChartData } from '../../types'
+import { ChartRanking } from '../ui/chart-ranking'
+import { DashboardTimeChart } from '../ui/dashboard-time-chart'
 
-type ChartSpecKey = 'spec_model_line' | 'spec_pie' | 'spec_rank_bar'
-
-const CHART_SPEC_KEYS: Record<ModelAnalyticsChartTab, ChartSpecKey> = {
-  trend: 'spec_model_line',
-  proportion: 'spec_pie',
-  top: 'spec_rank_bar',
-}
-
-interface ModelChartsProps {
-  data: QuotaDataItem[]
+export function ModelCharts(props: {
+  chartData: ProcessedChartData
   loading?: boolean
-  timeGranularity?: TimeGranularity
-  defaultChartTab?: ModelAnalyticsChartTab
-}
-
-export function ModelCharts(props: ModelChartsProps) {
+}) {
   const { t } = useTranslation()
-  const { resolvedTheme } = useTheme()
-  const { customization } = useThemeCustomization()
-  const chartRadius = useThemeRadiusPx(
-    '--radius-md',
-    `${customization.preset}:${customization.radius}`
-  )
-  const [activeTab, setActiveTab] = useState<ModelAnalyticsChartTab>(
-    props.defaultChartTab ?? 'trend'
-  )
-  const [themeReady, setThemeReady] = useState(false)
-  const themeManagerRef = useRef<
-    (typeof import('@visactor/vchart'))['ThemeManager'] | null
-  >(null)
-  const timeGranularity = props.timeGranularity ?? DEFAULT_TIME_GRANULARITY
-
-  useEffect(() => {
-    if (props.defaultChartTab) setActiveTab(props.defaultChartTab)
-  }, [props.defaultChartTab])
-
-  useEffect(() => {
-    const updateTheme = async () => {
-      setThemeReady(false)
-
-      if (!themeManagerPromise) {
-        themeManagerPromise = import('@visactor/vchart').then(
-          (m) => m.ThemeManager
-        )
-      }
-
-      const ThemeManager = await themeManagerPromise
-      themeManagerRef.current = ThemeManager
-      ThemeManager.setCurrentTheme(resolvedTheme === 'dark' ? 'dark' : 'light')
-      setThemeReady(true)
-    }
-
-    updateTheme()
-  }, [resolvedTheme])
-
-  const chartData = useMemo(
-    () =>
-      processChartData(
-        props.loading ? [] : props.data,
-        timeGranularity,
-        t,
-        chartRadius
-      ),
-    [props.data, props.loading, timeGranularity, t, chartRadius]
-  )
-
-  const spec = chartData[CHART_SPEC_KEYS[activeTab]]
-  const specType = typeof spec?.type === 'string' ? spec.type : activeTab
-  const chartKey = [
-    activeTab,
-    specType,
-    props.loading ? 'loading' : 'ready',
-    props.data.length,
-    resolvedTheme,
-    customization.preset,
-  ].join('-')
-
+  const [activeTab, setActiveTab] = useState<ModelAnalyticsChartTab>('trend')
   return (
-    <div className='overflow-hidden rounded-lg border'>
-      <div className='flex w-full flex-col gap-1.5 border-b px-3 py-2 sm:gap-3 sm:px-5 sm:py-3 lg:flex-row lg:items-center lg:justify-between'>
-        <div className='flex items-center gap-2'>
-          <IconBadge tone='chart-4' size='sm'>
-            <PieChartIcon />
-          </IconBadge>
-          <div className='text-sm font-semibold'>
-            {t('Model Call Analytics')}
-          </div>
-          <span className='text-muted-foreground text-xs'>
-            {t('Total:')} {chartData.totalCountDisplay}
-          </span>
+    <section
+      className='bg-card overflow-hidden rounded-xl border'
+      aria-label={t('Model Call Analytics')}
+    >
+      <div className='flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5'>
+        <div>
+          <h3 className='text-sm font-semibold'>{t('Model Call Analytics')}</h3>
+          <p className='text-muted-foreground mt-1 text-xs'>
+            {t('Total:')}{' '}
+            <span className='text-foreground tabular-nums'>
+              {props.chartData.totalCountDisplay}
+            </span>
+          </p>
         </div>
-
-        <div className='bg-muted/60 inline-flex h-7 w-full overflow-x-auto rounded-lg border p-0.5 sm:h-8 sm:w-auto'>
-          {MODEL_ANALYTICS_CHART_OPTIONS.map((tab) => (
-            <button
-              key={tab.value}
-              type='button'
-              onClick={() => setActiveTab(tab.value)}
-              className={`shrink-0 rounded-md px-3 text-xs font-medium transition-colors ${
-                activeTab === tab.value
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {t(tab.labelKey)}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) =>
+            setActiveTab(value as ModelAnalyticsChartTab)
+          }
+        >
+          <TabsList aria-label={t('Model Call Analytics')}>
+            {MODEL_ANALYTICS_CHART_OPTIONS.map((option) => (
+              <TabsTrigger
+                key={option.value}
+                value={option.value}
+                className='px-3 text-xs'
+              >
+                {t(option.labelKey)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
-
-      <div className='h-[300px] p-1.5 sm:h-96 sm:p-2'>
-        {themeReady && spec && (
-          <VChart
-            key={chartKey}
-            spec={{
-              ...spec,
-              theme: resolvedTheme === 'dark' ? 'dark' : 'light',
-              background: 'transparent',
-            }}
-            option={VCHART_OPTION}
-          />
-        )}
-      </div>
-    </div>
+      {props.loading ? (
+        <Skeleton className='m-4 h-[300px]' />
+      ) : (
+        <>
+          {activeTab === 'top' && (
+            <ChartRanking
+              items={props.chartData.modelRanking}
+              label={t('Call Count Ranking')}
+            />
+          )}
+          {activeTab === 'trend' &&
+            (props.chartData.hasData ? (
+              <DashboardTimeChart
+                spec={props.chartData.spec_model_line}
+                details={props.chartData.callDetails}
+                label={t('Call Trend')}
+              />
+            ) : (
+              <EmptyState />
+            ))}
+        </>
+      )}
+    </section>
   )
 }

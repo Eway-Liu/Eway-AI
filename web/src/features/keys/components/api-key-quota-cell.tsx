@@ -142,7 +142,7 @@ export function ApiKeyQuotaCell(props: ApiKeyQuotaCellProps) {
             'min-w-0 truncate',
             props.variant === 'card'
               ? 'text-right text-sm leading-5 font-normal'
-              : 'text-left font-medium',
+              : 'text-right font-medium',
             !props.apiKey.unlimited_quota && 'tabular-nums',
             !props.apiKey.unlimited_quota &&
               remaining < 0 &&

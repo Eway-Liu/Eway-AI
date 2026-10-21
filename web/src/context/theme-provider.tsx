@@ -27,6 +27,7 @@ import {
 
 import {
   readThemePreference,
+  clearObsoleteThemePreferences,
   THEME_STORAGE_KEYS,
   writeThemePreference,
 } from '@/lib/theme-storage'
@@ -86,6 +87,10 @@ export function ThemeProvider({
   )
 
   useEffect(() => {
+    clearObsoleteThemePreferences()
+  }, [])
+
+  useEffect(() => {
     const root = window.document.documentElement
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
 
@@ -93,6 +98,13 @@ export function ThemeProvider({
       const nextResolvedTheme = theme === 'system' ? getSystemTheme() : theme
       root.classList.remove('light', 'dark')
       root.classList.add(nextResolvedTheme)
+      root.style.colorScheme = nextResolvedTheme
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute(
+          'content',
+          nextResolvedTheme === 'dark' ? '#141414' : '#f4f1e9'
+        )
       setResolvedTheme(nextResolvedTheme)
     }
 

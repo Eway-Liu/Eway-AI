@@ -1,0 +1,36 @@
+/* Dashboard canvas tokens are hex values so VChart can read them directly. */
+:root {
+  --dashboard-chart-series-1: #5278a4;
+  --dashboard-chart-series-2: #3f827c;
+  --dashboard-chart-series-3: #8571a4;
+  --dashboard-chart-series-4: #a47d3e;
+  --dashboard-chart-series-5: #a56573;
+  --dashboard-chart-series-6: #668348;
+  --dashboard-chart-other: #8b8b84;
+  --dashboard-chart-label: #6d6a61;
+  --dashboard-chart-grid: #e7e2d7;
+  --dashboard-chart-panel: #fffdf8;
+  --dashboard-chart-text: #292820;
+  --dashboard-chart-border: #ded7ca;
+}
+.dark {
+  --dashboard-chart-series-1: #8baed7;
+  --dashboard-chart-series-2: #7eb7ae;
+  --dashboard-chart-series-3: #b4a0d0;
+  --dashboard-chart-series-4: #cfad76;
+  --dashboard-chart-series-5: #d09ba8;
+  --dashboard-chart-series-6: #a2bc85;
+  --dashboard-chart-other: #a4a49b;
+  --dashboard-chart-label: #b8b5ab;
+  --dashboard-chart-grid: #35352f;
+  --dashboard-chart-panel: #20201f;
+  --dashboard-chart-text: #efede7;
+  --dashboard-chart-border: #414139;
+}
+.dashboard-chart,
+.dashboard-chart-tooltip {
+  font-variant-numeric: tabular-nums;
+}
+.dashboard-chart-tooltip {
+  pointer-events: none !important;
+}

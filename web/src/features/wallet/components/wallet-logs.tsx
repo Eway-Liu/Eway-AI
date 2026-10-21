@@ -138,6 +138,8 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
     {
       id: 'amount',
       header: t('Amount'),
+      className: 'text-right',
+      cellClassName: 'text-right',
       cell: (row) => {
         const amount = row.kind === 'consumption' ? -row.quota : row.quota
         return (
@@ -188,6 +190,8 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
     {
       id: 'balance',
       header: t('Recorded balance'),
+      className: 'text-right',
+      cellClassName: 'text-right',
       cell: (row) => {
         if (
           row.kind === 'consumption' &&

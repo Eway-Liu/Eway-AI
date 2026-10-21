@@ -54,6 +54,7 @@ import type { LoginSession } from '@/stores/auth-store'
 
 import { LoginSessionDialogs } from './login-session-dialogs'
 import { LoginSessionItem } from './login-session-item'
+import { groupLoginSessions } from './login-session-utils'
 
 const sessionQueryKey = ['profile', 'login-sessions'] as const
 
@@ -61,7 +62,7 @@ export function LoginSessionsCard() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [revokeTarget, setRevokeTarget] = useState<LoginSession | null>(null)
+  const [revokeTarget, setRevokeTarget] = useState<LoginSession[] | null>(null)
   const [confirmOthers, setConfirmOthers] = useState(false)
 
   const sessionsQuery = useQuery({
@@ -76,17 +77,17 @@ export function LoginSessionsCard() {
   })
 
   const revokeMutation = useMutation({
-    mutationFn: async (sid: string) => {
-      const response = await revokeLoginSession(sid)
-      if (!response.success) {
-        throw createServerError(response, t('Failed to sign out session'))
+    mutationFn: async (group: LoginSession[]) => {
+      for (const session of [...group].sort((a, b) => Number(a.current) - Number(b.current))) {
+        const response = await revokeLoginSession(session.sid)
+        if (!response.success) {
+          throw createServerError(response, t('Failed to sign out session'))
+        }
       }
-      return sid
+      return group
     },
-    onSuccess: async (sid) => {
-      const revokedCurrent = sessionsQuery.data?.some(
-        (session) => session.sid === sid && session.current
-      )
+    onSuccess: async (group) => {
+      const revokedCurrent = group.some((session) => session.current)
       setRevokeTarget(null)
       if (revokedCurrent) {
         clearAuthenticatedClientState(queryClient)
@@ -96,7 +97,10 @@ export function LoginSessionsCard() {
       toast.success(t('Session signed out'))
       await queryClient.invalidateQueries({ queryKey: sessionQueryKey })
     },
-    onError: (error: Error) => handleServerError(error),
+    onError: (error: Error) => {
+      void queryClient.invalidateQueries({ queryKey: sessionQueryKey })
+      handleServerError(error)
+    },
   })
 
   const revokeOthersMutation = useMutation({
@@ -118,6 +122,7 @@ export function LoginSessionsCard() {
   })
 
   const sessions = sessionsQuery.data ?? []
+  const sessionGroups = groupLoginSessions(sessions)
   const hasOtherSessions = sessions.some((session) => !session.current)
   let sessionsContent: ReactNode
   if (sessionsQuery.isLoading) {
@@ -162,10 +167,13 @@ export function LoginSessionsCard() {
   } else {
     sessionsContent = (
       <div className='flex flex-col'>
-        {sessions.map((session, index) => (
-          <div key={session.sid}>
+        {sessionGroups.map((group, index) => (
+          <div key={group[0].sid}>
             {index > 0 && <Separator />}
-            <LoginSessionItem session={session} onRevoke={setRevokeTarget} />
+            <LoginSessionItem
+              session={group.find((session) => session.current) ?? group[0]}
+              onRevoke={() => setRevokeTarget(group)}
+            />
           </div>
         ))}
       </div>
@@ -201,14 +209,16 @@ export function LoginSessionsCard() {
       </Card>
 
       <LoginSessionDialogs
-        revokeTarget={revokeTarget}
+        revokeTarget={revokeTarget?.find((session) => session.current) ?? revokeTarget?.[0] ?? null}
         confirmOthers={confirmOthers}
         revoking={revokeMutation.isPending}
         revokingOthers={revokeOthersMutation.isPending}
-        onRevokeTargetChange={setRevokeTarget}
+        onRevokeTargetChange={(session) => {
+          if (!session) setRevokeTarget(null)
+        }}
         onConfirmOthersChange={setConfirmOthers}
         onRevoke={() => {
-          if (revokeTarget) revokeMutation.mutate(revokeTarget.sid)
+          if (revokeTarget) revokeMutation.mutate(revokeTarget)
         }}
         onRevokeOthers={() => revokeOthersMutation.mutate()}
       />

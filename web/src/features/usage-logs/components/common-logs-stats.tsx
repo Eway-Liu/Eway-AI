@@ -26,7 +26,6 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import { getLogStats, getUserLogStats } from '../api'
-import { DEFAULT_LOG_STATS } from '../constants'
 import { buildApiParams } from '../lib/utils'
 import { useLogsViewScope, useUsageLogsContext } from './usage-logs-provider'
 
@@ -54,7 +53,11 @@ export function CommonLogsStats() {
   const searchParams = route.useSearch()
   const { sensitiveVisible } = useUsageLogsContext()
 
-  const { data: stats, isLoading } = useQuery({
+  const {
+    data: stats,
+    isLoading,
+    isError,
+  } = useQuery({
     queryKey: ['usage-logs-stats', isAdmin, searchParams],
     queryFn: async () => {
       const params = buildApiParams({
@@ -69,11 +72,9 @@ export function CommonLogsStats() {
         ? requireServerSuccess(await getLogStats(params))
         : requireServerSuccess(await getUserLogStats(params))
 
-      return result.success
-        ? result.data || DEFAULT_LOG_STATS
-        : DEFAULT_LOG_STATS
+      if (!result.data) throw new Error('Statistics unavailable')
+      return result.data
     },
-    placeholderData: (previousData) => previousData,
   })
 
   if (isLoading) {
@@ -86,20 +87,28 @@ export function CommonLogsStats() {
     )
   }
 
+  if (isError || !stats) {
+    return (
+      <span role='alert' className='text-destructive text-xs'>
+        {t('Statistics unavailable')}
+      </span>
+    )
+  }
+
   return (
     <div className='flex flex-wrap items-center gap-2'>
       <StatBadge
-        label={t('Usage')}
+        label={t('Deducted (selected range)')}
         value={sensitiveVisible ? formatLogQuota(stats?.quota || 0) : '••••'}
         accent='bg-sky-500/70'
       />
       <StatBadge
-        label={t('RPM')}
+        label={t('RPM (last 60s)')}
         value={stats?.rpm || 0}
         accent='bg-rose-500/65'
       />
       <StatBadge
-        label={t('TPM')}
+        label={t('TPM (last 60s)')}
         value={stats?.tpm || 0}
         accent='bg-slate-400/70'
       />

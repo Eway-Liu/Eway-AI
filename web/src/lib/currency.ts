@@ -362,8 +362,7 @@ function formatCurrencyValue(
  * This is primarily for internal use. Most consumers should use the
  * higher-level formatting functions instead.
  */
-export function getCurrencyDisplay() {
-  const config = getConfig()
+export function getCurrencyDisplay(config: CurrencyConfig = getConfig()) {
   const meta = getDisplayMeta(config)
   return { config, meta }
 }

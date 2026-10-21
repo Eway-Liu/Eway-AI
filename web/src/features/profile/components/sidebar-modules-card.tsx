@@ -240,7 +240,7 @@ export function SidebarModulesCard() {
           return (
             <div
               key={section.key}
-              className='bg-background/60 rounded-xl border p-3'
+              className='space-y-3 border-b pb-4 last:border-b-0 last:pb-0'
             >
               <div className='flex items-start justify-between gap-3'>
                 <div className='min-w-0'>
@@ -250,15 +250,16 @@ export function SidebarModulesCard() {
                   </p>
                 </div>
                 <Switch
+                  aria-label={section.title}
                   checked={sectionEnabled}
                   onCheckedChange={(v) => toggleSection(section.key, v)}
                 />
               </div>
-              <div className='mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-1'>
+              <div className='divide-border grid grid-cols-1 divide-y'>
                 {section.modules.map((mod) => (
                   <div
                     key={mod.key}
-                    className={`flex min-h-16 items-center justify-between rounded-lg border p-3 ${
+                    className={`flex min-h-16 items-center justify-between py-3 ${
                       sectionEnabled ? '' : 'opacity-50'
                     }`}
                   >
@@ -271,6 +272,7 @@ export function SidebarModulesCard() {
                       </p>
                     </div>
                     <Switch
+                      aria-label={mod.title}
                       checked={config[section.key]?.[mod.key] !== false}
                       onCheckedChange={(v) =>
                         toggleModule(section.key, mod.key, v)

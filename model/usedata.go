@@ -1,7 +1,9 @@
 package model
 
 import (
+	"errors"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -101,83 +103,102 @@ func SaveQuotaDataCache() {
 	CacheQuotaDataLock.Lock()
 	defer CacheQuotaDataLock.Unlock()
 	size := len(CacheQuotaData)
-	// 如果缓存中有数据，就保存到数据库中
-	// 1. 先查询数据库中是否有数据
-	// 2. 如果有数据，就更新数据
-	// 3. 如果没有数据，就插入数据
-	for _, quotaData := range CacheQuotaData {
-		quotaDataDB := &QuotaData{}
-		DB.Table("quota_data").
-			Where("user_id = ? and username = ? and model_name = ? and created_at = ? and use_group = ? and token_id = ? and channel_id = ? and node_name = ?",
-				quotaData.UserID, quotaData.Username, quotaData.ModelName, quotaData.CreatedAt, quotaData.UseGroup, quotaData.TokenID, quotaData.ChannelID, quotaData.NodeName).
-			First(quotaDataDB)
-		if quotaDataDB.Id > 0 {
-			//quotaDataDB.Count += quotaData.Count
-			//quotaDataDB.Quota += quotaData.Quota
-			//DB.Table("quota_data").Save(quotaDataDB)
-			increaseQuotaData(quotaData)
-		} else {
-			DB.Table("quota_data").Create(quotaData)
+	if size == 0 {
+		return
+	}
+	// Keep the batch intact if any statement fails; partial flushes cannot be retried safely.
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		for _, quotaData := range CacheQuotaData {
+			query := tx.Table("quota_data").Where(
+				"user_id = ? and username = ? and model_name = ? and created_at = ? and use_group = ? and token_id = ? and channel_id = ? and node_name = ?",
+				quotaData.UserID, quotaData.Username, quotaData.ModelName, quotaData.CreatedAt, quotaData.UseGroup, quotaData.TokenID, quotaData.ChannelID, quotaData.NodeName)
+			var existing QuotaData
+			if err := query.First(&existing).Error; err != nil {
+				if !errors.Is(err, gorm.ErrRecordNotFound) {
+					return err
+				}
+				row := *quotaData
+				row.Id = 0
+				if err := tx.Create(&row).Error; err != nil {
+					return err
+				}
+				continue
+			}
+			if err := tx.Model(&QuotaData{}).Where("id = ?", existing.Id).Updates(map[string]any{
+				"count":      gorm.Expr("count + ?", quotaData.Count),
+				"quota":      gorm.Expr("quota + ?", quotaData.Quota),
+				"token_used": gorm.Expr("token_used + ?", quotaData.TokenUsed),
+			}).Error; err != nil {
+				return err
+			}
 		}
+		return nil
+	})
+	if err != nil {
+		common.SysError(common.LogText("failed to save dashboard data: %s", err.Error()))
+		return
 	}
 	CacheQuotaData = make(map[string]*QuotaData)
 	common.SysLog(common.LogText("saved dashboard data, %d records", size))
 }
 
-func increaseQuotaData(quotaData *QuotaData) {
-	err := DB.Table("quota_data").
-		Where("user_id = ? and username = ? and model_name = ? and created_at = ? and use_group = ? and token_id = ? and channel_id = ? and node_name = ?",
-			quotaData.UserID, quotaData.Username, quotaData.ModelName, quotaData.CreatedAt, quotaData.UseGroup, quotaData.TokenID, quotaData.ChannelID, quotaData.NodeName).
-		Updates(map[string]any{
-			"count":      gorm.Expr("count + ?", quotaData.Count),
-			"quota":      gorm.Expr("quota + ?", quotaData.Quota),
-			"token_used": gorm.Expr("token_used + ?", quotaData.TokenUsed),
-		}).Error
+func GetQuotaDataByUsername(username string, startTime int64, endTime int64) ([]*QuotaData, error) {
+	return quotaStatisticsByTime(startTime, endTime, username, 0, false)
+}
+
+func GetQuotaDataByUserId(userId int, startTime int64, endTime int64) ([]*QuotaData, error) {
+	if userId <= 0 {
+		return nil, errors.New("invalid user id")
+	}
+	return quotaStatisticsByTime(startTime, endTime, "", userId, false)
+}
+
+func GetQuotaDataGroupByUser(startTime int64, endTime int64) ([]*QuotaData, error) {
+	return quotaStatisticsByTime(startTime, endTime, "", 0, true)
+}
+
+func GetAllQuotaDates(startTime int64, endTime int64, username string) ([]*QuotaData, error) {
+	return quotaStatisticsByTime(startTime, endTime, username, 0, false)
+}
+
+func quotaStatisticsByTime(start, end int64, username string, userID int, groupByUser bool) ([]*QuotaData, error) {
+	facts, err := usageStatisticsRows(start, end, username, userID)
 	if err != nil {
-		common.SysLog(common.LogText("increaseQuotaData error: %s", err))
+		return nil, err
 	}
-}
-
-func GetQuotaDataByUsername(username string, startTime int64, endTime int64) (quotaData []*QuotaData, err error) {
-	var quotaDatas []*QuotaData
-	// 从quota_data表中查询数据
-	err = DB.Table("quota_data").
-		Select("user_id, username, model_name, created_at, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
-		Where("username = ? and created_at >= ? and created_at <= ?", username, startTime, endTime).
-		Group("user_id, username, model_name, created_at").
-		Find(&quotaDatas).Error
-	return quotaDatas, err
-}
-
-func GetQuotaDataByUserId(userId int, startTime int64, endTime int64) (quotaData []*QuotaData, err error) {
-	var quotaDatas []*QuotaData
-	// 从quota_data表中查询数据
-	err = DB.Table("quota_data").
-		Select("user_id, username, model_name, created_at, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
-		Where("user_id = ? and created_at >= ? and created_at <= ?", userId, startTime, endTime).
-		Group("user_id, username, model_name, created_at").
-		Find(&quotaDatas).Error
-	return quotaDatas, err
-}
-
-func GetQuotaDataGroupByUser(startTime int64, endTime int64) (quotaData []*QuotaData, err error) {
-	var quotaDatas []*QuotaData
-	err = DB.Table("quota_data").
-		Select("username, created_at, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used").
-		Where("created_at >= ? and created_at <= ?", startTime, endTime).
-		Group("username, created_at").
-		Find(&quotaDatas).Error
-	return quotaDatas, err
-}
-
-func GetAllQuotaDates(startTime int64, endTime int64, username string) (quotaData []*QuotaData, err error) {
-	if username != "" {
-		return GetQuotaDataByUsername(username, startTime, endTime)
+	type key struct {
+		username, model string
+		hour            int64
 	}
-	var quotaDatas []*QuotaData
-	// 从quota_data表中查询数据
-	// only select model_name, sum(count) as count, sum(quota) as quota, model_name, created_at from quota_data group by model_name, created_at;
-	//err = DB.Table("quota_data").Where("created_at >= ? and created_at <= ?", startTime, endTime).Find(&quotaDatas).Error
-	err = DB.Table("quota_data").Select("model_name, sum(count) as count, sum(quota) as quota, sum(token_used) as token_used, created_at").Where("created_at >= ? and created_at <= ?", startTime, endTime).Group("model_name, created_at").Find(&quotaDatas).Error
-	return quotaDatas, err
+	byTime := make(map[key]*QuotaData)
+	rows := make([]*QuotaData, 0)
+	for _, fact := range facts {
+		k := key{model: fact.ModelName, hour: fact.CreatedAt}
+		if groupByUser {
+			k.username, k.model = fact.Username, ""
+		}
+		row := byTime[k]
+		if row == nil {
+			// Return only the public chart projection, not node/channel metadata.
+			row = &QuotaData{Username: k.username, ModelName: k.model, CreatedAt: k.hour}
+			if userID > 0 || username != "" {
+				row.UserID, row.Username = fact.UserID, fact.Username
+			}
+			byTime[k] = row
+			rows = append(rows, row)
+		}
+		row.Count += fact.Count
+		row.Quota += fact.Quota
+		row.TokenUsed += fact.TokenUsed
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].CreatedAt != rows[j].CreatedAt {
+			return rows[i].CreatedAt < rows[j].CreatedAt
+		}
+		if rows[i].Username != rows[j].Username {
+			return rows[i].Username < rows[j].Username
+		}
+		return rows[i].ModelName < rows[j].ModelName
+	})
+	return rows, nil
 }

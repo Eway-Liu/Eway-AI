@@ -1,0 +1,86 @@
+/* Shared visual foundation for light and dark modes. */
+:root {
+  --motion-fast: 80ms;
+  --motion-base: 150ms;
+  --motion-overlay: 200ms;
+  --shadow-overlay: 0 2px 4px rgb(0 0 0 / 5%), 0 12px 28px rgb(0 0 0 / 10%);
+}
+
+:root {
+  --table-hover: color-mix(in oklch, var(--foreground) 4%, var(--card));
+}
+
+:root:not(.dark) {
+  --table-hover: color-mix(in srgb, var(--foreground) 4%, var(--card));
+}
+
+.dark {
+  --shadow-overlay: 0 2px 4px rgb(0 0 0 / 18%), 0 12px 28px rgb(0 0 0 / 30%);
+}
+
+@layer base {
+  body {
+    font-size: var(--text-sm);
+    line-height: 1.5714;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :is(button, input, textarea, select, [role='combobox']) {
+    transition-property:
+      color, background-color, border-color, box-shadow, opacity;
+    transition-duration: var(--motion-base);
+  }
+
+  @media (pointer: coarse) {
+    /* Grow the boxes themselves so neighboring touch targets never overlap. */
+    :is(
+      [data-slot='button'],
+      [data-slot='input'],
+      [data-slot='input-group-control'],
+      [data-slot='input-group-button'],
+      [data-slot='select-trigger'],
+      [data-slot='combobox-trigger'],
+      [data-slot='dropdown-menu-trigger']
+    ) {
+      min-height: 2.75rem;
+    }
+
+    [data-slot='button'] {
+      min-width: 2.75rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@media (pointer: coarse) {
+  /* An addon must not push a touch-sized button outside the field border. */
+  [data-slot='input-group'] {
+    height: auto;
+    min-height: 2.75rem;
+  }
+
+  [data-slot='input-group-addon'] {
+    padding-block: 0;
+  }
+
+  [data-slot='input-group'] button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
+@layer components {
+  .metric-value {
+    @apply font-sans text-lg leading-7 font-semibold tracking-tight tabular-nums sm:text-2xl sm:leading-8;
+  }
+}
