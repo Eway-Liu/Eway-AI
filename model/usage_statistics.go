@@ -41,7 +41,9 @@ func usageStatisticsRows(start, end int64, username string, userID int) ([]*Quot
 			return nil, err
 		}
 		var metadata struct {
-			Admin struct {
+			CacheTokens      int64 `json:"cache_tokens"`
+			CacheWriteTokens int64 `json:"cache_write_tokens"`
+			Admin            struct {
 				Node string `json:"node_name"`
 			} `json:"admin_info"`
 		}
@@ -57,6 +59,8 @@ func usageStatisticsRows(start, end int64, username string, userID int) ([]*Quot
 		row.Count++
 		row.Quota += log.Quota
 		row.TokenUsed += log.PromptTokens + log.CompletionTokens
+		row.CacheReadTokens += max(0, metadata.CacheTokens)
+		row.CacheCreationTokens += max(0, metadata.CacheWriteTokens)
 	}
 	return rows, cursor.Err()
 }

@@ -2,18 +2,38 @@ package model
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
 	"github.com/glebarez/sqlite"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
-	"os"
-	"path/filepath"
-	"testing"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/stretchr/testify/require"
 )
+
+type quotaDataBeforeCacheTokens struct {
+	Id        int    `gorm:"column:id;primaryKey"`
+	UserID    int    `gorm:"column:user_id"`
+	Username  string `gorm:"column:username"`
+	ModelName string `gorm:"column:model_name"`
+	CreatedAt int64  `gorm:"column:created_at"`
+	UseGroup  string `gorm:"column:use_group"`
+	TokenID   int    `gorm:"column:token_id"`
+	ChannelID int    `gorm:"column:channel_id"`
+	NodeName  string `gorm:"column:node_name"`
+	TokenUsed int    `gorm:"column:token_used"`
+	Count     int    `gorm:"column:count"`
+	Quota     int    `gorm:"column:quota"`
+}
+
+func (quotaDataBeforeCacheTokens) TableName() string {
+	return "quota_data_upgrade_test"
+}
 
 func seedFlowQuotaData(t *testing.T, quotaData QuotaData) {
 	t.Helper()
@@ -40,13 +60,22 @@ func TestUsageStatisticsReadsDurableLogsBeforeCacheFlush(t *testing.T) {
 	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "gpt-a", CreatedAt: 3600, Count: 99, Quota: 999})
 	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "archive", CreatedAt: 0, Count: 2, Quota: 7})
 	for _, timestamp := range []int64{3660, 3700, 3799, 3800} {
-		require.NoError(t, DB.Create(&Log{UserId: 1, Username: "alice", ModelName: "gpt-a", CreatedAt: timestamp, Type: LogTypeConsume, Quota: 10, PromptTokens: 5, Group: "vip"}).Error)
+		log := Log{UserId: 1, Username: "alice", ModelName: "gpt-a", CreatedAt: timestamp, Type: LogTypeConsume, Quota: 10, PromptTokens: 5, Group: "vip"}
+		if timestamp == 3700 {
+			other := NewLogOther()
+			other.SetPublic("cache_tokens", 900)
+			other.SetPublic("cache_write_tokens", 250)
+			log.Other = other.JSONString()
+		}
+		require.NoError(t, DB.Create(&log).Error)
 	}
 	rows, err := GetAllQuotaDates(3700, 3800, "")
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Equal(t, 2, rows[0].Count)
 	require.Equal(t, 20, rows[0].Quota)
+	require.EqualValues(t, 900, rows[0].CacheReadTokens)
+	require.EqualValues(t, 250, rows[0].CacheCreationTokens)
 	flow, err := GetFlowQuotaData(3700, 3800, "", 1, common.RoleCommonUser)
 	require.NoError(t, err)
 	require.Len(t, flow, 1)
@@ -351,6 +380,29 @@ func TestUsageStatisticsDatabaseMatrix(t *testing.T) {
 				initCol()
 				conn.Close()
 			})
+			legacy := quotaDataBeforeCacheTokens{
+				Id: 17, UserID: 23, Username: "upgrade-user", ModelName: "upgrade-model",
+				CreatedAt: 3600, UseGroup: "vip", TokenID: 5, ChannelID: 7,
+				NodeName: "node-a", TokenUsed: 11, Count: 2, Quota: 31,
+			}
+			require.NoError(t, db.AutoMigrate(&legacy))
+			require.NoError(t, db.Create(&legacy).Error)
+			t.Cleanup(func() { require.NoError(t, db.Migrator().DropTable(&legacy)) })
+			for range 2 {
+				require.NoError(t, db.Table(legacy.TableName()).AutoMigrate(&QuotaData{}))
+			}
+			var upgraded QuotaData
+			require.NoError(t, db.Table(legacy.TableName()).First(&upgraded, legacy.Id).Error)
+			require.Equal(t, legacy.UserID, upgraded.UserID)
+			require.Equal(t, legacy.Username, upgraded.Username)
+			require.Equal(t, legacy.ModelName, upgraded.ModelName)
+			require.Equal(t, legacy.CreatedAt, upgraded.CreatedAt)
+			require.Equal(t, legacy.TokenUsed, upgraded.TokenUsed)
+			require.Equal(t, legacy.Count, upgraded.Count)
+			require.Equal(t, legacy.Quota, upgraded.Quota)
+			require.Zero(t, upgraded.CacheReadTokens)
+			require.Zero(t, upgraded.CacheCreationTokens)
+			require.NoError(t, db.Migrator().DropTable(&legacy))
 			require.NoError(t, db.AutoMigrate(&Log{}, &QuotaData{}, &Token{}, &Channel{}))
 			var version string
 			if engine == "sqlite" {

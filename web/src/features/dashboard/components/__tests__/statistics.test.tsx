@@ -19,7 +19,7 @@ afterEach(() => client?.clear())
 
 test('model statistics display unavailable instead of zero when the query fails', () => {
   render(<LogStatCards error />)
-  expect(screen.getAllByText('--')).toHaveLength(5)
+  expect(screen.getAllByText('--')).toHaveLength(7)
 })
 
 test('today average rates use elapsed hours instead of counting future hours', () => {
