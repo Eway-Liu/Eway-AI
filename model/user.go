@@ -569,8 +569,8 @@ func HardDeleteUserById(id int) (int64, error) {
 	return user.HardDelete()
 }
 
-func inviteUser(inviterId int) error {
-	result := DB.Model(&User{}).Where("id = ?", inviterId).Updates(map[string]any{
+func inviteUserWithTx(tx *gorm.DB, inviterId int) error {
+	result := tx.Model(&User{}).Where("id = ?", inviterId).Updates(map[string]any{
 		"aff_count": gorm.Expr("aff_count + ?", 1),
 	})
 	if result.Error != nil {
@@ -580,6 +580,10 @@ func inviteUser(inviterId int) error {
 		return gorm.ErrRecordNotFound
 	}
 	return nil
+}
+
+func inviteUser(inviterId int) error {
+	return inviteUserWithTx(DB, inviterId)
 }
 
 func (user *User) TransferAffQuotaToQuota(quota int) error {
@@ -680,6 +684,7 @@ func (user *User) Insert(inviterId int) error {
 			if err := user.prepareForInsert(tx); err != nil {
 				return err
 			}
+			user.InviterId = inviterId
 			user.Quota = common.QuotaForNewUser
 			user.AffCode = common.GetRandomString(4)
 
@@ -690,7 +695,13 @@ func (user *User) Insert(inviterId int) error {
 				user.SetSetting(defaultSetting)
 			}
 
-			return tx.Create(user).Error
+			if err := tx.Create(user).Error; err != nil {
+				return err
+			}
+			if inviterId != 0 {
+				return inviteUserWithTx(tx, inviterId)
+			}
+			return nil
 		})
 	}); err != nil {
 		return err
@@ -724,7 +735,6 @@ func (user *User) finishInsert(inviterId int) {
 			_ = IncreaseUserQuota(user.Id, common.QuotaForInvitee, true)
 			RecordLog(user.Id, LogTypeSystem, common.NewMessage("Invitation code bonus {{quota}}", map[string]any{"quota": logger.FormatQuota(common.QuotaForInvitee)}))
 		}
-		_ = inviteUser(inviterId)
 	}
 }
 
@@ -740,6 +750,7 @@ func (user *User) InsertWithTx(tx *gorm.DB, inviterId int) error {
 		if err := user.prepareForInsert(tx); err != nil {
 			return err
 		}
+		user.InviterId = inviterId
 		user.Quota = common.QuotaForNewUser
 		user.AffCode = common.GetRandomString(4)
 
@@ -749,7 +760,13 @@ func (user *User) InsertWithTx(tx *gorm.DB, inviterId int) error {
 			user.SetSetting(defaultSetting)
 		}
 
-		return tx.Create(user).Error
+		if err := tx.Create(user).Error; err != nil {
+			return err
+		}
+		if inviterId != 0 {
+			return inviteUserWithTx(tx, inviterId)
+		}
+		return nil
 	})
 }
 
@@ -777,7 +794,6 @@ func (user *User) FinalizeOAuthUserCreation(inviterId int) {
 			_ = IncreaseUserQuota(user.Id, common.QuotaForInvitee, true)
 			RecordLog(user.Id, LogTypeSystem, common.NewMessage("Invitation code bonus {{quota}}", map[string]any{"quota": logger.FormatQuota(common.QuotaForInvitee)}))
 		}
-		_ = inviteUser(inviterId)
 	}
 }
 
