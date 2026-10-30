@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -10,9 +11,13 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
+	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
 func setupUserUpdateTestState(t *testing.T) {
@@ -281,83 +286,117 @@ func TestInsertRejectsDuplicateEmailWithoutUniqueIndex(t *testing.T) {
 	assert.Zero(t, count)
 }
 
-func TestInsertKeepsReferralRelationAndCountConsistent(t *testing.T) {
-	setupUserUpdateTestState(t)
-
-	oldPayment := *operation_setting.GetPaymentSetting()
-	operation_setting.GetPaymentSetting().ComplianceConfirmed = false
-	t.Cleanup(func() { *operation_setting.GetPaymentSetting() = oldPayment })
-
-	inviter := User{
-		Username: "referral-inviter",
-		Password: "password",
-		Status:   common.UserStatusEnabled,
-		AffCode:  "referral-code",
+// Dropping the inviter assignment or moving its count outside the transaction
+// must break registration, OAuth creation and rollback on every database.
+func TestReferralCreationDatabaseMatrix(t *testing.T) {
+	for _, engine := range []string{"sqlite", "mysql", "postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			var driver gorm.Dialector
+			switch engine {
+			case "sqlite":
+				driver = sqlite.Open(t.TempDir() + "/referral.db")
+			case "mysql":
+				dsn := os.Getenv("TEST_MYSQL_DSN")
+				if dsn == "" {
+					t.Skip("TEST_MYSQL_DSN is not configured")
+				}
+				driver = mysql.Open(dsn)
+			case "postgres":
+				dsn := os.Getenv("TEST_POSTGRES_DSN")
+				if dsn == "" {
+					t.Skip("TEST_POSTGRES_DSN is not configured")
+				}
+				driver = postgres.New(postgres.Config{DSN: dsn, PreferSimpleProtocol: true})
+			}
+			prefix := "referral_" + strconv.FormatInt(time.Now().UnixNano(), 10) + "_"
+			db, err := gorm.Open(driver, &gorm.Config{NamingStrategy: schema.NamingStrategy{TablePrefix: prefix}})
+			require.NoError(t, err)
+			sqlDB, err := db.DB()
+			require.NoError(t, err)
+			sqlDB.SetMaxOpenConns(1)
+			oldDB, oldLogDB := DB, LOG_DB
+			oldMain, oldLog := common.MainDatabaseType(), common.LogDatabaseType()
+			oldRedis, oldBatch := common.RedisEnabled, common.BatchUpdateEnabled
+			oldNewUserQuota := common.QuotaForNewUser
+			oldPayment := *operation_setting.GetPaymentSetting()
+			DB, LOG_DB = db, db
+			common.SetDatabaseTypes(common.DatabaseType(engine), common.DatabaseType(engine))
+			common.RedisEnabled, common.BatchUpdateEnabled = false, false
+			common.QuotaForNewUser = 0
+			operation_setting.GetPaymentSetting().ComplianceConfirmed = false
+			initCol()
+			t.Cleanup(func() {
+				DB, LOG_DB = oldDB, oldLogDB
+				common.SetDatabaseTypes(oldMain, oldLog)
+				common.RedisEnabled, common.BatchUpdateEnabled = oldRedis, oldBatch
+				common.QuotaForNewUser = oldNewUserQuota
+				*operation_setting.GetPaymentSetting() = oldPayment
+				initCol()
+				assert.NoError(t, db.Migrator().DropTable(&User{}))
+				assert.NoError(t, sqlDB.Close())
+			})
+			require.NoError(t, db.AutoMigrate(&User{}))
+			rollbackErr := errors.New("OAuth binding failed")
+			for i, tc := range []struct {
+				name                                       string
+				oauth, missingInviter, rollback, noInviter bool
+				wantCount                                  int
+			}{
+				{name: "registration", wantCount: 1},
+				{name: "OAuth registration", oauth: true, wantCount: 1},
+				{name: "registration without inviter", noInviter: true},
+				{name: "missing inviter rolls back registration", missingInviter: true},
+				{name: "missing inviter rolls back OAuth", oauth: true, missingInviter: true},
+				{name: "OAuth binding rollback also rolls back count", oauth: true, rollback: true},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					suffix := strconv.Itoa(i)
+					inviter := User{Username: "inviter-" + suffix, AffCode: "code-" + suffix, Status: common.UserStatusEnabled}
+					require.NoError(t, db.Create(&inviter).Error)
+					inviterID := inviter.Id
+					if tc.missingInviter {
+						inviterID = 999999
+					}
+					if tc.noInviter {
+						inviterID = 0
+					}
+					invitee := User{Username: "invitee-" + suffix, Password: "password", Role: common.RoleCommonUser, Status: common.UserStatusEnabled}
+					var insertErr error
+					if tc.oauth {
+						insertErr = db.Transaction(func(tx *gorm.DB) error {
+							if err := invitee.InsertWithTx(tx, inviterID); err != nil {
+								return err
+							}
+							if tc.rollback {
+								return rollbackErr
+							}
+							return nil
+						})
+					} else {
+						insertErr = invitee.Insert(inviterID)
+					}
+					if tc.missingInviter {
+						require.ErrorIs(t, insertErr, gorm.ErrRecordNotFound)
+					} else if tc.rollback {
+						require.ErrorIs(t, insertErr, rollbackErr)
+					} else {
+						require.NoError(t, insertErr)
+					}
+					var storedInviter User
+					require.NoError(t, db.First(&storedInviter, inviter.Id).Error)
+					assert.Equal(t, tc.wantCount, storedInviter.AffCount)
+					var saved []User
+					require.NoError(t, db.Where("username = ?", invitee.Username).Find(&saved).Error)
+					if tc.missingInviter || tc.rollback {
+						assert.Empty(t, saved)
+						return
+					}
+					require.Len(t, saved, 1)
+					assert.Equal(t, inviterID, saved[0].InviterId)
+				})
+			}
+		})
 	}
-	require.NoError(t, DB.Create(&inviter).Error)
-
-	invitee := &User{
-		Username: "referral-invitee",
-		Password: "password",
-		Role:     common.RoleCommonUser,
-		Status:   common.UserStatusEnabled,
-	}
-	require.NoError(t, invitee.Insert(inviter.Id))
-
-	var storedInviter User
-	require.NoError(t, DB.First(&storedInviter, inviter.Id).Error)
-	assert.Equal(t, 1, storedInviter.AffCount)
-
-	var storedInvitee User
-	require.NoError(t, DB.First(&storedInvitee, invitee.Id).Error)
-	assert.Equal(t, inviter.Id, storedInvitee.InviterId)
-}
-
-func TestInsertWithTxKeepsOAuthReferralRelationAndCountConsistent(t *testing.T) {
-	setupUserUpdateTestState(t)
-
-	inviter := User{
-		Username: "oauth-referral-inviter",
-		Password: "password",
-		Status:   common.UserStatusEnabled,
-		AffCode:  "oauth-referral-code",
-	}
-	require.NoError(t, DB.Create(&inviter).Error)
-
-	invitee := &User{
-		Username: "oauth-referral-invitee",
-		Password: "password",
-		Role:     common.RoleCommonUser,
-		Status:   common.UserStatusEnabled,
-	}
-	require.NoError(t, DB.Transaction(func(tx *gorm.DB) error {
-		return invitee.InsertWithTx(tx, inviter.Id)
-	}))
-
-	var storedInviter User
-	require.NoError(t, DB.First(&storedInviter, inviter.Id).Error)
-	assert.Equal(t, 1, storedInviter.AffCount)
-
-	var storedInvitee User
-	require.NoError(t, DB.First(&storedInvitee, invitee.Id).Error)
-	assert.Equal(t, inviter.Id, storedInvitee.InviterId)
-}
-
-func TestInsertRollsBackReferralRelationWhenInviterUpdateFails(t *testing.T) {
-	setupUserUpdateTestState(t)
-
-	invitee := &User{
-		Username: "missing-inviter-invitee",
-		Password: "password",
-		Role:     common.RoleCommonUser,
-		Status:   common.UserStatusEnabled,
-	}
-	err := invitee.Insert(999999)
-	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
-
-	var count int64
-	require.NoError(t, DB.Model(&User{}).Where("username = ?", invitee.Username).Count(&count).Error)
-	assert.Zero(t, count)
 }
 
 func TestInsertKeepsBlankPasswordForPasswordlessUser(t *testing.T) {
