@@ -350,8 +350,22 @@ func TestReferralCreationDatabaseMatrix(t *testing.T) {
 				{name: "OAuth binding rollback also rolls back count", oauth: true, rollback: true},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
+					if tc.missingInviter || tc.rollback {
+						previousNewQuota, previousInviteeQuota := common.QuotaForNewUser, common.QuotaForInvitee
+						previousPayment := *operation_setting.GetPaymentSetting()
+						common.QuotaForNewUser, common.QuotaForInvitee = 37, 19
+						operation_setting.GetPaymentSetting().ComplianceConfirmed = true
+						operation_setting.GetPaymentSetting().ComplianceTermsVersion = operation_setting.CurrentComplianceTermsVersion
+						t.Cleanup(func() {
+							common.QuotaForNewUser, common.QuotaForInvitee = previousNewQuota, previousInviteeQuota
+							*operation_setting.GetPaymentSetting() = previousPayment
+						})
+					}
 					suffix := strconv.Itoa(i)
-					inviter := User{Username: "inviter-" + suffix, AffCode: "code-" + suffix, Status: common.UserStatusEnabled}
+					inviter := User{
+						Username: "inviter-" + suffix, AffCode: "code-" + suffix, Status: common.UserStatusEnabled,
+						Quota: 113, AffQuota: 7, AffHistoryQuota: 9,
+					}
 					require.NoError(t, db.Create(&inviter).Error)
 					inviterID := inviter.Id
 					if tc.missingInviter {
@@ -385,6 +399,9 @@ func TestReferralCreationDatabaseMatrix(t *testing.T) {
 					var storedInviter User
 					require.NoError(t, db.First(&storedInviter, inviter.Id).Error)
 					assert.Equal(t, tc.wantCount, storedInviter.AffCount)
+					assert.Equal(t, 113, storedInviter.Quota)
+					assert.Equal(t, 7, storedInviter.AffQuota)
+					assert.Equal(t, 9, storedInviter.AffHistoryQuota)
 					var saved []User
 					require.NoError(t, db.Where("username = ?", invitee.Username).Find(&saved).Error)
 					if tc.missingInviter || tc.rollback {
