@@ -8,6 +8,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -277,6 +278,85 @@ func TestInsertRejectsDuplicateEmailWithoutUniqueIndex(t *testing.T) {
 
 	var count int64
 	require.NoError(t, DB.Model(&User{}).Where("username = ?", "oauth-user").Count(&count).Error)
+	assert.Zero(t, count)
+}
+
+func TestInsertKeepsReferralRelationAndCountConsistent(t *testing.T) {
+	setupUserUpdateTestState(t)
+
+	oldPayment := *operation_setting.GetPaymentSetting()
+	operation_setting.GetPaymentSetting().ComplianceConfirmed = false
+	t.Cleanup(func() { *operation_setting.GetPaymentSetting() = oldPayment })
+
+	inviter := User{
+		Username: "referral-inviter",
+		Password: "password",
+		Status:   common.UserStatusEnabled,
+		AffCode:  "referral-code",
+	}
+	require.NoError(t, DB.Create(&inviter).Error)
+
+	invitee := &User{
+		Username: "referral-invitee",
+		Password: "password",
+		Role:     common.RoleCommonUser,
+		Status:   common.UserStatusEnabled,
+	}
+	require.NoError(t, invitee.Insert(inviter.Id))
+
+	var storedInviter User
+	require.NoError(t, DB.First(&storedInviter, inviter.Id).Error)
+	assert.Equal(t, 1, storedInviter.AffCount)
+
+	var storedInvitee User
+	require.NoError(t, DB.First(&storedInvitee, invitee.Id).Error)
+	assert.Equal(t, inviter.Id, storedInvitee.InviterId)
+}
+
+func TestInsertWithTxKeepsOAuthReferralRelationAndCountConsistent(t *testing.T) {
+	setupUserUpdateTestState(t)
+
+	inviter := User{
+		Username: "oauth-referral-inviter",
+		Password: "password",
+		Status:   common.UserStatusEnabled,
+		AffCode:  "oauth-referral-code",
+	}
+	require.NoError(t, DB.Create(&inviter).Error)
+
+	invitee := &User{
+		Username: "oauth-referral-invitee",
+		Password: "password",
+		Role:     common.RoleCommonUser,
+		Status:   common.UserStatusEnabled,
+	}
+	require.NoError(t, DB.Transaction(func(tx *gorm.DB) error {
+		return invitee.InsertWithTx(tx, inviter.Id)
+	}))
+
+	var storedInviter User
+	require.NoError(t, DB.First(&storedInviter, inviter.Id).Error)
+	assert.Equal(t, 1, storedInviter.AffCount)
+
+	var storedInvitee User
+	require.NoError(t, DB.First(&storedInvitee, invitee.Id).Error)
+	assert.Equal(t, inviter.Id, storedInvitee.InviterId)
+}
+
+func TestInsertRollsBackReferralRelationWhenInviterUpdateFails(t *testing.T) {
+	setupUserUpdateTestState(t)
+
+	invitee := &User{
+		Username: "missing-inviter-invitee",
+		Password: "password",
+		Role:     common.RoleCommonUser,
+		Status:   common.UserStatusEnabled,
+	}
+	err := invitee.Insert(999999)
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
+
+	var count int64
+	require.NoError(t, DB.Model(&User{}).Where("username = ?", invitee.Username).Count(&count).Error)
 	assert.Zero(t, count)
 }
 
