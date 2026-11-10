@@ -624,6 +624,7 @@ func (user *User) TransferAffQuotaToQuota(quota int) error {
 		return err
 	}
 	syncCreditUserQuotaCache(user.Id, quota, common.LogText("invitation transfer"))
+	RecordLog(user.Id, LogTypeSystem, common.NewMessage("Invitation rewards transferred to balance: {{quota}}", map[string]any{"quota": quota}))
 	return nil
 }
 

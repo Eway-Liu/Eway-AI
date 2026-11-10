@@ -46,6 +46,8 @@ type WalletLog = {
   balance_after?: number | null
   snapshot_at?: number
   adjustment_mode?: string
+  display_amount?: string
+  amount_unavailable?: boolean
 }
 
 function beijingDate(timestamp: number) {
@@ -105,13 +107,31 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
     setFilters({ start, end, kind, page: 1 })
     setOpened(true)
   }
+  const kindLabels: Record<string, string> = {
+    all: t('All'),
+    topup: t('Online top-up'),
+    redemption: t('Redemption code top-up'),
+    consumption: t('Daily consumption'),
+    adjustment: t('Administrator adjustment'),
+    rebate: t('Referral rebate'),
+    signup_bonus: t('Sign-up bonus'),
+    invitation_bonus: t('Invitation bonus'),
+    checkin: t('Check-in reward'),
+    transfer: t('Invitation reward transfer'),
+    subscription: t('Subscription purchase'),
+    refund: t('Refund'),
+    balance_change: t('Other balance change'),
+    other: t('Other balance changes'),
+  }
   const kinds = [
-    { value: 'all', label: t('All') },
-    { value: 'topup', label: t('Online top-up') },
-    { value: 'redemption', label: t('Redemption code top-up') },
-    { value: 'consumption', label: t('Daily consumption') },
-    { value: 'adjustment', label: t('Administrator adjustment') },
-  ]
+    'all',
+    'redemption',
+    'consumption',
+    'adjustment',
+    'checkin',
+    'rebate',
+    'other',
+  ].map((value) => ({ value, label: kindLabels[value] }))
   const dateFormat = new Intl.DateTimeFormat(locale, {
     timeZone: 'Asia/Shanghai',
     year: 'numeric',
@@ -133,7 +153,7 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
     {
       id: 'type',
       header: t('Type'),
-      cell: (row) => kinds.find((item) => item.value === row.kind)?.label,
+      cell: (row) => kindLabels[row.kind] || kindLabels.balance_change,
     },
     {
       id: 'amount',
@@ -141,7 +161,15 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
       className: 'text-right',
       cellClassName: 'text-right',
       cell: (row) => {
+        if (row.amount_unavailable) {
+          return (
+            <span className='text-muted-foreground'>
+              {t('Amount unavailable')}
+            </span>
+          )
+        }
         const amount = row.kind === 'consumption' ? -row.quota : row.quota
+        const isCredit = amount > 0 || !!row.display_amount
         return (
           <span
             className={
@@ -150,8 +178,8 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
                 : 'text-success tabular-nums'
             }
           >
-            {amount > 0 && row.status === 'success' ? '+' : ''}
-            {formatQuotaWithCurrency(amount, { locale })}
+            {isCredit && row.status === 'success' ? '+' : ''}
+            {row.display_amount || formatQuotaWithCurrency(amount, { locale })}
           </span>
         )
       },
@@ -174,6 +202,11 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
           if (row.adjustment_mode === 'subtract') return t('Balance decreased')
           return t('Balance set by administrator')
         }
+        if (row.kind === 'subscription') return t('Paid from balance')
+        if (row.kind === 'balance_change') {
+          return row.quota < 0 ? t('Balance decreased') : t('Balance increased')
+        }
+        if (row.kind !== 'topup') return t('Credited to balance')
         const status = getStatusConfig(row.status as TopupStatus)
         return (
           <span className='block max-w-64 truncate' title={row.trade_no}>
@@ -299,7 +332,8 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
         <p className='text-muted-foreground text-xs'>
           {t(
             'Up to 31 days per query. Daily consumption may be delayed. Daily balances are database snapshots near midnight and may exclude pending usage deductions; missing historical snapshots are unavailable.'
-          )}
+          )}{' '}
+          {t('Historical reward amounts use their recorded currency.')}
         </p>
         {!opened && (
           <p className='text-muted-foreground py-6 text-center text-sm'>

@@ -79,6 +79,9 @@ export function DataTableRowActions<TData>({
     loadingKeys,
   } = useApiKeys()
   const isEnabled = apiKey.status === API_KEY_STATUS.ENABLED
+  const isClaudeGroup = ['cc-lite', 'cc', 'cc-pro', 'cc-promax'].includes(
+    apiKey.group?.trim().toLowerCase() ?? ''
+  )
   const { chatPresets, serverAddress } = useChatPresets()
   const [isTogglingStatus, setIsTogglingStatus] = useState(false)
   const [isCockpitImporting, setIsCockpitImporting] = useState(false)
@@ -252,6 +255,19 @@ export function DataTableRowActions<TData>({
           </DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        <DropdownMenuItem
+          disabled={isRealKeyLoading || !isEnabled || isClaudeGroup}
+          onClick={async () => {
+            if (isClaudeGroup) return
+            const realKey = await resolveRealKey(apiKey.id)
+            if (!realKey) return
+            setResolvedKey(realKey)
+            setCurrentRow(apiKey)
+            setOpen('codex-setup')
+          }}
+        >
+          {t('Codex one-click setup')}
+        </DropdownMenuItem>
         <DropdownMenuItem
           onClick={async () => {
             const realKey = await resolveRealKey(apiKey.id)

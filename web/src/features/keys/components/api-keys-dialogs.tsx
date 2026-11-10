@@ -16,10 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { lazy, Suspense } from 'react'
+
 import { ApiKeysDeleteDialog } from './api-keys-delete-dialog'
 import { ApiKeysMutateDrawer } from './api-keys-mutate-drawer'
 import { useApiKeys } from './api-keys-provider'
 import { CCSwitchDialog } from './dialogs/cc-switch-dialog'
+
+const CodexSetupDialog = lazy(() =>
+  import('./dialogs/codex-setup-dialog').then((module) => ({
+    default: module.CodexSetupDialog,
+  }))
+)
 
 export function ApiKeysDialogs() {
   const { open, setOpen, currentRow, resolvedKey } = useApiKeys()
@@ -32,6 +40,15 @@ export function ApiKeysDialogs() {
         currentRow={open === 'update' ? currentRow || undefined : undefined}
       />
       <ApiKeysDeleteDialog />
+      {open === 'codex-setup' && currentRow && resolvedKey && (
+        <Suspense fallback={null}>
+          <CodexSetupDialog
+            onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+            tokenKey={resolvedKey}
+            tokenId={currentRow.id}
+          />
+        </Suspense>
+      )}
       <CCSwitchDialog
         open={open === 'cc-switch'}
         onOpenChange={(isOpen) => !isOpen && setOpen(null)}
