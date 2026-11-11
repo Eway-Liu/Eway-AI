@@ -302,6 +302,38 @@ func callLogTaskConsumption(t *testing.T, info *relaycommon.RelayInfo, task *mod
 	return log
 }
 
+func TestLogTaskConsumptionRecordsFundingSourceWithoutPersistedTask(t *testing.T) {
+	for _, source := range []string{BillingSourceWallet, BillingSourceSubscription} {
+		t.Run(source, func(t *testing.T) {
+			truncate(t)
+			const userID, channelID = 46, 46
+			seedUser(t, userID, 10_000)
+			seedChannel(t, channelID)
+			task := makeTask(userID, channelID, 100, 0, source, 7)
+			info := &relaycommon.RelayInfo{
+				UserId: userID, OriginModelName: "test-model", UsingGroup: "default",
+				ChannelMeta:   &relaycommon.ChannelMeta{ChannelId: channelID},
+				TaskRelayInfo: &relaycommon.TaskRelayInfo{Action: "GENERATE"},
+				BillingSource: source, SubscriptionId: 7,
+				PriceData: types.PriceData{Quota: 100, GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 1}},
+			}
+			log := callLogTaskConsumption(t, info, task)
+			var other map[string]any
+			require.NoError(t, common.UnmarshalJsonStr(log.Other, &other))
+			assert.Equal(t, source, other["billing_source"])
+			assert.Equal(t, 100, log.Quota)
+			if source == BillingSourceSubscription {
+				assert.Equal(t, float64(7), other["subscription_id"])
+			} else {
+				assert.NotContains(t, other, "subscription_id")
+			}
+			var count int64
+			require.NoError(t, model.DB.Model(&model.Task{}).Where("task_id = ?", task.TaskID).Count(&count).Error)
+			assert.Zero(t, count)
+		})
+	}
+}
+
 func TestLogTaskConsumptionIncludesTieredSnapshotUsageFacts(t *testing.T) {
 	truncate(t)
 	const userID, channelID = 40, 40
