@@ -191,6 +191,91 @@ func Query(params QueryParams) (QueryResult, error) {
 	return result, nil
 }
 
+func QueryGroupStatus(hours int, groups []string) (GroupStatusResult, error) {
+	startTs, endTs := queryWindow(time.Now(), hours)
+	allowedGroups := allowedGroupSet(groups)
+	merged := map[bucketKey]counters{}
+	rows, err := model.GetPerfMetricGroupBuckets(startTs, endTs, groups)
+	if err != nil {
+		return GroupStatusResult{}, err
+	}
+	for _, row := range rows {
+		mergeCounters(merged, bucketKey{group: row.GroupName, bucketTs: row.BucketTs}, counters{
+			requestCount: row.RequestCount,
+			successCount: row.SuccessCount,
+		})
+	}
+	hotBuckets.Range(func(key, value any) bool {
+		k := key.(bucketKey)
+		if k.bucketTs < startTs || k.bucketTs > endTs {
+			return true
+		}
+		if allowedGroups != nil {
+			if _, ok := allowedGroups[k.group]; !ok {
+				return true
+			}
+		}
+		mergeCounters(merged, bucketKey{group: k.group, bucketTs: k.bucketTs}, value.(*atomicBucket).snapshot())
+		return true
+	})
+	result := buildGroupStatusResult(merged, groups, startTs, endTs)
+	return result, nil
+}
+
+func buildGroupStatusResult(merged map[bucketKey]counters, groups []string, startTs, endTs int64) GroupStatusResult {
+	bucketsByGroup := make(map[string]map[int64]counters, len(groups))
+	for _, group := range groups {
+		bucketsByGroup[group] = map[int64]counters{}
+	}
+	for key, value := range merged {
+		if value.requestCount == 0 {
+			continue
+		}
+		if bucketsByGroup[key.group] == nil {
+			bucketsByGroup[key.group] = map[int64]counters{}
+		}
+		bucket := bucketsByGroup[key.group][key.bucketTs]
+		bucket.requestCount += value.requestCount
+		bucket.successCount += value.successCount
+		bucketsByGroup[key.group][key.bucketTs] = bucket
+	}
+	groupNames := make([]string, 0, len(bucketsByGroup))
+	for group := range bucketsByGroup {
+		groupNames = append(groupNames, group)
+	}
+	sort.Strings(groupNames)
+	result := GroupStatusResult{WindowStart: startTs, WindowEnd: endTs, Groups: make([]GroupStatus, 0, len(groupNames))}
+	for _, group := range groupNames {
+		buckets := bucketsByGroup[group]
+		timestamps := make([]int64, 0, len(buckets))
+		total := counters{}
+		for ts, value := range buckets {
+			timestamps = append(timestamps, ts)
+			total.requestCount += value.requestCount
+			total.successCount += value.successCount
+		}
+		sort.Slice(timestamps, func(i, j int) bool { return timestamps[i] < timestamps[j] })
+		series := make([]GroupStatusPoint, 0, len(timestamps))
+		for _, ts := range timestamps {
+			value := buckets[ts]
+			series = append(series, GroupStatusPoint{
+				Ts: ts, RequestCount: value.requestCount, SuccessCount: value.successCount,
+				SuccessRate: successRate(value),
+			})
+		}
+		var rate *float64
+		if total.requestCount > 0 {
+			value := math.Round(successRate(total)*100) / 100
+			rate = &value
+		}
+		result.Groups = append(result.Groups, GroupStatus{
+			Group: group, RequestCount: total.requestCount, SuccessCount: total.successCount,
+			SuccessRate: rate, Series: series,
+		})
+	}
+	return result
+}
+
 func QuerySummaryAll(hours int, groups []string, recentModels ...string) (SummaryAllResult, error) {
 	if len(recentModels) > MaxRecentModels {
 		return SummaryAllResult{}, common.NewMessage("Invalid parameters")

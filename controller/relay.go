@@ -157,6 +157,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		defer stopKeepAlive()
 	}
 
+	if requestErr := service.ClientRequestContextError(c); requestErr != nil {
+		newAPIError = types.NewError(requestErr, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
+		return
+	}
 	if newAPIError = relay.PrepareRequestBilling(c, relayInfo); newAPIError != nil {
 		return
 	}
@@ -175,6 +179,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	relayInfo.LastError = nil
 
 	for ; retryParam.GetRetry() <= common.RetryTimes; retryParam.IncreaseRetry() {
+		if requestErr := service.ClientRequestContextError(c); requestErr != nil {
+			newAPIError = types.NewError(requestErr, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
+			break
+		}
 		relayInfo.StreamStatus = nil
 		relayInfo.PerformanceBusinessRejection = false
 		relayInfo.PerformanceOutputTokens = 0
@@ -203,6 +211,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		c.Request.Body = io.NopCloser(bodyStorage)
 
+		if requestErr := service.ClientRequestContextError(c); requestErr != nil {
+			newAPIError = types.NewError(requestErr, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
+			break
+		}
 		switch relayFormat {
 		case types.RelayFormatOpenAIRealtime:
 			newAPIError = relay.WssHelper(c, relayInfo)

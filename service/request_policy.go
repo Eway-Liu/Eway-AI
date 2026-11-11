@@ -103,6 +103,8 @@ func RecordPolicyFailure(c *gin.Context, channelID int, err *types.NewAPIError, 
 	}
 	source := "upstream"
 	switch {
+	case ClientRequestContextError(c) != nil:
+		source = "local"
 	case types.IsChannelError(err):
 		source = "channel"
 	case err.GetErrorCode() == types.ErrorCodeDoRequestFailed:
@@ -177,6 +179,10 @@ func RecordRequestPolicyTermination(c *gin.Context, apiErr *types.NewAPIError) {
 	state.FinalLogged = true
 	events := state.Events()
 	if len(events) == 0 || events[len(events)-1].Decision.Action != "stop" {
-		state.AddEvent(PolicyEvent{ChannelID: c.GetInt("channel_id"), Status: apiErr.StatusCode, ErrorCode: string(apiErr.GetErrorCode()), Decision: PolicyDecision{Action: "stop", Reason: "request_failed", Source: "system"}, Health: "unchanged"})
+		decision := PolicyDecision{Action: "stop", Reason: "request_failed", Source: "system"}
+		if ClientRequestContextError(c) != nil {
+			decision = DecideRelayRetry(c, apiErr, 0)
+		}
+		state.AddEvent(PolicyEvent{ChannelID: c.GetInt("channel_id"), Status: apiErr.StatusCode, ErrorCode: string(apiErr.GetErrorCode()), Decision: decision, Health: "unchanged"})
 	}
 }

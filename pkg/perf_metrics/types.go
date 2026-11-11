@@ -85,6 +85,27 @@ type SummaryAllResult struct {
 	RecentSuccessSeries map[string][]SuccessRatePoint `json:"recent_success_series,omitempty"`
 }
 
+type GroupStatusPoint struct {
+	Ts           int64   `json:"ts"`
+	RequestCount int64   `json:"request_count"`
+	SuccessCount int64   `json:"success_count"`
+	SuccessRate  float64 `json:"success_rate"`
+}
+
+type GroupStatus struct {
+	Group        string             `json:"group"`
+	RequestCount int64              `json:"request_count"`
+	SuccessCount int64              `json:"success_count"`
+	SuccessRate  *float64           `json:"success_rate"`
+	Series       []GroupStatusPoint `json:"series"`
+}
+
+type GroupStatusResult struct {
+	WindowStart int64         `json:"window_start"`
+	WindowEnd   int64         `json:"window_end"`
+	Groups      []GroupStatus `json:"groups"`
+}
+
 type bucketKey struct {
 	model    string
 	group    string

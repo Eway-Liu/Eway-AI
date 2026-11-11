@@ -115,6 +115,32 @@ func GetPerfMetricsSummaryBucketsAll(startTs int64, endTs int64, groups []string
 	return summaries, err
 }
 
+type PerfMetricGroupBucket struct {
+	GroupName    string `json:"group_name"`
+	BucketTs     int64  `json:"bucket_ts"`
+	RequestCount int64  `json:"request_count"`
+	SuccessCount int64  `json:"success_count"`
+}
+
+func GetPerfMetricGroupBuckets(startTs int64, endTs int64, groups []string) ([]PerfMetricGroupBucket, error) {
+	var buckets []PerfMetricGroupBucket
+	query := DB.Model(&PerfMetric{}).
+		Select(commonGroupCol+" AS group_name, bucket_ts, SUM(request_count) AS request_count, SUM(success_count) AS success_count").
+		Where("bucket_ts >= ? AND bucket_ts <= ?", startTs, endTs)
+	if groups != nil {
+		if len(groups) == 0 {
+			return buckets, nil
+		}
+		query = query.Where(commonGroupCol+" IN ?", groups)
+	}
+	err := query.
+		Group(commonGroupCol + ", bucket_ts").
+		Having("SUM(request_count) > 0").
+		Order("bucket_ts ASC").
+		Find(&buckets).Error
+	return buckets, err
+}
+
 // GetRecentPerfMetricSuccessBuckets reads the latest nonempty hours within
 // the supplied history window, independently of the summary's reporting window.
 func GetRecentPerfMetricSuccessBuckets(modelName string, startTs int64, endTs int64, groups []string, limit int) ([]PerfMetricSummaryBucket, error) {

@@ -53,6 +53,7 @@ import {
 import { apiKeySchema, type ApiKey } from '../../types'
 import { ApiKeyQuotaCell } from '../api-key-quota-cell'
 import { useApiKeysColumns } from '../api-keys-columns'
+import { ApiKeysDialogs } from '../api-keys-dialogs'
 import { ApiKeysProvider } from '../api-keys-provider'
 import { ApiKeysTable } from '../api-keys-table'
 
@@ -298,6 +299,7 @@ function KeysPage() {
   return (
     <ApiKeysProvider>
       <ApiKeysTable />
+      <ApiKeysDialogs />
       <Toaster />
     </ApiKeysProvider>
   )
@@ -348,6 +350,77 @@ async function renderKeysPage(status = 1, overrides: Partial<ApiKey> = {}) {
   await screen.findByText(currentKey.name)
   return { post, put }
 }
+
+it('resolves the selected token only after choosing Codex setup and loads its permitted models', async () => {
+  const fetchModels = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(
+      new Response(JSON.stringify({ data: [{ id: 'gpt-test' }] }))
+    )
+  const { post } = await renderKeysPage()
+  expect(post).not.toHaveBeenCalled()
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Open menu' }))
+  await user.click(
+    screen.getByRole('menuitem', { name: 'Codex one-click setup' })
+  )
+  expect(
+    await screen.findByRole('dialog', { name: 'Codex one-click setup' })
+  ).toBeVisible()
+  await screen.findByRole('button', { name: 'Download' })
+  expect(post).toHaveBeenCalledWith('/api/token/7/key')
+  expect(fetchModels).toHaveBeenCalledWith(
+    '/v1/models',
+    expect.objectContaining({
+      headers: { Authorization: 'Bearer sk-fake-key-for-test-only' },
+    })
+  )
+})
+
+it('keeps Codex setup disabled for an inactive key without resolving its credential', async () => {
+  const { post } = await renderKeysPage(2)
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: 'Open menu' }))
+  expect(
+    screen.getByRole('menuitem', { name: 'Codex one-click setup' })
+  ).toHaveAttribute('aria-disabled', 'true')
+  expect(post).not.toHaveBeenCalled()
+})
+
+it.each(['cc-lite', 'cc', 'cc-pro', 'cc-promax', ' CC-Pro '])(
+  'blocks Codex setup for Claude group %s without resolving its credential',
+  async (group) => {
+    const { post } = await renderKeysPage(1, { group })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Open menu' }))
+    const setup = screen.getByRole('menuitem', {
+      name: 'Codex one-click setup',
+    })
+    expect(setup).toHaveAttribute('aria-disabled', 'true')
+    await user.click(setup)
+    expect(post).not.toHaveBeenCalled()
+    expect(
+      screen.queryByRole('dialog', { name: 'Codex one-click setup' })
+    ).not.toBeInTheDocument()
+  }
+)
+
+it('does not open Codex setup when the server refuses credential access', async () => {
+  const { post } = await renderKeysPage()
+  post.mockResolvedValueOnce({
+    data: { success: false, message: 'Access denied' },
+  })
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Open menu' }))
+  await user.click(
+    screen.getByRole('menuitem', { name: 'Codex one-click setup' })
+  )
+  expect(await screen.findByText('Access denied')).toBeVisible()
+  expect(
+    screen.queryByRole('dialog', { name: 'Codex one-click setup' })
+  ).not.toBeInTheDocument()
+})
 
 it('combines creation and last use while keeping expiry, models and IP restrictions separate', async () => {
   await renderKeysPage()

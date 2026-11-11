@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
@@ -26,6 +27,63 @@ function renderLogs() {
     </QueryClientProvider>
   )
 }
+it('groups secondary filters under Other while keeping specific row types', async () => {
+  const user = userEvent.setup()
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 1,
+            kind: 'signup_bonus',
+            created_at: 100000,
+            quota: 10,
+            status: 'success',
+          },
+          {
+            id: 2,
+            kind: 'topup',
+            created_at: 100001,
+            quota: 20,
+            status: 'success',
+          },
+          {
+            id: 3,
+            kind: 'refund',
+            created_at: 100002,
+            quota: 30,
+            status: 'success',
+          },
+        ],
+        has_more: false,
+      },
+    },
+  })
+  renderLogs()
+  await user.click(screen.getByRole('combobox', { name: 'Type' }))
+  expect(
+    screen.getAllByRole('option').map((option) => option.textContent)
+  ).toEqual([
+    'All',
+    'Redemption code top-up',
+    'Daily consumption',
+    'Administrator adjustment',
+    'Check-in reward',
+    'Referral rebate',
+    'Other balance changes',
+  ])
+  await user.click(
+    screen.getByRole('option', { name: 'Other balance changes' })
+  )
+  await user.click(screen.getByRole('button', { name: 'Load wallet logs' }))
+  expect(await screen.findByText('Sign-up bonus')).toBeVisible()
+  expect(screen.getByText('Online top-up')).toBeVisible()
+  expect(screen.getByText('Refund')).toBeVisible()
+  expect(get.mock.calls.at(-1)?.[1]).toMatchObject({
+    params: { kind: 'other', page: 1 },
+  })
+})
 it('loads only when requested and shows redemption records without exposing a code', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValue({
     data: {
@@ -176,6 +234,50 @@ it('replaces status with recorded post-adjustment balances and preserves sign', 
   ).not.toBeInTheDocument()
   expect(screen.getByText('$1.5')).toBeVisible()
 })
+
+it('shows referral rewards, historical amounts and subscription balance deductions', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 1,
+            kind: 'rebate',
+            created_at: 100000,
+            quota: 0,
+            display_amount: '＄1.000000',
+            status: 'success',
+          },
+          {
+            id: 2,
+            kind: 'signup_bonus',
+            created_at: 100001,
+            quota: 0,
+            display_amount: '¥1.400000',
+            status: 'success',
+          },
+          {
+            id: 3,
+            kind: 'subscription',
+            created_at: 100002,
+            quota: -250000,
+            status: 'success',
+          },
+        ],
+        has_more: false,
+      },
+    },
+  })
+  renderLogs()
+  fireEvent.click(screen.getByRole('button', { name: 'Load wallet logs' }))
+  expect(await screen.findByText('Referral rebate')).toBeVisible()
+  expect(screen.getByText('+＄1.000000')).toBeVisible()
+  expect(screen.getByText('+¥1.400000')).toBeVisible()
+  expect(screen.getByText('Subscription purchase')).toBeVisible()
+  expect(screen.getByText('-$0.5')).toBeVisible()
+})
+
 it('shows unsettled for today and unavailable for older days without snapshots', async () => {
   const now = Math.floor(Date.now() / 1000)
   vi.spyOn(api, 'get').mockResolvedValue({

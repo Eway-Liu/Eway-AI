@@ -5,7 +5,9 @@ import (
 	"strconv"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/model"
 	perfmetrics "github.com/QuantumNous/new-api/pkg/perf_metrics"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
@@ -76,4 +78,32 @@ func GetPerfMetrics(c *gin.Context) {
 		"success": true,
 		"data":    result,
 	})
+}
+
+func GetGroupStatus(c *gin.Context) {
+	hours := 24 * 30
+	if rawHours := c.Query("hours"); rawHours != "" {
+		if parsed, err := strconv.Atoi(rawHours); err == nil {
+			hours = parsed
+		}
+	}
+	userGroup, _ := model.GetUserGroup(c.GetInt("id"), false)
+	usableGroups := service.GetUserUsableGroups(userGroup)
+	activeGroups := ratio_setting.GetGroupRatioCopy()
+	groups := make([]string, 0, len(usableGroups))
+	for group := range usableGroups {
+		if group == "auto" {
+			groups = append(groups, group)
+			continue
+		}
+		if _, ok := activeGroups[group]; ok {
+			groups = append(groups, group)
+		}
+	}
+	result, err := perfmetrics.QueryGroupStatus(hours, groups)
+	if err != nil {
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to retrieve performance statistics"))
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
 }

@@ -110,6 +110,24 @@ func TestHourlySuccessSeriesWeightsSmallerBuckets(t *testing.T) {
 	assert.Equal(t, []SuccessRatePoint{{Ts: 3600, SuccessRate: 99.01}, {Ts: 7200, SuccessRate: 100}}, points)
 }
 
+func TestGroupStatusAggregatesRequestsAcrossModels(t *testing.T) {
+	got := buildGroupStatusResult(map[bucketKey]counters{
+		{model: "model-a", group: "standard", bucketTs: 3600}: {requestCount: 100, successCount: 99},
+		{model: "model-b", group: "standard", bucketTs: 3600}: {requestCount: 1},
+		{model: "model-a", group: "premium", bucketTs: 3600}:  {requestCount: 10, successCount: 10},
+	}, []string{"premium", "standard", "empty"}, 0, 7200)
+
+	require.Len(t, got.Groups, 3)
+	assert.Equal(t, "premium", got.Groups[1].Group)
+	assert.Equal(t, int64(10), got.Groups[1].RequestCount)
+	assert.Equal(t, 100.0, *got.Groups[1].SuccessRate)
+	assert.Equal(t, "standard", got.Groups[2].Group)
+	assert.Equal(t, int64(101), got.Groups[2].RequestCount)
+	assert.Equal(t, 98.02, *got.Groups[2].SuccessRate)
+	assert.Nil(t, got.Groups[0].SuccessRate)
+	assert.Empty(t, got.Groups[0].Series)
+}
+
 func TestRecentHistoryRejectsOversizedModelLists(t *testing.T) {
 	_, err := QuerySummaryAll(24, nil, make([]string, 51)...)
 	require.EqualError(t, err, "Invalid parameters")
@@ -217,6 +235,15 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			failure := &atomicBucket{}
 			failure.add(Sample{LatencyMs: 2000})
 			hotBuckets.Store(bucketKey{model: "test-model", group: "b", bucketTs: hour}, failure)
+			groupStatus, err := QueryGroupStatus(24, groups)
+			require.NoError(t, err)
+			require.Len(t, groupStatus.Groups, 2)
+			assert.Equal(t, "a", groupStatus.Groups[0].Group)
+			assert.Equal(t, int64(100), groupStatus.Groups[0].RequestCount)
+			assert.Equal(t, 100.0, *groupStatus.Groups[0].SuccessRate)
+			assert.Equal(t, "b", groupStatus.Groups[1].Group)
+			assert.Equal(t, int64(1), groupStatus.Groups[1].RequestCount)
+			assert.Equal(t, 0.0, *groupStatus.Groups[1].SuccessRate)
 			before, err := Query(QueryParams{Model: "test-model", Hours: 24, AllowedGroups: groups})
 			require.NoError(t, err)
 			require.NotNil(t, before.Summary)

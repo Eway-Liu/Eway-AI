@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +17,10 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relay/channel"
+	"github.com/QuantumNous/new-api/relay/channel/openai"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/types"
@@ -24,6 +28,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -322,4 +327,233 @@ func TestStreamKeepAliveCancellation(t *testing.T) {
 	_, err := c.Writer.WriteString("data: done\n\n")
 	require.NoError(t, err)
 	require.True(t, strings.HasSuffix(recorder.Body.String(), "data: done\n\n"))
+}
+
+func TestRelayRetryHonorsClientCancellation(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		ended    bool
+		deadline bool
+		apiErr   *types.NewAPIError
+		want     string
+	}{
+		{name: "canceled 500", ended: true, apiErr: types.NewOpenAIError(errors.New("upstream"), types.ErrorCodeBadResponse, 500), want: "stop"},
+		{name: "canceled 429", ended: true, apiErr: types.NewOpenAIError(errors.New("upstream"), types.ErrorCodeBadResponseStatusCode, 429), want: "stop"},
+		{name: "canceled channel error", ended: true, apiErr: types.NewError(errors.New("no key"), types.ErrorCodeChannelNoAvailableKey), want: "stop"},
+		{name: "expired inbound deadline", deadline: true, apiErr: types.NewOpenAIError(errors.New("upstream"), types.ErrorCodeBadResponse, 500), want: "stop"},
+		{name: "active 500", apiErr: types.NewOpenAIError(errors.New("upstream"), types.ErrorCodeBadResponse, 500), want: "retry"},
+		{name: "active 429", apiErr: types.NewOpenAIError(errors.New("upstream"), types.ErrorCodeBadResponseStatusCode, 429), want: "retry"},
+		{name: "upstream deadline only", apiErr: types.NewError(context.DeadlineExceeded, types.ErrorCodeDoRequestFailed), want: "retry"},
+		{name: "active 504", apiErr: types.NewOpenAIError(errors.New("upstream"), types.ErrorCodeBadResponseStatusCode, 504), want: "stop"},
+		{name: "active 524", apiErr: types.NewOpenAIError(errors.New("upstream"), types.ErrorCodeBadResponseStatusCode, 524), want: "stop"},
+		{name: "completed before cancellation", ended: true, want: "stop"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tc.deadline {
+				var expire context.CancelFunc
+				ctx, expire = context.WithDeadline(ctx, time.Now().Add(-time.Second))
+				defer expire()
+			}
+			if tc.ended {
+				cancel()
+			}
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil).WithContext(ctx)
+			decision := service.DecideRelayRetry(c, tc.apiErr, 2)
+			assert.Equal(t, tc.want, decision.Action)
+			if tc.apiErr == nil {
+				assert.Equal(t, "request_completed", decision.Reason)
+			}
+		})
+	}
+}
+
+func TestRelayHTTPRequestsHonorClientCancellation(t *testing.T) {
+	service.InitHttpClient()
+	for _, form := range []bool{false, true} {
+		for _, stage := range []string{"before send", "waiting for headers", "reading body"} {
+			t.Run(fmt.Sprintf("form=%t/%s", form, stage), func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				started, disconnected, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+				var requests atomic.Int32
+				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					requests.Add(1)
+					_, _ = io.Copy(io.Discard, r.Body)
+					if stage == "reading body" {
+						w.Header().Set("Content-Type", "text/event-stream")
+						_, _ = io.WriteString(w, "data: first\n\n")
+						w.(http.Flusher).Flush()
+					}
+					close(started)
+					select {
+					case <-r.Context().Done():
+						close(disconnected)
+					case <-release:
+					}
+				}))
+				defer upstream.Close()
+				defer close(release)
+				if stage == "before send" {
+					cancel()
+				}
+				c, _ := gin.CreateTestContext(httptest.NewRecorder())
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader("{}")).WithContext(ctx)
+				info := &relaycommon.RelayInfo{RequestURLPath: "/v1/chat/completions", ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeOpenAI, ChannelBaseUrl: upstream.URL}}
+				adaptor := &openai.Adaptor{ChannelType: constant.ChannelTypeOpenAI}
+				done := make(chan error, 1)
+				go func() {
+					request := channel.DoApiRequest
+					if form {
+						request = channel.DoFormRequest
+					}
+					resp, err := request(adaptor, c, info, strings.NewReader("{}"))
+					if err == nil {
+						defer resp.Body.Close()
+						if stage == "reading body" {
+							cancel()
+						}
+						_, err = io.Copy(io.Discard, resp.Body)
+					}
+					done <- err
+				}()
+				if stage != "before send" {
+					select {
+					case <-started:
+					case <-time.After(3 * time.Second):
+						t.Fatal("request did not reach upstream")
+					}
+					if stage == "waiting for headers" {
+						cancel()
+					}
+				}
+				select {
+				case err := <-done:
+					require.Error(t, err)
+				case <-time.After(3 * time.Second):
+					t.Fatal("relay did not stop after client cancellation")
+				}
+				if stage == "before send" {
+					assert.Zero(t, requests.Load())
+					return
+				}
+				select {
+				case <-disconnected:
+				case <-time.After(3 * time.Second):
+					t.Fatal("upstream connection did not observe cancellation")
+				}
+				assert.EqualValues(t, 1, requests.Load())
+			})
+		}
+	}
+}
+
+func TestRelayCancellationStopsAttemptsAndPreservesAccounting(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		before       bool
+		stream       bool
+		cancel       bool
+		wantAttempts int32
+		wantCharges  []int
+	}{
+		{name: "before first attempt", before: true, cancel: true, wantAttempts: 0},
+		{name: "during first attempt", cancel: true, wantAttempts: 1},
+		{name: "during Claude responses stream", stream: true, cancel: true, wantAttempts: 1},
+		{name: "active request retries and settles once", wantAttempts: 2, wantCharges: []int{1000}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newResponsesWSBillingTest(t, `tier("request", fixed(0.002))`, func(*websocket.Conn, *http.Request) {})
+			previousRetries := common.RetryTimes
+			common.RetryTimes = 2
+			t.Cleanup(func() { common.RetryTimes = previousRetries })
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var attempts atomic.Int32
+			fixture.httpUpstream = func(w http.ResponseWriter, r *http.Request) {
+				n := attempts.Add(1)
+				_, _ = io.Copy(io.Discard, r.Body)
+				if tc.stream {
+					w.Header().Set("Content-Type", "text/event-stream")
+					w.WriteHeader(http.StatusOK)
+					w.(http.Flusher).Flush()
+					cancel()
+					return
+				}
+				if tc.cancel {
+					cancel()
+				}
+				w.Header().Set("Content-Type", "application/json")
+				if n == 1 || tc.cancel {
+					w.WriteHeader(http.StatusInternalServerError)
+					_, _ = io.WriteString(w, `{"error":{"type":"server_error","message":"test failure"}}`)
+					return
+				}
+				_, _ = io.WriteString(w, `{"id":"completed","status":"completed","usage":{"input_tokens":1000,"output_tokens":1,"total_tokens":1001}}`)
+			}
+			if tc.stream {
+				require.NoError(t, model.DB.Model(fixture.channel).Update("type", constant.ChannelTypeAnthropic).Error)
+			}
+			engine := gin.New()
+			var requestContext *gin.Context
+			engine.POST("/v1/responses", middleware.TokenAuth(), middleware.Distribute(), func(c *gin.Context) {
+				requestContext = c
+				Relay(c, types.RelayFormatOpenAIResponses)
+			})
+			if tc.before {
+				cancel()
+			}
+			request := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(fmt.Sprintf(`{"model":"ws-billing","input":"hello","stream":%t}`, tc.stream))).WithContext(ctx)
+			request.Header.Set("Authorization", "Bearer sk-"+fixture.token.Key)
+			request.Header.Set("Content-Type", "application/json")
+			recorder := httptest.NewRecorder()
+			engine.ServeHTTP(recorder, request)
+			require.NotNil(t, requestContext)
+			assert.Equal(t, tc.wantAttempts, attempts.Load())
+			fixture.closeAndWait(t)
+			require.Eventually(t, func() bool {
+				if err := model.DB.First(fixture.user, fixture.user.Id).Error; err != nil {
+					return false
+				}
+				if err := model.DB.First(fixture.token, fixture.token.Id).Error; err != nil {
+					return false
+				}
+				if tc.cancel {
+					return fixture.user.Quota == 100000 && fixture.token.RemainQuota == 3000
+				}
+				return fixture.user.Quota == 99000 && fixture.token.RemainQuota == 2000
+			}, 3*time.Second, 10*time.Millisecond)
+			assertResponsesWSAccounting(t, fixture, tc.wantCharges)
+			if tc.cancel {
+				events := service.RequestPolicy(requestContext).Events()
+				require.NotEmpty(t, events)
+				assert.Equal(t, "stop", events[len(events)-1].Decision.Action)
+			} else {
+				assert.Equal(t, http.StatusOK, recorder.Code)
+				assert.Contains(t, recorder.Body.String(), `"status":"completed"`)
+			}
+		})
+	}
+}
+
+func TestRelayCanceledFailureIsLocal(t *testing.T) {
+	previousDisable := common.AutomaticDisableChannelEnabled
+	common.AutomaticDisableChannelEnabled = true
+	t.Cleanup(func() { common.AutomaticDisableChannelEnabled = previousDisable })
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil).WithContext(ctx)
+	c.Set("auto_ban", true)
+	apiErr := types.NewError(errors.New("channel request interrupted"), types.ErrorCodeChannelNoAvailableKey)
+	decision := service.DecideRelayRetry(c, apiErr, 2)
+	service.RecordPolicyFailure(c, 7, apiErr, decision)
+	events := service.RequestPolicy(c).Events()
+	require.Len(t, events, 2)
+	assert.Equal(t, "local", events[0].ErrorSource)
+	assert.Equal(t, "local_rejection", events[0].Decision.Reason)
+	assert.Equal(t, "stop", events[1].Decision.Action)
+	assert.Equal(t, "unchanged", events[1].Health)
 }
