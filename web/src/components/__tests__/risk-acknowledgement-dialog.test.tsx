@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 
@@ -87,3 +87,42 @@ it('requires each repeated confirmation segment before enabling the action', asy
   await user.click(action)
   expect(onConfirm).toHaveBeenCalledOnce()
 })
+
+it.each([
+  { segmented: false, synchronize: fireEvent.compositionEnd },
+  { segmented: true, synchronize: fireEvent.blur },
+])(
+  'accepts committed input when segmented is $segmented',
+  ({ segmented, synchronize }) => {
+    const requiredText = '确认操作'
+    render(
+      <RiskAcknowledgementDialog
+        open
+        onOpenChange={vi.fn()}
+        title='Confirm operation'
+        onConfirm={vi.fn()}
+        confirmText='Confirm'
+        requiredText={requiredText}
+        inputPlaceholder='Confirmation text'
+        requiredTextParts={
+          segmented
+            ? [
+                {
+                  type: 'input',
+                  text: requiredText,
+                  placeholder: 'Confirmation text',
+                },
+              ]
+            : undefined
+        }
+      />
+    )
+
+    const confirm = screen.getByRole('button', { name: 'Confirm' })
+    expect(confirm).toBeDisabled()
+    synchronize(screen.getByPlaceholderText('Confirmation text'), {
+      target: { value: requiredText },
+    })
+    expect(confirm).toBeEnabled()
+  }
+)
