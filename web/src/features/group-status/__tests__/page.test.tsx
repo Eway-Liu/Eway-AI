@@ -3,14 +3,31 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { GroupStatusPage } from '@/features/group-status'
+import type { GroupStatusResponse } from '@/features/group-status/types'
 
-function renderPage() {
+function renderPage(groupCount?: number) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   })
+  if (groupCount !== undefined) {
+    client.setQueryData<GroupStatusResponse>(['group-status', 24, false], {
+      success: true,
+      data: {
+        window_start: 1_700_000_000 - 24 * 3600,
+        window_end: 1_700_000_000,
+        groups: Array.from({ length: groupCount }, (_, index) => ({
+          group: `Fixture group ${index + 1}`,
+          request_count: 0,
+          success_count: 0,
+          success_rate: null,
+          series: [],
+        })),
+      },
+    })
+  }
   return render(
     <QueryClientProvider client={client}>
-      <GroupStatusPage demo />
+      <GroupStatusPage demo={groupCount === undefined} />
     </QueryClientProvider>
   )
 }
@@ -38,5 +55,30 @@ describe('group status page', () => {
       screen.queryByRole('button', { name: /days/ })
     ).not.toBeInTheDocument()
     expect(screen.getAllByLabelText(/UTC:/)).toHaveLength(96)
+  })
+
+  it.each([1, 32])(
+    'keeps all %i groups and the footnote in the keyboard-accessible scroll pane',
+    (groupCount) => {
+      renderPage(groupCount)
+
+      const pane = screen.getByRole('main', { name: 'Group status' })
+      expect(pane).toHaveAttribute('tabindex', '0')
+      expect(pane).toHaveClass('overflow-y-auto')
+      expect(
+        screen.getAllByRole('img', { name: /Hourly history for/ })
+      ).toHaveLength(groupCount)
+      expect(pane).toContainElement(
+        screen.getByText(`Fixture group ${groupCount}`)
+      )
+      expect(pane).toContainElement(screen.getByText(/^Rates are calculated/))
+    }
+  )
+
+  it('shows the empty state when no groups are available', () => {
+    renderPage(0)
+
+    expect(screen.getByText('No group history available')).toBeVisible()
+    expect(screen.queryByRole('img', { name: /Hourly history for/ })).toBeNull()
   })
 })

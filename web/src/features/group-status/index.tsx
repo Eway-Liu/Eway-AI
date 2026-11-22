@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
+import { Main } from '@/components/layout'
 import { LoadingState } from '@/components/loading-state'
 import { getGroupStatus } from '@/features/group-status/api'
 import { createGroupStatusDemoData } from '@/features/group-status/lib/demo-data'
@@ -19,6 +20,8 @@ import { cn } from '@/lib/utils'
 
 const LOW_SAMPLE_THRESHOLD = 20
 const HISTORY_HOURS = 24
+const GROUP_STATUS_GRID =
+  'grid grid-cols-[minmax(5rem,0.8fr)_minmax(0,1.5fr)_minmax(4.5rem,auto)] items-center gap-3 @min-[44rem]:grid-cols-[minmax(10rem,1.2fr)_minmax(16rem,2fr)_minmax(8rem,auto)_minmax(7rem,auto)] @min-[44rem]:gap-4'
 
 export function GroupStatusPage(props: { demo?: boolean }) {
   const { t } = useTranslation()
@@ -69,54 +72,73 @@ export function GroupStatusPage(props: { demo?: boolean }) {
   }
 
   return (
-    <main className='mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6'>
-      <header className='flex flex-wrap items-start justify-between gap-4 border-b pb-5'>
-        <div className='min-w-0'>
-          <div className='flex items-center gap-2'>
-            <Activity className='text-primary size-5' aria-hidden='true' />
-            <h1 className='text-lg font-semibold'>{t('Group status')}</h1>
+    <Main
+      id='content'
+      aria-labelledby='group-status-title'
+      tabIndex={0}
+      className='block overflow-y-auto'
+    >
+      <div className='mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6'>
+        <header className='flex flex-wrap items-start justify-between gap-4 border-b pb-5'>
+          <div className='min-w-0'>
+            <div className='flex items-center gap-2'>
+              <Activity className='text-primary size-5' aria-hidden='true' />
+              <h1 id='group-status-title' className='text-lg font-semibold'>
+                {t('Group status')}
+              </h1>
+            </div>
+            <p className='text-muted-foreground mt-1 max-w-2xl text-sm'>
+              {t('Request success history for your available groups.')}
+            </p>
           </div>
-          <p className='text-muted-foreground mt-1 max-w-2xl text-sm'>
-            {t('Request success history for your available groups.')}
-          </p>
-        </div>
-        <span className='text-muted-foreground rounded-md border px-3 py-1.5 text-sm'>
-          {t('Last 24 hours')}
-        </span>
-      </header>
-
-      {props.demo && (
-        <div
-          className='flex items-center gap-2 border-l-2 border-amber-500 bg-amber-500/10 px-3 py-2 text-sm'
-          role='status'
-        >
-          <CircleAlert
-            className='size-4 shrink-0 text-amber-600'
-            aria-hidden='true'
-          />
-          <span>
-            {t('Demo data is shown. It does not reflect live traffic.')}
+          <span className='text-muted-foreground rounded-md border px-3 py-1.5 text-sm'>
+            {t('Last 24 hours')}
           </span>
-        </div>
-      )}
+        </header>
 
-      <section aria-label={t('Group availability history')}>
-        <div className='text-muted-foreground grid grid-cols-[minmax(5rem,0.8fr)_minmax(0,1.5fr)_minmax(4.5rem,auto)] items-center gap-3 border-b py-2 text-xs font-medium sm:grid-cols-[minmax(10rem,1.2fr)_minmax(16rem,2fr)_minmax(8rem,auto)_minmax(7rem,auto)] sm:gap-4'>
-          <span>{t('Group')}</span>
-          <span>{t('Hourly request success')}</span>
-          <span className='text-right'>{t('Success rate')}</span>
-          <span className='hidden text-right sm:block'>{t('Requests')}</span>
-        </div>
-
-        {historyContent}
-      </section>
-
-      <p className='text-muted-foreground border-t pt-3 text-xs'>
-        {t(
-          'Rates are calculated from sampled requests. Empty hours indicate no samples, not downtime.'
+        {props.demo && (
+          <div
+            className='flex items-center gap-2 border-l-2 border-amber-500 bg-amber-500/10 px-3 py-2 text-sm'
+            role='status'
+          >
+            <CircleAlert
+              className='size-4 shrink-0 text-amber-600'
+              aria-hidden='true'
+            />
+            <span>
+              {t('Demo data is shown. It does not reflect live traffic.')}
+            </span>
+          </div>
         )}
-      </p>
-    </main>
+
+        <section
+          className='@container'
+          aria-label={t('Group availability history')}
+        >
+          <div
+            className={cn(
+              GROUP_STATUS_GRID,
+              'bg-workspace text-muted-foreground sticky top-0 z-10 border-b py-2 text-xs font-medium'
+            )}
+          >
+            <span>{t('Group')}</span>
+            <span>{t('Hourly request success')}</span>
+            <span className='text-right'>{t('Success rate')}</span>
+            <span className='hidden text-right @min-[44rem]:block'>
+              {t('Requests')}
+            </span>
+          </div>
+
+          {historyContent}
+        </section>
+
+        <p className='text-muted-foreground border-t pt-3 text-xs'>
+          {t(
+            'Rates are calculated from sampled requests. Empty hours indicate no samples, not downtime.'
+          )}
+        </p>
+      </div>
+    </Main>
   )
 }
 
@@ -129,8 +151,10 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
   const lowSample = props.group.request_count < LOW_SAMPLE_THRESHOLD
 
   return (
-    <div className='grid grid-cols-[minmax(5rem,0.8fr)_minmax(0,1.5fr)_minmax(4.5rem,auto)] items-center gap-3 border-b py-4 sm:grid-cols-[minmax(10rem,1.2fr)_minmax(16rem,2fr)_minmax(8rem,auto)_minmax(7rem,auto)] sm:gap-4'>
-      <span className='truncate font-medium'>{props.group.group}</span>
+    <div className={cn(GROUP_STATUS_GRID, 'border-b py-4')}>
+      <span className='min-w-0 font-medium wrap-anywhere'>
+        {props.group.group}
+      </span>
       <div
         className='flex min-w-0 items-center gap-1 overflow-x-auto py-1'
         role='img'
@@ -147,7 +171,7 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
           ? t('Insufficient sample')
           : `${props.group.success_rate.toFixed(2)}%`}
       </span>
-      <span className='text-muted-foreground hidden text-right font-mono text-xs tabular-nums sm:block'>
+      <span className='text-muted-foreground hidden text-right font-mono text-xs tabular-nums @min-[44rem]:block'>
         {formatNumber(props.group.request_count)}
       </span>
     </div>
