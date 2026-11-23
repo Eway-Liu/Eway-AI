@@ -138,7 +138,9 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
     () => fillHourlyStatus(props.group.series, props.windowEnd),
     [props.group.series, props.windowEnd]
   )
-  const lowSample = props.group.request_count < LOW_SAMPLE_THRESHOLD
+  const successRate = props.group.success_rate
+  const insufficientSample =
+    props.group.request_count < LOW_SAMPLE_THRESHOLD || successRate === null
 
   return (
     <div className={cn(GROUP_STATUS_GRID, 'border-b py-4')}>
@@ -156,10 +158,17 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
           <StatusBar key={hour.ts} hour={hour} />
         ))}
       </div>
-      <span className='text-right font-mono text-sm tabular-nums'>
-        {lowSample || props.group.success_rate === null
+      <span
+        className={cn(
+          'text-right text-sm',
+          insufficientSample
+            ? 'text-muted-foreground'
+            : 'font-mono tabular-nums'
+        )}
+      >
+        {insufficientSample
           ? t('Insufficient sample')
-          : `${props.group.success_rate.toFixed(2)}%`}
+          : `${successRate.toFixed(2)}%`}
       </span>
     </div>
   )

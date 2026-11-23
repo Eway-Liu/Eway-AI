@@ -56,9 +56,19 @@ describe('group status page', () => {
     expect(screen.getByText('premium')).toBeVisible()
     expect(screen.getByText('auto')).toBeVisible()
     expect(screen.getByText('trial')).toBeVisible()
-    expect(screen.getByText('Insufficient sample')).toBeVisible()
     expect(screen.getAllByLabelText(/no samples/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/model-|gpt-|claude/i)).not.toBeInTheDocument()
+  })
+
+  it('gives insufficient samples less visual emphasis than measured rates', async () => {
+    renderPage()
+
+    expect(await screen.findByText('Insufficient sample')).toHaveClass(
+      'text-muted-foreground'
+    )
+    for (const rate of screen.getAllByText(/^\d+\.\d{2}%$/)) {
+      expect(rate).not.toHaveClass('text-muted-foreground')
+    }
   })
 
   it('shows exactly 24 hourly buckets for each group', async () => {
