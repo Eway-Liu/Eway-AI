@@ -1,6 +1,7 @@
 package perfmetrics
 
 import (
+	"context"
 	"strconv"
 	"time"
 
@@ -8,6 +9,9 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/perf_metrics_setting"
 )
+
+// Serialize flushes so shutdown can wait for a periodic write already in progress.
+var flushSlot = make(chan struct{}, 1)
 
 func flushLoop() {
 	for {
@@ -23,10 +27,29 @@ func flushLoop() {
 }
 
 func flushCompletedBuckets() {
+	flushBuckets(context.Background(), false)
+}
+
+// FlushOnShutdown saves the current bucket after the HTTP server drains.
+func FlushOnShutdown(ctx context.Context) {
+	flushBuckets(ctx, true)
+}
+
+func flushBuckets(ctx context.Context, includeCurrent bool) {
+	select {
+	case flushSlot <- struct{}{}:
+		defer func() { <-flushSlot }()
+	case <-ctx.Done():
+		return
+	}
+
 	currentBucket := bucketStart(time.Now().Unix())
 	hotBuckets.Range(func(key, value any) bool {
+		if ctx.Err() != nil {
+			return false
+		}
 		k := key.(bucketKey)
-		if k.bucketTs >= currentBucket {
+		if !includeCurrent && k.bucketTs >= currentBucket {
 			return true
 		}
 
@@ -37,7 +60,7 @@ func flushCompletedBuckets() {
 			return true
 		}
 
-		err := model.UpsertPerfMetric(&model.PerfMetric{
+		err := model.UpsertPerfMetric(ctx, &model.PerfMetric{
 			ModelName:      k.model,
 			Group:          k.group,
 			BucketTs:       k.bucketTs,

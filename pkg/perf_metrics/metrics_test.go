@@ -250,7 +250,7 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 				{ModelName: "test-model", Group: "inactive", BucketTs: hour, RequestCount: 100},
 				{ModelName: "test-model", Group: "a", BucketTs: start - 3600, RequestCount: 100},
 			} {
-				require.NoError(t, model.UpsertPerfMetric(&row))
+				require.NoError(t, model.UpsertPerfMetric(t.Context(), &row))
 			}
 			groups := []string{"a", "b"}
 
@@ -312,7 +312,7 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			assert.Nil(t, empty.Summary)
 			assert.Empty(t, empty.Series)
 
-			require.NoError(t, model.UpsertPerfMetric(&model.PerfMetric{ModelName: "second-model", Group: "a", BucketTs: hour, RequestCount: 1}))
+			require.NoError(t, model.UpsertPerfMetric(t.Context(), &model.PerfMetric{ModelName: "second-model", Group: "a", BucketTs: hour, RequestCount: 1}))
 			combined, err := QuerySummaryAll(24, groups)
 			require.NoError(t, err)
 			assert.Equal(t, 98.04, combined.Summary.SuccessRate)
@@ -320,7 +320,7 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 
 			t.Run("recent models are summarized over their status sample hours", func(t *testing.T) {
 				for i := range 26 {
-					require.NoError(t, model.UpsertPerfMetric(&model.PerfMetric{
+					require.NoError(t, model.UpsertPerfMetric(t.Context(), &model.PerfMetric{
 						ModelName: "history-model", Group: "a", BucketTs: hour - int64(i+1)*6*3600,
 						RequestCount: 1, SuccessCount: 1,
 					}))
@@ -332,7 +332,7 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 					{ModelName: "history-idle", Group: "a", BucketTs: hour - 3*24*3600, RequestCount: 1},
 					{ModelName: "history-hidden", Group: "inactive", BucketTs: hour - 3*24*3600, RequestCount: 1},
 				} {
-					require.NoError(t, model.UpsertPerfMetric(&row))
+					require.NoError(t, model.UpsertPerfMetric(t.Context(), &row))
 				}
 				require.NoError(t, db.Create(&model.PerfMetric{ModelName: "history-model", Group: "a", BucketTs: hour - 3600}).Error)
 				hotFailure := &atomicBucket{}
@@ -386,7 +386,7 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 					{ModelName: "history-boundary", Group: "a", BucketTs: historyStart - 3600, RequestCount: 1},
 					{ModelName: "history-expired", Group: "a", BucketTs: historyStart - 3600, RequestCount: 1},
 				} {
-					require.NoError(t, model.UpsertPerfMetric(&row))
+					require.NoError(t, model.UpsertPerfMetric(t.Context(), &row))
 				}
 				hotExpired := &atomicBucket{}
 				hotExpired.add(Sample{Success: true})
@@ -401,6 +401,25 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 				assert.Equal(t, []SuccessRatePoint{{Ts: historyStart, SuccessRate: 100}}, history.RecentSuccessSeries["history-hot-boundary"])
 				assert.Empty(t, history.RecentSuccessSeries["history-expired"])
 				assert.Empty(t, history.RecentSuccessSeries["history-hot-expired"])
+			})
+
+			t.Run("current bucket survives a restart without duplicate samples", func(t *testing.T) {
+				group := "restart-group"
+				Record(Sample{Model: "restart-model", Group: group, Success: true})
+				Record(Sample{Model: "restart-model", Group: group})
+
+				FlushOnShutdown(t.Context())
+				FlushOnShutdown(t.Context())
+				hotBuckets.Clear()
+
+				result, err := QueryGroupStatus(24, []string{group})
+				require.NoError(t, err)
+				require.Len(t, result.Groups, 1)
+				got := result.Groups[0]
+				assert.Equal(t, int64(2), got.RequestCount)
+				assert.Equal(t, int64(1), got.SuccessCount)
+				require.NotNil(t, got.SuccessRate)
+				assert.Equal(t, 50.0, *got.SuccessRate)
 			})
 		})
 	}
