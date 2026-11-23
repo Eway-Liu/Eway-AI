@@ -60,15 +60,38 @@ describe('group status page', () => {
     expect(screen.queryByText(/model-|gpt-|claude/i)).not.toBeInTheDocument()
   })
 
-  it('gives insufficient samples less visual emphasis than measured rates', async () => {
-    renderPage()
+  it.each([0, 1])(
+    'dims the insufficient sample label for %i requests',
+    (count) => {
+      renderPage(
+        1,
+        count === 0
+          ? []
+          : [
+              {
+                ts: WINDOW_END,
+                request_count: 1,
+                success_count: 1,
+                success_rate: 100,
+              },
+            ]
+      )
 
-    expect(await screen.findByText('Insufficient sample')).toHaveClass(
-      'text-muted-foreground'
-    )
-    for (const rate of screen.getAllByText(/^\d+\.\d{2}%$/)) {
-      expect(rate).not.toHaveClass('text-muted-foreground')
+      expect(screen.getByText('Insufficient sample')).toHaveClass(
+        'text-muted-foreground',
+        'opacity-90'
+      )
     }
+  )
+
+  it('shows a measured group success rate after two requests', () => {
+    renderPage(1, [
+      { ts: WINDOW_END, request_count: 2, success_count: 1, success_rate: 50 },
+    ])
+
+    expect(screen.getByText('50.00%')).toHaveClass('tabular-nums')
+    expect(screen.getByText('50.00%')).not.toHaveClass('opacity-90')
+    expect(screen.queryByText('Insufficient sample')).not.toBeInTheDocument()
   })
 
   it('shows exactly 24 hourly buckets for each group', async () => {

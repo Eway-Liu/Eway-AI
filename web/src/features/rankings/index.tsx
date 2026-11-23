@@ -111,14 +111,6 @@ export function Rankings() {
         />
         <PageTransition className='relative mx-auto w-full max-w-[1280px] space-y-8 px-3 pt-16 pb-10 sm:px-6 sm:pt-20 sm:pb-12 xl:px-8'>
           <RankingsHero period={period} onPeriodChange={handlePeriodChange} />
-          <p className='text-muted-foreground text-xs'>
-            {t(
-              'Retained consumption logs; settlement time; deducted quota is not revenue.'
-            )}{' '}
-            {t(
-              'Counts are settlement events. Tokens are input plus output; cache inclusion varies by provider.'
-            )}
-          </p>
 
           {content}
         </PageTransition>

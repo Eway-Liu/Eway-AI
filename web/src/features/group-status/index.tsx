@@ -17,7 +17,7 @@ import type {
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
-const LOW_SAMPLE_THRESHOLD = 20
+const MIN_GROUP_REQUEST_COUNT = 2
 const HISTORY_HOURS = 24
 const GROUP_STATUS_GRID =
   'grid grid-cols-[minmax(5rem,0.8fr)_minmax(0,1.5fr)_minmax(4.5rem,auto)] items-center gap-3 @min-[36rem]:grid-cols-[minmax(10rem,1fr)_minmax(16rem,2fr)_minmax(8rem,auto)] @min-[36rem]:gap-4'
@@ -140,7 +140,7 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
   )
   const successRate = props.group.success_rate
   const insufficientSample =
-    props.group.request_count < LOW_SAMPLE_THRESHOLD || successRate === null
+    props.group.request_count < MIN_GROUP_REQUEST_COUNT || successRate === null
 
   return (
     <div className={cn(GROUP_STATUS_GRID, 'border-b py-4')}>
@@ -162,7 +162,7 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
         className={cn(
           'text-right text-sm',
           insufficientSample
-            ? 'text-muted-foreground'
+            ? 'text-muted-foreground opacity-90'
             : 'font-mono tabular-nums'
         )}
       >
