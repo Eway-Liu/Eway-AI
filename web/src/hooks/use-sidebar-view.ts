@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useQuery } from '@tanstack/react-query'
 import { useLocation } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -26,6 +27,7 @@ import type {
   ResolvedSidebarView,
   SidebarBadges,
 } from '@/components/layout/types'
+import { imageGenerationModelsOptions } from '@/features/image-generation/api'
 import { useModelPricingIssueBadge } from '@/features/system-settings/models/pricing-issues'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
@@ -53,10 +55,22 @@ export function useSidebarView(): ResolvedSidebarView {
   const { t } = useTranslation()
   const pathname = useLocation({ select: (l) => l.pathname })
   const userRole = useAuthStore((s) => s.auth.user?.role)
+  const userId = useAuthStore((s) => s.auth.user?.id)
   const modelPricingBadge = useModelPricingIssueBadge()
   const badges: SidebarBadges = { modelPricing: modelPricingBadge }
   const rootSidebarData = useSidebarData(badges)
   const configFilteredRoot = useSidebarConfig(rootSidebarData.navGroups)
+
+  const imageStudioEnabled = configFilteredRoot.some((group) =>
+    group.items.some(
+      (item) => 'url' in item && item.url === '/image-generation'
+    )
+  )
+  const imageModels = useQuery({
+    ...imageGenerationModelsOptions(userId),
+    enabled: userId != null && imageStudioEnabled,
+  })
+  const canGenerateImages = imageModels.isSuccess
 
   const rootNavGroups = useMemo<NavGroup[]>(() => {
     const role = userRole ?? ROLE.GUEST
@@ -64,12 +78,16 @@ export function useSidebarView(): ResolvedSidebarView {
     return configFilteredRoot
       .filter((group) => (group.id === 'admin' ? isAdmin : true))
       .map((group) => {
-        const items = group.items.filter(
-          (item) => item.requiredRole === undefined || role >= item.requiredRole
-        )
+        const items = group.items.filter((item) => {
+          if ('url' in item && item.url === '/image-generation') {
+            return canGenerateImages
+          }
+          return item.requiredRole === undefined || role >= item.requiredRole
+        })
         return items.length === group.items.length ? group : { ...group, items }
       })
-  }, [configFilteredRoot, userRole])
+      .filter((group) => group.items.length > 0)
+  }, [canGenerateImages, configFilteredRoot, userRole])
 
   const view = resolveSidebarView(pathname)
 

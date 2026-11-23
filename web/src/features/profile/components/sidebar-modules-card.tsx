@@ -71,6 +71,11 @@ export function SidebarModulesCard() {
           description: t('AI model testing environment'),
         },
         {
+          key: 'imageGeneration',
+          title: t('Image Studio'),
+          description: t('Generate images with models in the gpt-image group'),
+        },
+        {
           key: 'chat',
           title: t('Chat'),
           description: t('Chat session management'),

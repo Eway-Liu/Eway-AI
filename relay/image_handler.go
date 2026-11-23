@@ -2,6 +2,7 @@ package relay
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -62,7 +63,8 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	var requestBody io.Reader
 	var jsonData []byte
 	var outbound struct {
-		N *uint `json:"n"`
+		N      *uint           `json:"n"`
+		Stream json.RawMessage `json:"stream"`
 	}
 	validateQuantity := false
 
@@ -177,6 +179,13 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 		imageCount, err = quantityRequest.ImageCount(false)
 		if err != nil {
 			return types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		}
+	}
+	if info.IsPlayground {
+		var stream bool
+		invalidStream := len(outbound.Stream) > 0 && common.Unmarshal(outbound.Stream, &stream) != nil
+		if !validateQuantity || imageCount != 1 || info.IsStream || stream || invalidStream {
+			return types.NewErrorWithStatusCode(errors.New("image generation in the console requires a single image and a non-streaming response"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 		}
 	}
 	if jsonData != nil {

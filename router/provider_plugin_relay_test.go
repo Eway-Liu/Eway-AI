@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -30,6 +31,7 @@ import (
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -131,7 +133,12 @@ func (h *relayHarness) waitIdle(t *testing.T) {
 
 func newRelayHarness(t *testing.T) *relayHarness {
 	t.Helper()
-	setupRelayRouterTestDB(t)
+	return newRelayHarnessWithDSN(t, "local")
+}
+
+func newRelayHarnessWithDSN(t *testing.T, dsn string) *relayHarness {
+	t.Helper()
+	setupRelayRouterTestDBWithDSN(t, dsn)
 	require.NoError(t, i18n.Init())
 	ratio_setting.InitRatioSettings()
 	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Log{}, &model.Option{}, &model.Task{}, &model.QuotaData{},
@@ -2302,4 +2309,193 @@ export function ingress(ctx, req) {
 	var task model.Midjourney
 	require.NoError(t, model.DB.Order("id DESC").First(&task).Error)
 	assert.Equal(t, "mail [email] a cat", task.Prompt)
+}
+
+func TestImagePlaygroundUsesDashboardSessionAndImageGroup(t *testing.T) {
+	dsn := os.Getenv("IMAGE_PLAYGROUND_TEST_DSN")
+	if dsn == "" {
+		dsn = "local"
+	}
+	h := newRelayHarnessWithDSN(t, dsn)
+	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.SystemTask{}))
+	t.Cleanup(func() { h.waitIdle(t) })
+	previousRetries := common.RetryTimes
+	common.RetryTimes = 0
+	t.Cleanup(func() { common.RetryTimes = previousRetries })
+	var upstreamStatus atomic.Int32
+	upstreamStatus.Store(http.StatusOK)
+	const imageModel = "gpt-image-1"
+	const extendedModel = "gpt-image-2.5-flare"
+	const imageGroup = "GPT-Image"
+	const imagePath = "/pg/images/generations"
+	const modelsPath = "/pg/images/models"
+	const requestBody = `{"model":"gpt-image-1","prompt":"A blue circle"}`
+	const customRequest = `{"model":"gpt-image-2.5-flare","prompt":"A blue circle","size":"1536x1024","quality":"xhigh"}`
+	originalRatios := ratio_setting.GroupRatio2JSONString()
+	t.Cleanup(func() { require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(originalRatios)) })
+	require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":1,"GPT-Image":1}`))
+
+	h.upstream.respond = func(w http.ResponseWriter, _ int, request capturedRequest) {
+		w.Header().Set("Content-Type", "application/json")
+		status := int(upstreamStatus.Load())
+		w.WriteHeader(status)
+		if status != http.StatusOK {
+			_, _ = io.WriteString(w, `{"error":{"message":"Upstream generation timed out"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[{"b64_json":"aW1hZ2U="}],"usage":{"input_tokens":10,"output_tokens":100,"total_tokens":110}}`)
+	}
+	selected := h.newChannel(constant.ChannelTypeAdvancedCustom, "image-group-channel")
+	selected.Group, selected.Models = imageGroup, imageModel+","+extendedModel
+	selected.SetOtherSettings(dto.ChannelOtherSettings{AdvancedCustom: &dto.AdvancedCustomConfig{Routes: []dto.AdvancedCustomRoute{
+		{IncomingPath: "/v1/images/generations", UpstreamPath: "/render-image"},
+	}}})
+	competing := h.newChannel(constant.ChannelTypeOpenAI, "other-group-channel")
+	competing.Models = imageModel
+	chatOnly := h.newChannel(constant.ChannelTypeOpenAI, "chat-only-channel")
+	chatOnly.Group = imageGroup
+	wrongAdaptor := h.newChannel(constant.ChannelTypeCodex, "wrong-adaptor")
+	wrongAdaptor.Group, wrongAdaptor.Models = imageGroup, imageModel
+	wrongAdaptor.Priority = common.GetPointer[int64](10)
+	for _, channel := range []*model.Channel{selected, competing, chatOnly, wrongAdaptor} {
+		require.NoError(t, channel.Insert())
+	}
+	model.InitChannelCache()
+
+	bundle, err := service.CreateLoginSession(h.userID, "password", "127.0.0.1", "test")
+	require.NoError(t, err)
+	send := func(method, path, body, credential string) (int, string) {
+		t.Helper()
+		request, err := http.NewRequest(method, h.gateway.URL+path, strings.NewReader(body))
+		require.NoError(t, err)
+		request.Header.Set("Content-Type", "application/json")
+		if credential != "" {
+			request.Header.Set("Authorization", "Bearer "+credential)
+		}
+		response, err := http.DefaultClient.Do(request)
+		require.NoError(t, err)
+		defer response.Body.Close()
+		data, err := io.ReadAll(response.Body)
+		require.NoError(t, err)
+		return response.StatusCode, string(data)
+	}
+	for _, state := range []struct {
+		name, modules, groups string
+		status                int
+	}{
+		{"disabled", "", `{"default":"Default","GPT-Image":"Images"}`, http.StatusForbidden},
+		{"no group access", `{"chat":{"enabled":true,"imageGeneration":true}}`, `{"default":"Default"}`, http.StatusForbidden},
+		{"enabled", `{"chat":{"enabled":true,"imageGeneration":true}}`, `{"default":"Default","GPT-Image":"Images"}`, http.StatusOK},
+	} {
+		t.Run(state.name, func(t *testing.T) {
+			common.OptionMapRWMutex.Lock()
+			previous, existed := common.OptionMap["SidebarModulesAdmin"]
+			if common.OptionMap == nil {
+				common.OptionMap = make(map[string]string)
+			}
+			common.OptionMap["SidebarModulesAdmin"] = state.modules
+			common.OptionMapRWMutex.Unlock()
+			t.Cleanup(func() {
+				common.OptionMapRWMutex.Lock()
+				defer common.OptionMapRWMutex.Unlock()
+				if existed {
+					common.OptionMap["SidebarModulesAdmin"] = previous
+				} else {
+					delete(common.OptionMap, "SidebarModulesAdmin")
+				}
+			})
+			previousGroups := setting.GetUserUsableGroupsCopy()
+			t.Cleanup(func() {
+				raw, err := common.Marshal(previousGroups)
+				require.NoError(t, err)
+				require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(string(raw)))
+			})
+			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(state.groups))
+			status, body := send(http.MethodGet, modelsPath, "", bundle.AccessToken)
+			require.Equal(t, state.status, status, body)
+			if state.status != http.StatusOK {
+				status, body = send(http.MethodPost, imagePath, requestBody, bundle.AccessToken)
+				require.Equal(t, state.status, status, body)
+				assert.Empty(t, h.upstream.captured())
+				return
+			}
+			assert.Equal(t, imageModel, gjson.Get(body, "data.0").String())
+			assert.Equal(t, extendedModel, gjson.Get(body, "data.1").String())
+			assert.JSONEq(t, `{"sizes":["auto","1024x1024","1536x1024","1024x1536"],"qualities":["auto","low","medium","high"]}`,
+				gjson.Get(body, `parameters.gpt-image-1`).Raw)
+			assert.JSONEq(t, `["auto","low","medium","high","xhigh","max"]`,
+				gjson.Get(body, `parameters.gpt-image-2\.5-flare.qualities`).Raw)
+
+			for _, input := range []string{
+				`{"model":"gpt-image-1","prompt":"A blue circle","group":"default"}`,
+				`{"model":"gpt-image-1","prompt":"A blue circle","n":2}`,
+				`{"model":"gpt-image-1","prompt":"   "}`,
+				`{"model":"gpt-image-2.5-flare","prompt":"A blue circle","size":"99999x99999"}`,
+				`{"model":"gpt-image-1","prompt":"A blue circle","quality":"xhigh"}`,
+				`{"model":"gpt-image-1","prompt":"A blue circle","size":null}`,
+				`{"model":"gpt-image-2.5-flare","prompt":"A blue circle","quality":1}`,
+			} {
+				status, body = send(http.MethodPost, imagePath, input, bundle.AccessToken)
+				require.Equal(t, http.StatusBadRequest, status, body)
+			}
+			status, body = send(http.MethodPost, imagePath, `{"model":"gpt-4o-mini","prompt":"A blue circle"}`, bundle.AccessToken)
+			require.Equal(t, http.StatusServiceUnavailable, status, body)
+			for _, credential := range []string{"", relayTestToken} {
+				status, _ = send(http.MethodPost, imagePath, requestBody, credential)
+				assert.Equal(t, http.StatusUnauthorized, status)
+			}
+			assert.Empty(t, h.upstream.captured())
+
+			var before, after model.User
+			require.NoError(t, model.DB.First(&before, h.userID).Error)
+			status, body = send(http.MethodPost, imagePath, customRequest, bundle.AccessToken)
+			require.Equal(t, http.StatusOK, status, body)
+			assert.Equal(t, "aW1hZ2U=", gjson.Get(body, "data.0.b64_json").String())
+			h.waitIdle(t)
+			requests := h.upstream.captured()
+			require.Len(t, requests, 1)
+			assert.Equal(t, "/render-image", requests[0].URL)
+			assert.Equal(t, "1536x1024", gjson.Get(requests[0].Body, "size").String())
+			assert.Equal(t, "xhigh", gjson.Get(requests[0].Body, "quality").String())
+			assert.Equal(t, "Bearer image-group-channel", requests[0].Header.Get("Authorization"))
+			require.NoError(t, model.DB.First(&after, h.userID).Error)
+			var log model.Log
+			require.NoError(t, model.LOG_DB.Where("user_id = ? AND type = ?", h.userID, model.LogTypeConsume).Last(&log).Error)
+			assert.Equal(t, selected.Id, log.ChannelId)
+			assert.Equal(t, imageGroup, log.Group)
+			assert.Positive(t, log.Quota)
+			assert.Equal(t, log.Quota, before.Quota-after.Quota)
+			assert.Zero(t, log.TokenId)
+
+			for _, override := range []string{`{"n":2}`, `{"stream":true}`} {
+				require.NoError(t, model.DB.Model(selected).Update("param_override", override).Error)
+				model.InitChannelCache()
+				status, body = send(http.MethodPost, imagePath, requestBody, bundle.AccessToken)
+				require.Equal(t, http.StatusBadRequest, status, body)
+				assert.Len(t, h.upstream.captured(), 1)
+			}
+			require.NoError(t, model.DB.Model(selected).Update("param_override", "").Error)
+			model.InitChannelCache()
+
+			upstreamStatus.Store(http.StatusGatewayTimeout)
+			status, body = send(http.MethodPost, imagePath, requestBody, bundle.AccessToken)
+			require.Equal(t, http.StatusGatewayTimeout, status, body)
+			h.waitIdle(t)
+			failedRequest := h.upstream.captured()[1]
+			assert.False(t, gjson.Get(failedRequest.Body, "size").Exists())
+			assert.Equal(t, "auto", gjson.Get(failedRequest.Body, "quality").String())
+			var afterFailure model.User
+			require.NoError(t, model.DB.First(&afterFailure, h.userID).Error)
+			assert.Equal(t, after.Quota, afterFailure.Quota)
+			var successfulCalls int64
+			require.NoError(t, model.LOG_DB.Model(&model.Log{}).Where("user_id = ? AND type = ?", h.userID, model.LogTypeConsume).Count(&successfulCalls).Error)
+			assert.EqualValues(t, 1, successfulCalls)
+
+			_, err := model.RevokeUserSession(h.userID, bundle.Session.SID, "test")
+			require.NoError(t, err)
+			status, _ = send(http.MethodPost, imagePath, requestBody, bundle.AccessToken)
+			assert.Equal(t, http.StatusUnauthorized, status)
+			assert.Len(t, h.upstream.captured(), 2)
+		})
+	}
 }

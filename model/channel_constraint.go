@@ -2,7 +2,9 @@ package model
 
 import (
 	"slices"
+	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
@@ -10,6 +12,7 @@ import (
 
 var filterEvalOrder = []dto.ChannelFilterKind{
 	dto.FilterRequestPath,
+	dto.FilterImageGeneration,
 	dto.FilterTaskPluginEndpoint,
 	dto.FilterTaskPluginIdentity,
 	dto.FilterResponsesWebSocket,
@@ -91,6 +94,38 @@ func candidatePassesKindFilters(ch *Channel, exists bool, modelName string, kind
 
 func channelMatchesFilter(ch *Channel, modelName string, filter dto.ChannelFilter) bool {
 	switch filter.Kind {
+	case dto.FilterImageGeneration:
+		if ch.Status != common.ChannelStatusEnabled {
+			return false
+		}
+		if constant.IsAdvancedCustomChannel(ch.Type) {
+			config := ch.GetOtherSettings().AdvancedCustom
+			return config != nil && config.SupportsPathForModel(filter.RequestPath, modelName)
+		}
+		if ch.Type == constant.ChannelTypeTaskPlugin {
+			return providerChannelServes(ch, filter.RequestPath, modelName)
+		}
+		mapped, err := ResolveChannelModelMapping(ch.GetModelMapping(), modelName)
+		if err != nil {
+			return false
+		}
+		apiType, _ := common.ChannelType2APIType(ch.Type)
+		switch apiType {
+		case constant.APITypeOpenAI, constant.APITypeNewAPI, constant.APITypeSub2API, constant.APITypeMoonshot, constant.APITypeReplicate:
+			return common.IsImageGenerationModel(mapped)
+		case constant.APITypeGemini, constant.APITypeVertexAi:
+			return strings.HasPrefix(mapped, "imagen-")
+		case constant.APITypeXai:
+			return strings.HasPrefix(mapped, "grok-imagine-image")
+		case constant.APITypeVolcEngine:
+			return strings.HasPrefix(mapped, "doubao-seedream")
+		case constant.APITypeMiniMax:
+			return mapped == "image-01" || mapped == "image-01-live"
+		case constant.APITypeZhipuV4:
+			return strings.HasPrefix(mapped, "cogview-")
+		default:
+			return false
+		}
 	case dto.FilterRequestPath:
 		if filter.RequestPath == "" {
 			return true

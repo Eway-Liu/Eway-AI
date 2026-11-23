@@ -1,0 +1,224 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { ImagePlus, Loader2, WandSparkles } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
+import { z } from 'zod'
+
+import { EmptyState } from '@/components/empty-state'
+import { ErrorState } from '@/components/error-state'
+import { LoadingState } from '@/components/loading-state'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Textarea } from '@/components/ui/textarea'
+import { getServerErrorMessage } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
+
+import {
+  generateImage,
+  imageGenerationModelsOptions,
+  type ImageParameters,
+} from './api'
+import { ImageParameterFields } from './image-parameters'
+import { ImagePreview } from './image-preview'
+
+const maxPromptLength = 32000
+const promptSchema = z.object({
+  prompt: z.string().trim().min(1).max(maxPromptLength),
+})
+
+export function ImageGeneration() {
+  const { t } = useTranslation()
+  const userId = useAuthStore((state) => state.auth.user?.id)
+  const models = useQuery(imageGenerationModelsOptions(userId))
+  let content
+  if (models.isPending) {
+    content = <LoadingState />
+  } else if (models.isError) {
+    content = (
+      <ErrorState
+        title={t('Could not load image models')}
+        description={getServerErrorMessage(models.error)}
+        onRetry={() => void models.refetch()}
+      />
+    )
+  } else if (models.data.models.length === 0) {
+    content = <EmptyState icon={ImagePlus} title={t('No models available')} />
+  } else {
+    content = (
+      <ImageGenerationForm
+        models={models.data.models}
+        parameters={models.data.parameters}
+      />
+    )
+  }
+  return (
+    <div className='mx-auto w-full max-w-7xl space-y-5 p-4 sm:space-y-6 sm:p-6 lg:p-8'>
+      <header className='flex items-center gap-3'>
+        <span className='bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl'>
+          <WandSparkles className='size-5' aria-hidden='true' />
+        </span>
+        <h1 className='text-2xl font-semibold tracking-tight'>
+          {t('Image Studio')}
+        </h1>
+      </header>
+      {content}
+    </div>
+  )
+}
+
+function ImageGenerationForm(props: {
+  models: string[]
+  parameters: Record<string, ImageParameters>
+}) {
+  const { t } = useTranslation()
+  const modelId = useId()
+  const promptId = useId()
+  const submitting = useRef(false)
+  const [selectedModel, setSelectedModel] = useState('')
+  const [selectedSize, setSelectedSize] = useState('auto')
+  const [selectedQuality, setSelectedQuality] = useState('auto')
+  const [image, setImage] = useState<string | null>(null)
+  const model = props.models.includes(selectedModel)
+    ? selectedModel
+    : props.models[0]
+  const parameters = props.parameters[model]
+  const size = parameters?.sizes.includes(selectedSize) ? selectedSize : 'auto'
+  const quality = parameters?.qualities.includes(selectedQuality)
+    ? selectedQuality
+    : 'auto'
+
+  const form = useForm({
+    resolver: zodResolver(promptSchema),
+    defaultValues: { prompt: '' },
+  })
+  const generation = useMutation({
+    mutationFn: generateImage,
+    retry: false,
+    meta: { errorToast: false },
+    onSuccess: (src) => {
+      if (src) setImage(src)
+    },
+    onSettled: () => {
+      submitting.current = false
+    },
+  })
+  let error: string | null = null
+  if (generation.error) {
+    error = getServerErrorMessage(
+      generation.error,
+      t('Could not generate an image')
+    )
+  } else if (generation.isSuccess && !generation.data) {
+    error = t('The model returned no image')
+  }
+
+  return (
+    <div className='grid items-start gap-4 sm:gap-5 @3xl/content:grid-cols-[21rem_minmax(0,1fr)]'>
+      <form
+        className='bg-card space-y-5 rounded-2xl border p-4 sm:p-5'
+        onSubmit={form.handleSubmit((values) => {
+          if (submitting.current) return
+          submitting.current = true
+          generation.mutate({
+            model,
+            ...values,
+            size: size === 'auto' ? undefined : size,
+            quality: quality === 'auto' ? undefined : quality,
+          })
+        })}
+      >
+        <div className='space-y-2'>
+          <Label htmlFor={promptId}>{t('Prompt')}</Label>
+          <Textarea
+            {...form.register('prompt')}
+            id={promptId}
+            className='border-border bg-background/50 min-h-36 resize-y rounded-xl px-3 py-3 leading-relaxed sm:min-h-40'
+            placeholder={t('Describe the image you want to generate')}
+            maxLength={maxPromptLength}
+            aria-invalid={!!form.formState.errors.prompt}
+            aria-describedby={
+              form.formState.errors.prompt ? `${promptId}-error` : undefined
+            }
+          />
+          {form.formState.errors.prompt && (
+            <p id={`${promptId}-error`} className='text-destructive text-sm'>
+              {t('Enter an image prompt')}
+            </p>
+          )}
+        </div>
+        <div className='space-y-2'>
+          <Label htmlFor={modelId}>{t('Model')}</Label>
+          <NativeSelect
+            id={modelId}
+            className='w-full [&_select]:h-10'
+            value={model}
+            onChange={(event) => setSelectedModel(event.target.value)}
+            disabled={generation.isPending}
+          >
+            {props.models.map((name) => (
+              <NativeSelectOption key={name} value={name}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+        {parameters && (
+          <ImageParameterFields
+            options={parameters}
+            size={size}
+            quality={quality}
+            onSizeChange={setSelectedSize}
+            onQualityChange={setSelectedQuality}
+            disabled={generation.isPending}
+          />
+        )}
+        <div className='space-y-3'>
+          {error && (
+            <Alert variant='destructive' role='alert'>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          <Button
+            type='submit'
+            className='h-11 w-full gap-2 rounded-xl'
+            disabled={generation.isPending}
+          >
+            {generation.isPending ? (
+              <Loader2
+                className='motion-safe:animate-spin'
+                aria-hidden='true'
+              />
+            ) : (
+              <WandSparkles aria-hidden='true' />
+            )}
+            {generation.isPending ? t('Generating...') : t('Generate image')}
+          </Button>
+        </div>
+      </form>
+
+      <ImagePreview src={image} pending={generation.isPending} />
+    </div>
+  )
+}
