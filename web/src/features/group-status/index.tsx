@@ -14,14 +14,13 @@ import type {
   GroupStatusGroup,
   HourlyGroupStatus,
 } from '@/features/group-status/types'
-import { formatNumber } from '@/lib/format'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 const LOW_SAMPLE_THRESHOLD = 20
 const HISTORY_HOURS = 24
 const GROUP_STATUS_GRID =
-  'grid grid-cols-[minmax(5rem,0.8fr)_minmax(0,1.5fr)_minmax(4.5rem,auto)] items-center gap-3 @min-[44rem]:grid-cols-[minmax(10rem,1.2fr)_minmax(16rem,2fr)_minmax(8rem,auto)_minmax(7rem,auto)] @min-[44rem]:gap-4'
+  'grid grid-cols-[minmax(5rem,0.8fr)_minmax(0,1.5fr)_minmax(4.5rem,auto)] items-center gap-3 @min-[36rem]:grid-cols-[minmax(10rem,1fr)_minmax(16rem,2fr)_minmax(8rem,auto)] @min-[36rem]:gap-4'
 
 export function GroupStatusPage(props: { demo?: boolean }) {
   const { t } = useTranslation()
@@ -124,19 +123,10 @@ export function GroupStatusPage(props: { demo?: boolean }) {
             <span>{t('Group')}</span>
             <span>{t('Hourly request success')}</span>
             <span className='text-right'>{t('Success rate')}</span>
-            <span className='hidden text-right @min-[44rem]:block'>
-              {t('Requests')}
-            </span>
           </div>
 
           {historyContent}
         </section>
-
-        <p className='text-muted-foreground border-t pt-3 text-xs'>
-          {t(
-            'Rates are calculated from sampled requests. Empty hours indicate no samples, not downtime.'
-          )}
-        </p>
       </div>
     </Main>
   )
@@ -171,9 +161,6 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
           ? t('Insufficient sample')
           : `${props.group.success_rate.toFixed(2)}%`}
       </span>
-      <span className='text-muted-foreground hidden text-right font-mono text-xs tabular-nums @min-[44rem]:block'>
-        {formatNumber(props.group.request_count)}
-      </span>
     </div>
   )
 }
@@ -184,9 +171,9 @@ function StatusBar(props: { hour: HourlyGroupStatus }) {
   const rate = props.hour.successRate
   let statusClass = 'bg-muted'
   if (!unknown && rate !== null) {
-    if (rate >= 99) {
+    if (rate >= 90) {
       statusClass = 'bg-emerald-500'
-    } else if (rate >= 95) {
+    } else if (rate >= 70) {
       statusClass = 'bg-amber-500'
     } else {
       statusClass = 'bg-rose-500'
