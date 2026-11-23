@@ -31,6 +31,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 import type { ImageParameters } from './api'
+import { getImageQualityLabels } from './image-quality'
 
 export function ImageParameterFields(props: {
   options: ImageParameters
@@ -49,14 +50,7 @@ export function ImageParameterFields(props: {
     '1536x1024': { icon: RectangleHorizontal, label: t('Landscape') },
     '1024x1536': { icon: RectangleVertical, label: t('Portrait') },
   }
-  const qualityLabels: Record<string, string> = {
-    auto: t('Auto'),
-    low: t('Low'),
-    medium: t('Medium'),
-    high: t('High'),
-    xhigh: t('Very high'),
-    max: t('Maximum'),
-  }
+  const qualityLabels = getImageQualityLabels(t)
 
   return (
     <div className='space-y-4'>

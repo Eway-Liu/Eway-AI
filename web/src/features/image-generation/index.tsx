@@ -17,11 +17,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ImagePlus, Loader2, WandSparkles } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { EmptyState } from '@/components/empty-state'
@@ -40,6 +41,8 @@ import {
   imageGenerationModelsOptions,
   type ImageParameters,
 } from './api'
+import { imageHistoryQueryKey, saveImageHistory } from './history-store'
+import { ImageHistory } from './image-history'
 import { ImageParameterFields } from './image-parameters'
 import { ImagePreview } from './image-preview'
 
@@ -68,6 +71,8 @@ export function ImageGeneration() {
   } else {
     content = (
       <ImageGenerationForm
+        key={userId}
+        userId={userId}
         models={models.data.models}
         parameters={models.data.parameters}
       />
@@ -75,13 +80,16 @@ export function ImageGeneration() {
   }
   return (
     <div className='mx-auto w-full max-w-7xl space-y-5 p-4 sm:space-y-6 sm:p-6 lg:p-8'>
-      <header className='flex items-center gap-3'>
-        <span className='bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl'>
-          <WandSparkles className='size-5' aria-hidden='true' />
-        </span>
-        <h1 className='text-2xl font-semibold tracking-tight'>
-          {t('Image Studio')}
-        </h1>
+      <header className='flex flex-wrap items-center justify-between gap-3'>
+        <div className='flex items-center gap-3'>
+          <span className='bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl'>
+            <WandSparkles className='size-5' aria-hidden='true' />
+          </span>
+          <h1 className='text-2xl font-semibold tracking-tight'>
+            {t('Image Studio')}
+          </h1>
+        </div>
+        {userId != null && <ImageHistory key={userId} userId={userId} />}
       </header>
       {content}
     </div>
@@ -89,10 +97,12 @@ export function ImageGeneration() {
 }
 
 function ImageGenerationForm(props: {
+  userId: number | undefined
   models: string[]
   parameters: Record<string, ImageParameters>
 }) {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const modelId = useId()
   const promptId = useId()
   const submitting = useRef(false)
@@ -117,8 +127,22 @@ function ImageGenerationForm(props: {
     mutationFn: generateImage,
     retry: false,
     meta: { errorToast: false },
-    onSuccess: (src) => {
-      if (src) setImage(src)
+    onSuccess: (src, input) => {
+      if (!src) return
+      setImage(src)
+      const userId = props.userId
+      if (userId == null) return
+      void saveImageHistory(userId, input, src)
+        .then(() =>
+          queryClient.invalidateQueries({
+            queryKey: imageHistoryQueryKey(userId),
+          })
+        )
+        .catch(() => {
+          if (useAuthStore.getState().auth.user?.id === userId) {
+            toast.error(t('Could not save this image to local history'))
+          }
+        })
     },
     onSettled: () => {
       submitting.current = false

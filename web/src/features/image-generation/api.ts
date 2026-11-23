@@ -49,12 +49,14 @@ export function imageGenerationModelsOptions(userId: number | undefined) {
 
 type ImagePayload = { b64_json?: string; url?: string }
 
-export async function generateImage(input: {
+export type ImageGenerationInput = {
   model: string
   prompt: string
   size?: string
   quality?: string
-}) {
+}
+
+export async function generateImage(input: ImageGenerationInput) {
   const response = await api.post<{
     data?: ImagePayload | ImagePayload[]
   }>('/pg/images/generations', input, {

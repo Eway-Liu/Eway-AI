@@ -25,6 +25,8 @@ import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
+import { loadImageBlob } from './image-file'
+
 type ImageStatus = { src: string; dimensions: string | null }
 
 export function ImagePreview(props: { src: string | null; pending: boolean }) {
@@ -33,7 +35,7 @@ export function ImagePreview(props: { src: string | null; pending: boolean }) {
   const [imageStatus, setImageStatus] = useState<ImageStatus | null>(null)
   const [downloading, setDownloading] = useState(false)
   const src = props.src
-  const remote = src != null && !src.startsWith('data:')
+  const remote = src != null && /^https?:/.test(src)
   const status = imageStatus?.src === src ? imageStatus : null
   const imageError = status?.dimensions === null
 
@@ -41,14 +43,7 @@ export function ImagePreview(props: { src: string | null; pending: boolean }) {
     if (!src || downloading) return
     setDownloading(true)
     try {
-      const response = await fetch(src, {
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-      })
-      if (!response.ok) throw new Error()
-      const blob = await response.blob()
-      const format = /^image\/(png|jpeg|webp|gif)$/.exec(blob.type)?.[1]
-      if (!format) throw new Error()
+      const { blob, format } = await loadImageBlob(src)
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
