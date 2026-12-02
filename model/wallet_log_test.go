@@ -161,6 +161,39 @@ func TestWalletBalanceChangesDatabaseMatrix(t *testing.T) {
 				assert.Equal(t, 500020, user.Quota)
 				assert.Zero(t, user.AffQuota)
 			})
+			t.Run("settled online orders keep their own post-credit balance", func(t *testing.T) {
+				user := User{Username: "wallet-online", AffCode: "wallet-online", Quota: 50}
+				require.NoError(t, db.Create(&user).Error)
+				start := common.GetTimestamp()
+				for i, status := range []string{common.TopUpStatusPending, common.TopUpStatusPending, common.TopUpStatusFailed} {
+					require.NoError(t, db.Create(&TopUp{
+						UserId: user.Id, Amount: 1, TradeNo: fmt.Sprintf("wallet-online-%d", i),
+						CreateTime: start + int64(i), Status: status,
+						PaymentProvider: PaymentProviderEpay, PaymentMethod: "alipay",
+					}).Error)
+				}
+				_, err := RechargeEpay("wallet-online-0", "alipay", "127.0.0.1")
+				require.NoError(t, err)
+				require.NoError(t, ManualCompleteTopUp("wallet-online-1", "127.0.0.1"))
+				repeated, err := RechargeEpay("wallet-online-0", "alipay", "127.0.0.1")
+				require.NoError(t, err)
+				assert.True(t, repeated)
+				require.ErrorIs(t, UpdatePendingTopUpStatus("wallet-online-0", PaymentProviderEpay, common.TopUpStatusFailed), ErrTopUpStatusInvalid)
+
+				for _, kind := range []string{"topup", "all"} {
+					changes, _, err := GetWalletLogs(user.Id, start, start+3, kind, 1, 20)
+					require.NoError(t, err)
+					require.Len(t, changes, 3)
+					assert.Equal(t, common.TopUpStatusFailed, changes[0].Status)
+					assert.Nil(t, changes[0].BalanceAfter)
+					for i, want := range []int64{1000050, 500050} {
+						row := changes[i+1]
+						require.NotNil(t, row.BalanceAfter)
+						assert.Equal(t, want, *row.BalanceAfter)
+						assert.Positive(t, row.SnapshotAt)
+					}
+				}
+			})
 		})
 	}
 }

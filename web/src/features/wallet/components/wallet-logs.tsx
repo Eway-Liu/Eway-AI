@@ -30,7 +30,7 @@ import { formatNumber } from '@/lib/format'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { getPaymentMethodName, getStatusConfig } from '../lib/billing'
+import { getPaymentMethodName } from '../lib/billing'
 import type { TopupStatus } from '../types'
 
 type WalletLog = {
@@ -42,7 +42,7 @@ type WalletLog = {
   count: number
   trade_no: string
   payment_method: string
-  status: string
+  status: TopupStatus
   balance_after?: number | null
   snapshot_at?: number
   adjustment_mode?: string
@@ -71,7 +71,7 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
     queryKey: ['wallet-logs', userId, filters],
     enabled: opened,
     staleTime: 60000,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: 'always',
     refetchOnReconnect: false,
     retry: false,
     queryFn: async ({ signal }) => {
@@ -125,6 +125,7 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
   }
   const kinds = [
     'all',
+    'topup',
     'redemption',
     'consumption',
     'adjustment',
@@ -161,6 +162,13 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
       className: 'text-right',
       cellClassName: 'text-right',
       cell: (row) => {
+        if (row.kind === 'topup' && row.status !== 'success') {
+          return (
+            <StatusBadge variant='danger' copyable={false}>
+              {t('Failed')}
+            </StatusBadge>
+          )
+        }
         if (row.amount_unavailable) {
           return (
             <span className='text-muted-foreground'>
@@ -207,15 +215,9 @@ export function WalletLogs(props: { initialOpen?: boolean }) {
           return row.quota < 0 ? t('Balance decreased') : t('Balance increased')
         }
         if (row.kind !== 'topup') return t('Credited to balance')
-        const status = getStatusConfig(row.status as TopupStatus)
         return (
           <span className='block max-w-64 truncate' title={row.trade_no}>
             {getPaymentMethodName(row.payment_method, t)} · {row.trade_no}
-            {row.status !== 'success' && (
-              <StatusBadge variant={status.variant}>
-                {t(status.label)}
-              </StatusBadge>
-            )}
           </span>
         )
       },

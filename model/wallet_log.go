@@ -49,18 +49,21 @@ func GetWalletLogs(userId int, start, end int64, kind string, page, pageSize int
 		if DB.Dialector.Name() == "mysql" {
 			integerType = "SIGNED"
 		}
-		queries = append(queries, `SELECT id, 'topup' AS kind, create_time AS created_at, CAST(ROUND(CASE WHEN payment_provider = 'creem' OR (payment_provider = '' AND payment_method = 'creem') THEN amount WHEN payment_provider = 'stripe' OR (payment_provider = '' AND payment_method = 'stripe') THEN money * ? ELSE amount * ? END) AS `+integerType+`) AS quota, money, 0 AS count, trade_no, payment_method, status FROM ? WHERE user_id = ? AND create_time >= ? AND create_time < ?`)
+		queries = append(queries, `SELECT id, 'topup' AS kind, create_time AS created_at, CAST(ROUND(CASE WHEN payment_provider = 'creem' OR (payment_provider = '' AND payment_method = 'creem') THEN amount WHEN payment_provider = 'stripe' OR (payment_provider = '' AND payment_method = 'stripe') THEN money * ? ELSE amount * ? END) AS `+integerType+`) AS quota,
+			money, 0 AS count, trade_no, payment_method, status, balance_after,
+			CASE WHEN balance_after IS NOT NULL THEN complete_time ELSE 0 END AS snapshot_at
+			FROM ? WHERE user_id = ? AND create_time >= ? AND create_time < ?`)
 		args = append(args, common.QuotaPerUnit, common.QuotaPerUnit, clause.Table{Name: DB.NamingStrategy.TableName("top_ups")}, userId, start, end)
 	}
 	if kind == "all" || kind == "redemption" {
 		// Include soft-deleted codes so cleaning inventory does not erase wallet history.
-		queries = append(queries, `SELECT id, 'redemption' AS kind, redeemed_time AS created_at, quota, 0 AS money, 0 AS count, '' AS trade_no, '' AS payment_method, 'success' AS status FROM ? WHERE used_user_id = ? AND redeemed_time >= ? AND redeemed_time < ?`)
+		queries = append(queries, `SELECT id, 'redemption' AS kind, redeemed_time AS created_at, quota, 0 AS money, 0 AS count, '' AS trade_no, '' AS payment_method, 'success' AS status, NULL AS balance_after, 0 AS snapshot_at FROM ? WHERE used_user_id = ? AND redeemed_time >= ? AND redeemed_time < ?`)
 		args = append(args, clause.Table{Name: DB.NamingStrategy.TableName("redemptions")}, userId, start, end)
 	}
 	if kind == "all" || kind == "consumption" {
 		// Integer modulo is portable across SQLite, PostgreSQL and MySQL. UTC+8 days.
 		day := `(created_at - ((created_at + 28800) % 86400))`
-		queries = append(queries, `SELECT 0 AS id, 'consumption' AS kind, `+day+` AS created_at, SUM(quota) AS quota, 0 AS money, SUM(count) AS count, '' AS trade_no, '' AS payment_method, 'success' AS status FROM ? WHERE user_id = ? AND created_at >= ? AND created_at < ? GROUP BY `+day)
+		queries = append(queries, `SELECT 0 AS id, 'consumption' AS kind, `+day+` AS created_at, SUM(quota) AS quota, 0 AS money, SUM(count) AS count, '' AS trade_no, '' AS payment_method, 'success' AS status, NULL AS balance_after, 0 AS snapshot_at FROM ? WHERE user_id = ? AND created_at >= ? AND created_at < ? GROUP BY `+day)
 		args = append(args, clause.Table{Name: DB.NamingStrategy.TableName("quota_data")}, userId, start, end)
 	}
 	rows := []WalletLog{}

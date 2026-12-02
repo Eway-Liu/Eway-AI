@@ -34,7 +34,6 @@ import {
   Settings,
   ShieldCheck,
   Share2,
-  ShoppingBag,
   Ticket,
   User,
   Users,
@@ -131,12 +130,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             icon: Wallet,
           },
           { title: t('Referral Program'), url: '/referrals', icon: Share2 },
-          {
-            title: t('Buy Redemption Codes'),
-            url: '/redeem-shop',
-            configUrls: ['/wallet'],
-            icon: ShoppingBag,
-          },
           {
             title: t('Profile'),
             url: '/profile',

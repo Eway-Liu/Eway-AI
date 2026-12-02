@@ -1,5 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -66,6 +70,7 @@ it('groups secondary filters under Other while keeping specific row types', asyn
     screen.getAllByRole('option').map((option) => option.textContent)
   ).toEqual([
     'All',
+    'Online top-up',
     'Redemption code top-up',
     'Daily consumption',
     'Administrator adjustment',
@@ -78,12 +83,117 @@ it('groups secondary filters under Other while keeping specific row types', asyn
   )
   await user.click(screen.getByRole('button', { name: 'Load wallet logs' }))
   expect(await screen.findByText('Sign-up bonus')).toBeVisible()
-  expect(screen.getByText('Online top-up')).toBeVisible()
+  expect(screen.getByRole('cell', { name: 'Online top-up' })).toBeVisible()
   expect(screen.getByText('Refund')).toBeVisible()
   expect(get.mock.calls.at(-1)?.[1]).toMatchObject({
     params: { kind: 'other', page: 1 },
   })
 })
+
+it('filters online top-ups and only shows credits for successful payments', async () => {
+  const user = userEvent.setup()
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 1,
+            kind: 'topup',
+            created_at: 100000,
+            quota: 500000,
+            payment_method: 'wxpay',
+            trade_no: 'wechat-order',
+            status: 'success',
+            balance_after: 1500000,
+          },
+          {
+            id: 2,
+            kind: 'topup',
+            created_at: 100001,
+            quota: 500000,
+            payment_method: 'alipay',
+            trade_no: 'alipay-failed',
+            status: 'failed',
+          },
+          {
+            id: 3,
+            kind: 'topup',
+            created_at: 100002,
+            quota: 500000,
+            payment_method: 'alipay',
+            trade_no: 'alipay-pending',
+            status: 'pending',
+          },
+          {
+            id: 4,
+            kind: 'topup',
+            created_at: 100003,
+            quota: 500000,
+            payment_method: 'alipay',
+            trade_no: 'alipay-expired',
+            status: 'expired',
+          },
+        ],
+        has_more: false,
+      },
+    },
+  })
+  renderLogs()
+  await user.click(screen.getByRole('combobox', { name: 'Type' }))
+  await user.click(screen.getByRole('option', { name: 'Online top-up' }))
+  await user.click(screen.getByRole('button', { name: 'Load wallet logs' }))
+  const paid = within(await screen.findByRole('row', { name: /wechat-order/ }))
+  expect(paid.getByRole('cell', { name: '+$1' })).toBeVisible()
+  expect(paid.getByRole('cell', { name: '$3' })).toBeVisible()
+  for (const order of [/alipay-failed/, /alipay-pending/, /alipay-expired/]) {
+    const unpaid = within(screen.getByRole('row', { name: order }))
+    expect(unpaid.getByRole('cell', { name: 'Failed' })).toBeVisible()
+  }
+  expect(get).toHaveBeenLastCalledWith(
+    '/api/user/wallet/logs',
+    expect.objectContaining({
+      params: expect.objectContaining({ kind: 'topup' }),
+    })
+  )
+})
+
+it('fetches the recorded balance on return from a payment tab', async () => {
+  const pending = {
+    id: 1,
+    kind: 'topup',
+    created_at: 100000,
+    quota: 500000,
+    payment_method: 'alipay',
+    trade_no: 'payment-order',
+    status: 'pending',
+  }
+  vi.spyOn(api, 'get')
+    .mockResolvedValueOnce({
+      data: { success: true, data: { items: [pending], has_more: false } },
+    })
+    .mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          items: [{ ...pending, status: 'success', balance_after: 1500000 }],
+          has_more: false,
+        },
+      },
+    })
+  const view = renderLogs()
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Load wallet logs' }))
+    await screen.findByRole('cell', { name: 'Failed' })
+    act(() => focusManager.setFocused(false))
+    act(() => focusManager.setFocused(true))
+    expect(await screen.findByRole('cell', { name: '$3' })).toBeVisible()
+  } finally {
+    view.unmount()
+    focusManager.setFocused(undefined)
+  }
+})
+
 it('loads only when requested and shows redemption records without exposing a code', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValue({
     data: {
