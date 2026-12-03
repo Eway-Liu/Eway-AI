@@ -7979,9 +7979,8 @@
     "Call count": "Call count",
     "Consumed quota": "Consumed quota",
     "One base URL for every model": "One base URL for every model",
-    "Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.": "Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.",
-    "Your API base URL": "Your API base URL",
     "What the gateway handles for you": "What the gateway handles for you",
-    "Ready to simplify your AI integration?": "Ready to simplify your AI integration?"
+    "Ready to simplify your AI integration?": "Ready to simplify your AI integration?",
+    "Connect your existing SDK or app here. Keys, quotas, routing and billing are handled by the gateway.": "Connect your existing SDK or app here. Keys, quotas, routing and billing are handled by the gateway."
   }
 }

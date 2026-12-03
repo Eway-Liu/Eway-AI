@@ -7979,9 +7979,8 @@
     "Call count": "Количество вызовов",
     "Consumed quota": "Израсходованная квота",
     "One base URL for every model": "Один базовый URL для всех моделей",
-    "Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.": "Укажите этот адрес в своём SDK или приложении. Ключи, квоты, маршрутизацию и биллинг берёт на себя шлюз.",
-    "Your API base URL": "Ваш базовый URL API",
     "What the gateway handles for you": "Что шлюз берёт на себя",
-    "Ready to simplify your AI integration?": "Готовы упростить интеграцию ИИ?"
+    "Ready to simplify your AI integration?": "Готовы упростить интеграцию ИИ?",
+    "Connect your existing SDK or app here. Keys, quotas, routing and billing are handled by the gateway.": "Подключите сюда свой SDK или приложение. Ключи, квоты, маршрутизацию и биллинг берёт на себя шлюз."
   }
 }

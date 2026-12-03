@@ -20,7 +20,6 @@ import { Link } from '@tanstack/react-router'
 import { BookOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
 import { useStatus } from '@/hooks/use-status'
 
@@ -36,10 +35,6 @@ export function Hero(props: HeroProps) {
   const { status } = useStatus()
   const docsUrl =
     (status?.docs_link as string | undefined) || 'https://docs.newapi.pro'
-  const serverAddress =
-    (status?.server_address as string | undefined) ||
-    (typeof window === 'undefined' ? '' : window.location.origin)
-  const baseUrl = `${serverAddress.replace(/\/+$/, '')}/v1`
   const docsIsExternal = docsUrl.startsWith('http')
 
   return (
@@ -62,29 +57,13 @@ export function Hero(props: HeroProps) {
               style={{ animationDelay: '80ms' }}
             >
               {t(
-                'Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.'
+                'Connect your existing SDK or app here. Keys, quotas, routing and billing are handled by the gateway.'
               )}
             </p>
 
             <div
-              className='landing-animate-fade-up mt-9 flex w-full max-w-[32rem] items-center gap-3 rounded-2xl border border-[var(--ink-line)] bg-[var(--ink-raised)] py-2 pr-2 pl-5'
+              className='landing-animate-fade-up mt-10 flex flex-wrap items-center gap-3'
               style={{ animationDelay: '160ms' }}
-            >
-              <code
-                className='min-w-0 flex-1 truncate font-mono text-sm text-[var(--ink-fg)]'
-                data-testid='home-base-url'
-              >
-                {baseUrl}
-              </code>
-              <CopyButton
-                value={baseUrl}
-                className='text-[var(--ink-fg)] hover:bg-white/10 hover:text-[var(--ink-fg)]'
-              />
-            </div>
-
-            <div
-              className='landing-animate-fade-up mt-6 flex flex-wrap items-center gap-3'
-              style={{ animationDelay: '220ms' }}
             >
               <Button
                 className='h-12 rounded-xl bg-[var(--ink-accent)] px-6 text-sm font-semibold text-[var(--ink-bg)] hover:bg-[var(--ink-fg)]'
