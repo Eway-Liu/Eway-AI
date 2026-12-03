@@ -90,6 +90,8 @@ export default defineConfig(({ envMode }) => {
     },
     tools: {
       rspack: {
+        // The tutorial page bundles its Markdown source as a string.
+        module: { rules: [{ test: /\.md$/, type: 'asset/source' }] },
         plugins: [
           tanstackRouter({
             target: 'react',
