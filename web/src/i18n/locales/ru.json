@@ -7977,6 +7977,12 @@
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom",
     "Call count": "Количество вызовов",
-    "Consumed quota": "Израсходованная квота"
+    "Consumed quota": "Израсходованная квота",
+    "One base URL for every model": "Один базовый URL для всех моделей",
+    "Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.": "Укажите этот адрес в своём SDK или приложении. Ключи, квоты, маршрутизацию и биллинг берёт на себя шлюз.",
+    "Your API base URL": "Ваш базовый URL API",
+    "Models from these providers and more": "Модели этих и других провайдеров",
+    "What the gateway handles for you": "Что шлюз берёт на себя",
+    "Ready to simplify your AI integration?": "Готовы упростить интеграцию ИИ?"
   }
 }

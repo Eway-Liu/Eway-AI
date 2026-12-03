@@ -17,10 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
-import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { AnimateInView } from '@/components/animate-in-view'
 import { Button } from '@/components/ui/button'
 
 interface CTAProps {
@@ -36,47 +34,35 @@ export function CTA(props: CTAProps) {
   }
 
   return (
-    <section className='relative z-10 overflow-hidden px-6 py-24 md:py-32'>
-      {/* Gradient mesh background */}
-      <div
-        aria-hidden
-        className='absolute inset-0 -z-10 opacity-20 dark:opacity-[0.08]'
-        style={{
-          background: [
-            'radial-gradient(ellipse 50% 50% at 30% 50%, color-mix(in srgb, var(--primary) 70%, transparent) 0%, transparent 70%)',
-            'radial-gradient(ellipse 40% 40% at 70% 40%, color-mix(in srgb, var(--primary) 50%, transparent) 0%, transparent 70%)',
-          ].join(', '),
-        }}
-      />
-
-      <AnimateInView
-        className='mx-auto max-w-2xl text-center'
-        animation='scale-in'
-      >
-        <h2 className='text-2xl leading-tight font-bold tracking-tight md:text-4xl'>
-          {t('Ready to simplify')}
-          <br />
-          <span className='text-primary'>{t('your AI integration?')}</span>
-        </h2>
-        <p className='text-muted-foreground mx-auto mt-5 max-w-md text-sm leading-relaxed md:text-base'>
-          {t(
-            'Deploy your own gateway and start routing requests through your configured upstream services.'
-          )}
-        </p>
-        <div className='mt-8 flex items-center justify-center gap-3'>
-          <Button className='group rounded-lg' render={<Link to='/sign-up' />}>
+    <section className='relative z-10 px-6 py-20 md:py-28'>
+      <div className='bg-primary text-primary-foreground mx-auto flex max-w-6xl flex-col gap-8 rounded-2xl px-8 py-12 md:flex-row md:items-end md:justify-between md:px-14 md:py-16'>
+        <div className='max-w-xl'>
+          <h2 className='text-3xl leading-tight font-bold tracking-tight text-balance md:text-4xl'>
+            {t('Ready to simplify your AI integration?')}
+          </h2>
+          <p className='text-primary-foreground/80 mt-4 text-base leading-relaxed'>
+            {t(
+              'Deploy your own gateway and start routing requests through your configured upstream services.'
+            )}
+          </p>
+        </div>
+        <div className='flex shrink-0 flex-wrap gap-3'>
+          <Button
+            variant='secondary'
+            className='h-11 rounded-lg px-5 text-sm font-medium'
+            render={<Link to='/sign-up' />}
+          >
             {t('Get Started')}
-            <ArrowRight className='ml-1 size-3.5 transition-transform duration-200 group-hover:translate-x-0.5' />
           </Button>
           <Button
-            variant='outline'
-            className='border-border/50 hover:border-border hover:bg-muted/50 rounded-lg'
+            variant='ghost'
+            className='text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground h-11 rounded-lg px-5 text-sm font-medium'
             render={<Link to='/pricing' />}
           >
             {t('View Pricing')}
           </Button>
         </div>
-      </AnimateInView>
+      </div>
     </section>
   )
 }

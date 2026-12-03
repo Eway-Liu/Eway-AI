@@ -7977,6 +7977,12 @@
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom",
     "Call count": "Số lần gọi",
-    "Consumed quota": "Hạn mức đã tiêu thụ"
+    "Consumed quota": "Hạn mức đã tiêu thụ",
+    "One base URL for every model": "Một base URL cho mọi mô hình",
+    "Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.": "Trỏ SDK hoặc ứng dụng hiện có của bạn tới địa chỉ này. Khóa, hạn mức, định tuyến và tính phí do cổng xử lý.",
+    "Your API base URL": "Base URL API của bạn",
+    "Models from these providers and more": "Mô hình từ các nhà cung cấp này và nhiều hơn nữa",
+    "What the gateway handles for you": "Những gì cổng xử lý cho bạn",
+    "Ready to simplify your AI integration?": "Sẵn sàng đơn giản hóa việc tích hợp AI?"
   }
 }

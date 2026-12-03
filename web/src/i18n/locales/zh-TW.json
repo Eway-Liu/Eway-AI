@@ -7977,6 +7977,12 @@
     "Zhipu V4": "智譜 V4",
     "Zoom": "縮放",
     "Call count": "呼叫次數",
-    "Consumed quota": "消費額度"
+    "Consumed quota": "消費額度",
+    "One base URL for every model": "一個位址，接入所有模型",
+    "Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.": "把現有的 SDK 或應用程式指向這個位址即可。金鑰、額度、路由與計費都由閘道處理。",
+    "Your API base URL": "你的 API 位址",
+    "Models from these providers and more": "支援以下廠商及更多模型",
+    "What the gateway handles for you": "閘道替你處理這些事",
+    "Ready to simplify your AI integration?": "準備好簡化你的 AI 整合了嗎？"
   }
 }
