@@ -19,11 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   Hash,
   Coins,
-  Layers,
+  ArrowDownLeft,
+  ArrowUpRight,
   Download,
   Upload,
-  Gauge,
-  Zap,
   Flame,
   TrendingUp,
   Activity,
@@ -32,78 +31,56 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import type { IconBadgeTone } from '@/components/ui/icon-badge'
-import { safeDivide } from '@/features/dashboard/lib'
+
+export type ModelStatKey =
+  | 'count'
+  | 'quota'
+  | 'promptTokens'
+  | 'completionTokens'
+  | 'cacheRead'
+  | 'cacheCreation'
 
 interface StatCardConfig {
-  key: string
+  key: ModelStatKey
   title: string
-  description: string
   icon: LucideIcon
   iconTone: IconBadgeTone
-  getValue: (stat: Record<string, number>, days?: number) => number
 }
 
 export function useModelStatCardsConfig(): StatCardConfig[] {
   const { t } = useTranslation()
 
   return [
-    {
-      key: 'count',
-      title: t('Total Count'),
-      description: t('Settlement events'),
-      icon: Hash,
-      iconTone: 'info',
-      getValue: (stat) => stat?.rpm ?? 0,
-    },
+    { key: 'count', title: t('Call count'), icon: Hash, iconTone: 'info' },
     {
       key: 'quota',
-      title: t('Total Quota'),
-      description: t('Deducted quota'),
+      title: t('Consumed quota'),
       icon: Coins,
       iconTone: 'success',
-      getValue: (stat) => stat?.quota ?? 0,
     },
     {
-      key: 'tokens',
-      title: t('Input + output tokens'),
-      description: t('Cache inclusion varies by provider'),
-      icon: Layers,
+      key: 'promptTokens',
+      title: t('Input Tokens'),
+      icon: ArrowDownLeft,
       iconTone: 'chart-4',
-      getValue: (stat) => stat?.tpm ?? 0,
+    },
+    {
+      key: 'completionTokens',
+      title: t('Output Tokens'),
+      icon: ArrowUpRight,
+      iconTone: 'chart-2',
     },
     {
       key: 'cacheRead',
       title: t('Cache Read'),
-      description: t('Statistical tokens'),
       icon: Download,
       iconTone: 'chart-3',
-      getValue: (stat) => stat?.cacheRead ?? 0,
     },
     {
       key: 'cacheCreation',
       title: t('Cache Write'),
-      description: t('Statistical tokens'),
       icon: Upload,
       iconTone: 'chart-5',
-      getValue: (stat) => stat?.cacheCreation ?? 0,
-    },
-    {
-      key: 'avgRpm',
-      title: t('Period average RPM'),
-      description: t('Requests per minute'),
-      icon: Gauge,
-      iconTone: 'chart-2',
-      getValue: (stat, timeRangeMinutes = 1) =>
-        safeDivide(stat?.rpm ?? 0, timeRangeMinutes),
-    },
-    {
-      key: 'avgTpm',
-      title: t('Period average TPM'),
-      description: t('Tokens per minute'),
-      icon: Zap,
-      iconTone: 'warning',
-      getValue: (stat, timeRangeMinutes = 1) =>
-        safeDivide(stat?.tpm ?? 0, timeRangeMinutes),
     },
   ]
 }

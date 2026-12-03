@@ -60,7 +60,7 @@ func TestUsageStatisticsReadsDurableLogsBeforeCacheFlush(t *testing.T) {
 	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "gpt-a", CreatedAt: 3600, Count: 99, Quota: 999})
 	seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: "archive", CreatedAt: 0, Count: 2, Quota: 7})
 	for _, timestamp := range []int64{3660, 3700, 3799, 3800} {
-		log := Log{UserId: 1, Username: "alice", ModelName: "gpt-a", CreatedAt: timestamp, Type: LogTypeConsume, Quota: 10, PromptTokens: 5, Group: "vip"}
+		log := Log{UserId: 1, Username: "alice", ModelName: "gpt-a", CreatedAt: timestamp, Type: LogTypeConsume, Quota: 10, PromptTokens: 5, CompletionTokens: 3, Group: "vip"}
 		if timestamp == 3700 {
 			other := NewLogOther()
 			other.SetPublic("cache_tokens", 900)
@@ -74,6 +74,9 @@ func TestUsageStatisticsReadsDurableLogsBeforeCacheFlush(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Equal(t, 2, rows[0].Count)
 	require.Equal(t, 20, rows[0].Quota)
+	require.Equal(t, 10, rows[0].PromptTokens)
+	require.Equal(t, 6, rows[0].CompletionTokens)
+	require.Equal(t, 16, rows[0].TokenUsed)
 	require.EqualValues(t, 900, rows[0].CacheReadTokens)
 	require.EqualValues(t, 250, rows[0].CacheCreationTokens)
 	flow, err := GetFlowQuotaData(3700, 3800, "", 1, common.RoleCommonUser)
@@ -83,7 +86,7 @@ func TestUsageStatisticsReadsDurableLogsBeforeCacheFlush(t *testing.T) {
 	rankings, err := GetRankingQuotaTotals(3700, 3800)
 	require.NoError(t, err)
 	require.Len(t, rankings, 1)
-	require.Equal(t, int64(10), rankings[0].TotalTokens)
+	require.Equal(t, int64(16), rankings[0].TotalTokens)
 	rows, err = GetAllQuotaDates(0, 3800, "")
 	require.NoError(t, err)
 	var total int

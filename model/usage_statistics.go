@@ -59,6 +59,8 @@ func usageStatisticsRows(start, end int64, username string, userID int) ([]*Quot
 		row.Count++
 		row.Quota += log.Quota
 		row.TokenUsed += log.PromptTokens + log.CompletionTokens
+		row.PromptTokens += log.PromptTokens
+		row.CompletionTokens += log.CompletionTokens
 		row.CacheReadTokens += max(0, metadata.CacheTokens)
 		row.CacheCreationTokens += max(0, metadata.CacheWriteTokens)
 	}

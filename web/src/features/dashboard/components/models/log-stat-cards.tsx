@@ -2,7 +2,10 @@ import { useTranslation } from 'react-i18next'
 
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useModelStatCardsConfig } from '@/features/dashboard/hooks/use-dashboard-config'
+import {
+  useModelStatCardsConfig,
+  type ModelStatKey,
+} from '@/features/dashboard/hooks/use-dashboard-config'
 import { calculateDashboardStats } from '@/features/dashboard/lib'
 import type { DashboardResult } from '@/features/dashboard/types'
 import { toIntlLocale } from '@/i18n/languages'
@@ -26,8 +29,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { cn } from '@/lib/utils'
-
-import { getDashboardRangeMinutes } from '../../lib/time-range'
 
 interface LogStatCardsProps {
   result?: DashboardResult
@@ -54,25 +55,21 @@ export function LogStatCards(props: LogStatCardsProps) {
   const { i18n } = useTranslation()
   const statCardsConfig = useModelStatCardsConfig()
   const stats = props.result ? calculateDashboardStats(props.result.data) : null
-  const timeRangeMinutes = props.result
-    ? getDashboardRangeMinutes(props.result.range)
-    : 0
   const loading = props.loading ?? false
   const error = props.error ?? false
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
 
-  const adaptedStats = {
-    rpm: stats?.totalCount ?? 0,
+  const statValues: Record<ModelStatKey, number> = {
+    count: stats?.totalCount ?? 0,
     quota: stats?.totalQuota ?? 0,
-    tpm: stats?.totalTokens ?? 0,
+    promptTokens: stats?.totalPromptTokens ?? 0,
+    completionTokens: stats?.totalCompletionTokens ?? 0,
     cacheRead: stats?.totalCacheReadTokens ?? 0,
     cacheCreation: stats?.totalCacheCreationTokens ?? 0,
   }
 
   const items = statCardsConfig.map((config) => {
-    const rawValue = config.getValue(adaptedStats, timeRangeMinutes)
-    const rateUnavailable =
-      config.key.startsWith('avg') && timeRangeMinutes <= 0
-    const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+    const rawValue = statValues[config.key]
     const formatted =
       config.key === 'quota'
         ? {
@@ -84,9 +81,8 @@ export function LogStatCards(props: LogStatCardsProps) {
     return {
       key: config.key,
       title: config.title,
-      value: rateUnavailable ? '--' : formatted.displayValue,
-      fullValue: rateUnavailable ? '--' : formatted.fullValue,
-      desc: config.description,
+      value: formatted.displayValue,
+      fullValue: formatted.fullValue,
       icon: config.icon,
       iconTone: config.iconTone,
     }
@@ -94,41 +90,28 @@ export function LogStatCards(props: LogStatCardsProps) {
 
   return (
     <div className='overflow-hidden rounded-lg border'>
-      <div className='divide-border/60 grid min-w-0 grid-cols-2 divide-x sm:grid-cols-3 lg:grid-cols-7'>
+      <div className='divide-border/60 grid min-w-0 grid-cols-2 divide-x sm:grid-cols-3 lg:grid-cols-6'>
         {items.map((it, idx) => {
           const Icon = it.icon
           let valueContent
           if (loading) {
             valueContent = (
-              <div className='mt-1 flex flex-col gap-1 sm:mt-2 sm:gap-1.5'>
-                <Skeleton className='h-5 w-16 sm:h-7 sm:w-20' />
-                <Skeleton className='hidden h-3.5 w-28 md:block' />
-              </div>
+              <Skeleton className='mt-1 h-5 w-16 sm:mt-2 sm:h-7 sm:w-20' />
             )
           } else if (error) {
             valueContent = (
-              <>
-                <div className='metric-value text-muted-foreground mt-1 sm:mt-2'>
-                  --
-                </div>
-                <div className='text-muted-foreground mt-1 hidden text-xs md:block'>
-                  {it.desc}
-                </div>
-              </>
+              <div className='metric-value text-muted-foreground mt-1 sm:mt-2'>
+                --
+              </div>
             )
           } else {
             valueContent = (
-              <>
-                <div
-                  className='metric-value text-foreground mt-1 max-w-full truncate sm:mt-2'
-                  title={it.fullValue}
-                >
-                  {it.value}
-                </div>
-                <div className='text-muted-foreground mt-1 hidden text-xs md:block'>
-                  {it.desc}
-                </div>
-              </>
+              <div
+                className='metric-value text-foreground mt-1 max-w-full truncate sm:mt-2'
+                title={it.fullValue}
+              >
+                {it.value}
+              </div>
             )
           }
 

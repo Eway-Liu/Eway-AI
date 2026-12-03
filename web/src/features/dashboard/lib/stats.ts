@@ -44,6 +44,10 @@ export function calculateDashboardStats(data: QuotaDataItem[]) {
         totalQuota: acc.totalQuota + (Number(item.quota) || 0),
         totalCount: acc.totalCount + (Number(item.count) || 0),
         totalTokens: acc.totalTokens + (Number(item.token_used) || 0),
+        totalPromptTokens:
+          acc.totalPromptTokens + (Number(item.prompt_tokens) || 0),
+        totalCompletionTokens:
+          acc.totalCompletionTokens + (Number(item.completion_tokens) || 0),
         totalCacheReadTokens:
           acc.totalCacheReadTokens +
           (Number.isFinite(cacheRead) ? Math.max(0, cacheRead) : 0),
@@ -56,6 +60,8 @@ export function calculateDashboardStats(data: QuotaDataItem[]) {
       totalQuota: 0,
       totalCount: 0,
       totalTokens: 0,
+      totalPromptTokens: 0,
+      totalCompletionTokens: 0,
       totalCacheReadTokens: 0,
       totalCacheCreationTokens: 0,
     }

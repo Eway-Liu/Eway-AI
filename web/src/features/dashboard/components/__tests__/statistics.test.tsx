@@ -19,10 +19,10 @@ afterEach(() => client?.clear())
 
 test('model statistics display unavailable instead of zero when the query fails', () => {
   render(<LogStatCards error />)
-  expect(screen.getAllByText('--')).toHaveLength(7)
+  expect(screen.getAllByText('--')).toHaveLength(6)
 })
 
-test('today average rates use elapsed hours instead of counting future hours', () => {
+test('model statistics show input and output tokens as separate cards', () => {
   const range = resolveDashboardRange(
     { mode: 'preset', preset: 'today' },
     new Date('2026-10-16T12:00:00+08:00')
@@ -34,24 +34,28 @@ test('today average rates use elapsed hours instead of counting future hours', (
         data: [
           {
             created_at: range.start_timestamp,
-            count: 720,
-            token_used: 1440,
+            count: 3,
+            token_used: 1500,
+            prompt_tokens: 1200,
+            completion_tokens: 300,
+            cache_read_tokens: 40,
+            cache_creation_tokens: 5,
             quota: 500000,
           },
         ],
       }}
     />
   )
+  const valueIn = (name: string) =>
+    within(screen.getByRole('group', { name })).getByText(/\d/)
+  expect(valueIn('Call count')).toHaveTextContent('3')
+  expect(valueIn('Input Tokens')).toHaveTextContent('1,200')
+  expect(valueIn('Output Tokens')).toHaveTextContent('300')
+  expect(valueIn('Cache Read')).toHaveTextContent('40')
+  expect(valueIn('Cache Write')).toHaveTextContent('5')
   expect(
-    within(screen.getByRole('group', { name: 'Period average RPM' })).getByText(
-      '1'
-    )
-  ).toHaveClass('metric-value')
-  expect(
-    within(screen.getByRole('group', { name: 'Period average TPM' })).getByText(
-      '2'
-    )
-  ).toBeVisible()
+    screen.queryByRole('group', { name: 'Period average RPM' })
+  ).not.toBeInTheDocument()
 })
 
 test('user charts display unavailable when the statistics request fails', async () => {
