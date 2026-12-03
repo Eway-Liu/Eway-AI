@@ -51,14 +51,14 @@ export function CTA(props: CTAProps) {
           </p>
           <div className='mt-9 flex flex-wrap justify-center gap-3'>
             <Button
-              className='h-12 rounded-xl bg-[var(--ink-accent)] px-6 text-sm font-semibold text-[var(--ink-bg)] hover:bg-[var(--ink-fg)]'
+              className='h-12 rounded-xl bg-[var(--ink-accent)] px-6 text-sm font-semibold text-[var(--ink-accent-fg)] hover:bg-[var(--ink-accent)] hover:opacity-90'
               render={<Link to='/sign-up' />}
             >
               {t('Get Started')}
             </Button>
             <Button
               variant='ghost'
-              className='h-12 rounded-xl px-6 text-sm font-medium text-[var(--ink-fg)] hover:bg-white/10 hover:text-[var(--ink-fg)]'
+              className='h-12 rounded-xl px-6 text-sm font-medium text-[var(--ink-fg)] hover:bg-[var(--ink-hover)] hover:text-[var(--ink-fg)]'
               render={<Link to='/pricing' />}
             >
               {t('View Pricing')}

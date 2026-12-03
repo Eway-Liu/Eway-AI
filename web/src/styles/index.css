@@ -547,25 +547,36 @@ For commercial licensing, please contact support@quantumnous.com
   }
 }
 
-/* Home page: dark "ink" panels and the model orbit */
+/* Home page hero and closing band: no panel, they sit on the page background.
+   Light mode uses the page tokens; dark mode keeps the warm cream type. */
 .home-ink {
-  --ink-bg: #1d1612;
-  --ink-raised: #2a201a;
-  --ink-fg: #f6eee3;
-  --ink-muted: #bfae99;
-  --ink-line: rgb(246 238 227 / 0.12);
-  --ink-accent: #e0b98c;
-  background-color: var(--ink-bg);
-  color: var(--ink-fg);
-}
-/* Dark theme: match the neutral page black instead of the brown ink */
-.dark .home-ink {
   --ink-bg: var(--background);
   --ink-raised: var(--card);
+  --ink-fg: var(--foreground);
+  --ink-muted: var(--muted-foreground);
+  --ink-line: var(--border);
+  --ink-accent: var(--primary);
+  --ink-accent-fg: var(--primary-foreground);
+  --ink-hover: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --ink-tile: var(--card);
+  --ink-bubble-shadow: 0 6px 18px rgb(74 52 33 / 0.1);
+  --ink-tile-shadow:
+    0 0 0 10px rgb(123 93 67 / 0.08), 0 18px 40px rgb(74 52 33 / 0.16);
+  background-color: var(--ink-bg);
+  color: var(--ink-fg);
+  overflow: visible;
+}
+.dark .home-ink {
+  --ink-fg: #f6eee3;
   --ink-muted: oklch(0.78 0 0);
   --ink-line: oklch(1 0 0 / 0.1);
-  /* No visible panel in dark mode: let the glow spill past the edge */
-  overflow: visible;
+  --ink-accent: #e0b98c;
+  --ink-accent-fg: #1d1612;
+  --ink-hover: rgb(255 255 255 / 0.1);
+  --ink-tile: #f6eee3;
+  --ink-bubble-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  --ink-tile-shadow:
+    0 0 0 10px rgb(224 185 140 / 0.12), 0 20px 50px rgb(0 0 0 / 0.45);
 }
 @keyframes home-orbit-spin {
   to {

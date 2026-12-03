@@ -97,7 +97,7 @@ export function ModelOrbit() {
                 }}
               >
                 <div
-                  className={`home-orbit-upright flex size-full items-center justify-center rounded-full border border-[var(--ink-line)] bg-[var(--ink-raised)] text-[var(--ink-fg)] shadow-[0_8px_24px_rgb(0_0_0/0.35)] [&_img]:size-[50%] [&_svg]:size-[50%] ${ring.dim ? 'opacity-80' : ''}`}
+                  className={`home-orbit-upright flex size-full items-center justify-center rounded-full border border-[var(--ink-line)] bg-[var(--ink-raised)] text-[var(--ink-fg)] shadow-[var(--ink-bubble-shadow)] [&_img]:size-[50%] [&_svg]:size-[50%] ${ring.dim ? 'opacity-80' : ''}`}
                 >
                   {getLobeIcon(icon, 24)}
                 </div>
@@ -107,7 +107,7 @@ export function ModelOrbit() {
         </div>
       ))}
 
-      <div className='absolute top-1/2 left-1/2 flex aspect-square w-[24%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[26%] bg-[var(--ink-fg)] shadow-[0_0_0_10px_rgb(224_185_140/0.12),0_20px_50px_rgb(0_0_0/0.45)]'>
+      <div className='absolute top-1/2 left-1/2 flex aspect-square w-[24%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[26%] border border-[var(--ink-line)] bg-[var(--ink-tile)] shadow-[var(--ink-tile-shadow)]'>
         <img src={logo} alt='' className='size-[58%] object-contain' />
       </div>
     </div>

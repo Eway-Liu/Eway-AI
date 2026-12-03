@@ -73,7 +73,7 @@ export function Hero(props: HeroProps) {
               style={{ animationDelay: '160ms' }}
             >
               <Button
-                className='h-12 rounded-xl bg-[var(--ink-accent)] px-6 text-sm font-semibold text-[var(--ink-bg)] hover:bg-[var(--ink-fg)]'
+                className='h-12 rounded-xl bg-[var(--ink-accent)] px-6 text-sm font-semibold text-[var(--ink-accent-fg)] hover:bg-[var(--ink-accent)] hover:opacity-90'
                 render={
                   <Link
                     to={props.isAuthenticated ? '/dashboard' : '/sign-up'}
@@ -86,7 +86,7 @@ export function Hero(props: HeroProps) {
               </Button>
               <Button
                 variant='ghost'
-                className='h-12 gap-2 rounded-xl px-5 text-sm font-medium text-[var(--ink-fg)] hover:bg-white/10 hover:text-[var(--ink-fg)]'
+                className='h-12 gap-2 rounded-xl px-5 text-sm font-medium text-[var(--ink-fg)] hover:bg-[var(--ink-hover)] hover:text-[var(--ink-fg)]'
                 render={
                   docsIsExternal ? (
                     <a
