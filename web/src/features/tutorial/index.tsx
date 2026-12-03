@@ -16,21 +16,26 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { PublicLayout } from '@/components/layout'
+import { useTranslation } from 'react-i18next'
+
+import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
 import { RichContent } from '@/components/rich-content'
 
 import content from './使用教程.md?raw'
 
 export function Tutorial() {
+  const { t } = useTranslation()
+
   return (
-    <PublicLayout>
-      <div className='mx-auto max-w-4xl py-12'>
+    <SectionPageLayout>
+      <SectionPageLayout.Title>{t('Tutorial')}</SectionPageLayout.Title>
+      <SectionPageLayout.Content>
         <RichContent
           mode='markdown'
           content={content}
-          className='prose-neutral dark:prose-invert max-w-none'
+          className='prose-neutral dark:prose-invert mx-auto max-w-4xl'
         />
-      </div>
-    </PublicLayout>
+      </SectionPageLayout.Content>
+    </SectionPageLayout>
   )
 }

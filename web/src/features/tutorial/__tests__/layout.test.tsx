@@ -16,10 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
 
-import { Tutorial } from '@/features/tutorial'
+import { Tutorial } from '..'
 
-export const Route = createFileRoute('/tutorial')({
-  component: Tutorial,
+describe('tutorial page', () => {
+  it('renders as a console section without its own public site header', () => {
+    render(<Tutorial />)
+
+    expect(screen.getByRole('heading', { name: 'Tutorial' })).toBeDefined()
+    expect(screen.getByRole('main')).toBeDefined()
+    expect(screen.queryByRole('banner')).toBeNull()
+  })
 })
