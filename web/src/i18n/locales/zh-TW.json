@@ -7981,6 +7981,6 @@
     "One base URL for every model": "一個位址，接入所有模型",
     "What the gateway handles for you": "閘道替你處理這些事",
     "Ready to simplify your AI integration?": "準備好簡化你的 AI 整合了嗎？",
-    "Connect your existing SDK or app here. Keys, quotas, routing and billing are handled by the gateway.": "把現有的 SDK 或應用程式接入這裡即可。金鑰、額度、路由與計費都由閘道處理。"
+    "Works with the OpenAI, Claude and Gemini APIs. Manage keys, quotas and usage in one place, and pay only for what you use.": "相容 OpenAI、Claude、Gemini 等主流介面。金鑰、額度與用量統一管理，依實際用量計費。"
   }
 }

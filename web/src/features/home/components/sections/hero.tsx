@@ -57,7 +57,7 @@ export function Hero(props: HeroProps) {
               style={{ animationDelay: '80ms' }}
             >
               {t(
-                'Connect your existing SDK or app here. Keys, quotas, routing and billing are handled by the gateway.'
+                'Works with the OpenAI, Claude and Gemini APIs. Manage keys, quotas and usage in one place, and pay only for what you use.'
               )}
             </p>
 

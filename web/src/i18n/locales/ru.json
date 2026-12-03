@@ -7981,6 +7981,6 @@
     "One base URL for every model": "Один базовый URL для всех моделей",
     "What the gateway handles for you": "Что шлюз берёт на себя",
     "Ready to simplify your AI integration?": "Готовы упростить интеграцию ИИ?",
-    "Connect your existing SDK or app here. Keys, quotas, routing and billing are handled by the gateway.": "Подключите сюда свой SDK или приложение. Ключи, квоты, маршрутизацию и биллинг берёт на себя шлюз."
+    "Works with the OpenAI, Claude and Gemini APIs. Manage keys, quotas and usage in one place, and pay only for what you use.": "Совместим с API OpenAI, Claude и Gemini. Ключи, квоты и расход — в одном месте, оплата только за фактическое использование."
   }
 }
