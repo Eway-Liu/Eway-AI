@@ -7979,8 +7979,8 @@
     "Call count": "调用次数",
     "Consumed quota": "消费额度",
     "One base URL for every model": "一个地址，接入所有模型",
-    "What the gateway handles for you": "网关替你处理这些事",
     "Ready to simplify your AI integration?": "准备好简化你的 AI 集成了吗？",
-    "Compatible with mainstream AI API protocols. Manage keys, quotas and usage in one place, and pay only for what you use.": "兼容主流 AI 接口协议。密钥、额度与用量统一管理，按实际用量计费。"
+    "Compatible with mainstream AI API protocols. Manage keys, quotas and usage in one place, and pay only for what you use.": "兼容主流 AI 接口协议。密钥、额度与用量统一管理，按实际用量计费。",
+    "Let me handle these for you": "让我替你处理这些事"
   }
 }

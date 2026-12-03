@@ -74,7 +74,7 @@ export function Features() {
     <section className='relative z-10 px-6 py-24 md:py-32'>
       <div className='mx-auto max-w-6xl'>
         <h2 className='max-w-2xl text-3xl leading-tight font-bold tracking-tight text-balance md:text-5xl'>
-          {t('What the gateway handles for you')}
+          {t('Let me handle these for you')}
         </h2>
 
         <ul className='mt-14 grid gap-4 md:grid-cols-3'>
