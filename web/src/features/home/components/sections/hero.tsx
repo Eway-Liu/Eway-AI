@@ -35,6 +35,9 @@ export function Hero(props: HeroProps) {
   const { status } = useStatus()
   const docsUrl =
     (status?.docs_link as string | undefined) || 'https://docs.newapi.pro'
+  // Break the headline after its comma ourselves: browsers differ on whether
+  // they allow a break there once CJK words are kept together.
+  const headlineLines = t('One base URL for every model').split(/(?<=[，,])\s*/)
   const docsIsExternal = docsUrl.startsWith('http')
 
   return (
@@ -44,13 +47,17 @@ export function Hero(props: HeroProps) {
           aria-hidden='true'
           className='pointer-events-none absolute -top-40 -left-40 size-[36rem] rounded-full bg-[radial-gradient(circle,rgb(224_185_140/0.14),transparent_65%)]'
         />
-        <div className='relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-6'>
+        <div className='relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-6'>
           <div className='flex flex-col items-start'>
             <h1
-              className='landing-animate-fade-up text-[clamp(2.75rem,6.5vw,5rem)] leading-[1.02] font-bold tracking-[-0.035em] break-keep text-balance'
+              className='landing-animate-fade-up text-[clamp(2.75rem,6.5vw,5rem)] leading-[1.02] font-bold tracking-[-0.035em] text-balance break-keep'
               style={{ animationDelay: '0ms' }}
             >
-              {t('One base URL for every model')}
+              {headlineLines.map((line) => (
+                <span key={line} className='block'>
+                  {line}
+                </span>
+              ))}
             </h1>
             <p
               className='landing-animate-fade-up mt-6 max-w-[32rem] text-base leading-relaxed text-[var(--ink-muted)] md:text-lg'

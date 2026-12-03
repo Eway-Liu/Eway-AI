@@ -23,8 +23,9 @@ import { getLobeIcon } from '@/lib/lobe-icon'
 
 interface OrbitRing {
   radius: number
-  bubbleClassName: string
-  iconSize: number
+  /** Bubble diameter as a percentage of the orbit's width */
+  bubbleSize: number
+  dim?: boolean
   duration: string
   reverse?: boolean
   icons: string[]
@@ -33,15 +34,14 @@ interface OrbitRing {
 const RINGS: OrbitRing[] = [
   {
     radius: 27,
-    bubbleClassName: 'size-12 sm:size-16',
-    iconSize: 28,
+    bubbleSize: 13,
     duration: '70s',
     icons: ['OpenAI', 'Claude.Color', 'Gemini.Color', 'DeepSeek.Color'],
   },
   {
     radius: 45,
-    bubbleClassName: 'size-9 opacity-80 sm:size-12',
-    iconSize: 20,
+    bubbleSize: 10,
+    dim: true,
     duration: '110s',
     reverse: true,
     icons: [
@@ -89,16 +89,17 @@ export function ModelOrbit() {
             return (
               <div
                 key={icon}
-                className='absolute -translate-x-1/2 -translate-y-1/2'
+                className='absolute aspect-square -translate-x-1/2 -translate-y-1/2'
                 style={{
                   left: `${50 + ring.radius * Math.cos(angle)}%`,
                   top: `${50 + ring.radius * Math.sin(angle)}%`,
+                  width: `${ring.bubbleSize}%`,
                 }}
               >
                 <div
-                  className={`home-orbit-upright flex items-center justify-center rounded-full border border-[var(--ink-line)] bg-[var(--ink-raised)] text-[var(--ink-fg)] shadow-[0_8px_24px_rgb(0_0_0/0.35)] ${ring.bubbleClassName}`}
+                  className={`home-orbit-upright flex size-full items-center justify-center rounded-full border border-[var(--ink-line)] bg-[var(--ink-raised)] text-[var(--ink-fg)] shadow-[0_8px_24px_rgb(0_0_0/0.35)] [&_img]:size-[50%] [&_svg]:size-[50%] ${ring.dim ? 'opacity-80' : ''}`}
                 >
-                  {getLobeIcon(icon, ring.iconSize)}
+                  {getLobeIcon(icon, 24)}
                 </div>
               </div>
             )
@@ -106,8 +107,8 @@ export function ModelOrbit() {
         </div>
       ))}
 
-      <div className='absolute top-1/2 left-1/2 flex size-24 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[1.75rem] bg-[var(--ink-fg)] shadow-[0_0_0_10px_rgb(224_185_140/0.12),0_20px_50px_rgb(0_0_0/0.45)] sm:size-28'>
-        <img src={logo} alt='' className='size-14 object-contain sm:size-16' />
+      <div className='absolute top-1/2 left-1/2 flex aspect-square w-[24%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[26%] bg-[var(--ink-fg)] shadow-[0_0_0_10px_rgb(224_185_140/0.12),0_20px_50px_rgb(0_0_0/0.45)]'>
+        <img src={logo} alt='' className='size-[58%] object-contain' />
       </div>
     </div>
   )

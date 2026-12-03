@@ -564,7 +564,8 @@ For commercial licensing, please contact support@quantumnous.com
   --ink-raised: var(--card);
   --ink-muted: oklch(0.78 0 0);
   --ink-line: oklch(1 0 0 / 0.1);
-  box-shadow: inset 0 0 0 1px var(--ink-line);
+  /* No visible panel in dark mode: let the glow spill past the edge */
+  overflow: visible;
 }
 @keyframes home-orbit-spin {
   to {
