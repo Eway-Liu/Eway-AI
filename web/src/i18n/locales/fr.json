@@ -7981,8 +7981,8 @@
     "One base URL for every model": "Une seule URL de base pour tous les modèles",
     "Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.": "Pointez votre SDK ou application existante vers cette adresse. Les clés, quotas, le routage et la facturation sont gérés par la passerelle.",
     "Your API base URL": "Votre URL de base d'API",
-    "Models from these providers and more": "Modèles de ces fournisseurs et d'autres",
     "What the gateway handles for you": "Ce que la passerelle gère pour vous",
-    "Ready to simplify your AI integration?": "Prêt à simplifier votre intégration IA ?"
+    "Ready to simplify your AI integration?": "Prêt à simplifier votre intégration IA ?",
+    "Your apps": "Vos applications"
   }
 }

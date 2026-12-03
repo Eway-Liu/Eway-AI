@@ -16,7 +16,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { CherryStudio } from '@lobehub/icons'
 import { Link } from '@tanstack/react-router'
 import { BookOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -25,17 +24,12 @@ import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
 import { useStatus } from '@/hooks/use-status'
 
-import { HeroTerminalDemo } from '../hero-terminal-demo'
+import { GatewayDiagram } from '../gateway-diagram'
 
 interface HeroProps {
   className?: string
   isAuthenticated?: boolean
 }
-
-const SUPPORTED_APPS = [
-  { name: 'Cherry Studio', href: 'https://cherry-ai.com' },
-  { name: 'CC Switch', href: 'https://ccswitch.io' },
-] as const
 
 export function Hero(props: HeroProps) {
   const { t } = useTranslation()
@@ -126,42 +120,13 @@ export function Hero(props: HeroProps) {
               {t('Docs')}
             </Button>
           </div>
-
-          <div
-            className='landing-animate-fade-up text-muted-foreground mt-10 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm'
-            style={{ animationDelay: '280ms' }}
-          >
-            <span>{t('Supported Applications')}</span>
-            {SUPPORTED_APPS.map((app) => (
-              <a
-                key={app.name}
-                href={app.href}
-                target='_blank'
-                rel='noopener noreferrer'
-                className='text-foreground/80 hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-2 rounded-md font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-2'
-              >
-                {app.name === 'Cherry Studio' ? (
-                  <CherryStudio.Color size={18} aria-hidden='true' />
-                ) : (
-                  <img
-                    src='https://ccswitch.io/favicon.png'
-                    alt=''
-                    aria-hidden='true'
-                    className='size-[18px] rounded object-contain'
-                  />
-                )}
-                {app.name}
-              </a>
-            ))}
-            <span className='text-muted-foreground/70'>{t('More Apps')}</span>
-          </div>
         </div>
 
         <div
           className='landing-animate-fade-up flex w-full justify-center lg:col-span-6'
           style={{ animationDelay: '200ms' }}
         >
-          <HeroTerminalDemo />
+          <GatewayDiagram baseUrl={baseUrl} />
         </div>
       </div>
     </section>
