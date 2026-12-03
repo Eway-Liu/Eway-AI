@@ -560,8 +560,8 @@ For commercial licensing, please contact support@quantumnous.com
 }
 /* Dark theme: match the neutral page black instead of the brown ink */
 .dark .home-ink {
-  --ink-bg: #1a1a1a;
-  --ink-raised: #242424;
+  --ink-bg: var(--background);
+  --ink-raised: var(--card);
   --ink-muted: oklch(0.78 0 0);
   --ink-line: oklch(1 0 0 / 0.1);
   box-shadow: inset 0 0 0 1px var(--ink-line);
