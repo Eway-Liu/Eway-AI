@@ -3,7 +3,7 @@ import type { GroupStatusResponse } from '../types'
 const DEMO_GROUPS = [
   { group: 'standard', baseRate: 99.65, requests: 146 },
   { group: 'premium', baseRate: 98.92, requests: 73 },
-  { group: 'auto', baseRate: 99.83, requests: 38 },
+  { group: 'enterprise', baseRate: 99.83, requests: 38 },
   { group: 'trial', baseRate: 99.5, requests: 2 },
 ]
 

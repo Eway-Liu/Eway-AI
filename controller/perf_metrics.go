@@ -111,13 +111,11 @@ func GetGroupStatus(c *gin.Context) {
 	userGroup, _ := model.GetUserGroup(c.GetInt("id"), false)
 	usableGroups := service.GetUserUsableGroups(userGroup)
 	activeGroups := ratio_setting.GetGroupRatioCopy()
+	// "auto" is a routing mode: its requests are sampled under the group they
+	// resolve to, so it never has history of its own.
 	groups := make([]string, 0, len(usableGroups))
 	for group := range usableGroups {
-		if group == "auto" {
-			groups = append(groups, group)
-			continue
-		}
-		if _, ok := activeGroups[group]; ok {
+		if _, ok := activeGroups[group]; ok && group != "auto" {
 			groups = append(groups, group)
 		}
 	}

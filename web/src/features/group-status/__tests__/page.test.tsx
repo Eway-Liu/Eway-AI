@@ -54,7 +54,7 @@ describe('group status page', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Demo data')
     expect(await screen.findByText('standard')).toBeVisible()
     expect(screen.getByText('premium')).toBeVisible()
-    expect(screen.getByText('auto')).toBeVisible()
+    expect(screen.getByText('enterprise')).toBeVisible()
     expect(screen.getByText('trial')).toBeVisible()
     expect(screen.getAllByLabelText(/no samples/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/model-|gpt-|claude/i)).not.toBeInTheDocument()
