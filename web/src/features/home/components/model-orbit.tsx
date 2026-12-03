@@ -23,6 +23,8 @@ import { getLobeIcon } from '@/lib/lobe-icon'
 
 interface OrbitRing {
   radius: number
+  bubbleClassName: string
+  iconSize: number
   duration: string
   reverse?: boolean
   icons: string[]
@@ -31,11 +33,15 @@ interface OrbitRing {
 const RINGS: OrbitRing[] = [
   {
     radius: 27,
+    bubbleClassName: 'size-12 sm:size-16',
+    iconSize: 28,
     duration: '70s',
     icons: ['OpenAI', 'Claude.Color', 'Gemini.Color', 'DeepSeek.Color'],
   },
   {
     radius: 45,
+    bubbleClassName: 'size-9 opacity-80 sm:size-12',
+    iconSize: 20,
     duration: '110s',
     reverse: true,
     icons: [
@@ -89,8 +95,10 @@ export function ModelOrbit() {
                   top: `${50 + ring.radius * Math.sin(angle)}%`,
                 }}
               >
-                <div className='home-orbit-upright flex size-11 items-center justify-center rounded-full border border-[var(--ink-line)] bg-[var(--ink-raised)] text-[var(--ink-fg)] shadow-[0_8px_24px_rgb(0_0_0/0.35)] sm:size-14'>
-                  {getLobeIcon(icon, 24)}
+                <div
+                  className={`home-orbit-upright flex items-center justify-center rounded-full border border-[var(--ink-line)] bg-[var(--ink-raised)] text-[var(--ink-fg)] shadow-[0_8px_24px_rgb(0_0_0/0.35)] ${ring.bubbleClassName}`}
+                >
+                  {getLobeIcon(icon, ring.iconSize)}
                 </div>
               </div>
             )

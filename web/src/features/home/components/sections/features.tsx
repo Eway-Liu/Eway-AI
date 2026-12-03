@@ -71,7 +71,7 @@ export function Features() {
   const { t } = useTranslation()
 
   return (
-    <section className='relative z-10 px-6 py-24 md:py-32'>
+    <section className='relative z-10 px-6 pt-20 pb-24 md:pt-28 md:pb-32'>
       <div className='mx-auto max-w-6xl'>
         <h2 className='max-w-2xl text-3xl leading-tight font-bold tracking-tight text-balance md:text-5xl'>
           {t('Let me handle these for you')}
@@ -89,9 +89,8 @@ export function Features() {
               {ROUTES.map((route) => (
                 <span
                   key={route}
-                  className='bg-muted text-foreground/80 inline-flex items-center gap-2 rounded-lg px-3 py-2 font-mono text-xs'
+                  className='bg-muted text-foreground/75 rounded-lg px-3 py-2 font-mono text-xs'
                 >
-                  <span className='text-primary font-semibold'>POST</span>
                   {route}
                 </span>
               ))}
@@ -167,16 +166,30 @@ export function Features() {
               'Multi-user management with flexible permission allocation'
             )}
           >
-            <div className='flex -space-x-3'>
-              {['#7b5d43', '#b08a63', '#d9b48a', '#4f3b2b', '#e8d6bf'].map(
-                (color) => (
-                  <span
-                    key={color}
-                    className='border-card size-11 rounded-full border-[3px]'
-                    style={{ backgroundColor: color }}
-                  />
-                )
-              )}
+            <div className='space-y-3'>
+              {[
+                { role: t('Super Admin'), level: 3 },
+                { role: t('Admin'), level: 2 },
+                { role: t('Common User'), level: 1 },
+              ].map((member) => (
+                <div key={member.role} className='flex items-center gap-3'>
+                  <span className='bg-primary/15 text-primary flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold'>
+                    {member.role.slice(0, 1)}
+                  </span>
+                  <span className='flex-1 truncate text-sm'>{member.role}</span>
+                  <span className='flex gap-1'>
+                    {[1, 2, 3].map((step) => (
+                      <span
+                        key={step}
+                        className={cn(
+                          'h-2 w-5 rounded-full',
+                          step <= member.level ? 'bg-primary' : 'bg-muted'
+                        )}
+                      />
+                    ))}
+                  </span>
+                </div>
+              ))}
             </div>
           </FeatureCard>
         </ul>

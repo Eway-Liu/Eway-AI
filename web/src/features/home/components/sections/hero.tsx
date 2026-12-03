@@ -39,15 +39,15 @@ export function Hero(props: HeroProps) {
 
   return (
     <section className='relative z-10 px-3 pt-20 sm:px-5 md:pt-24'>
-      <div className='home-ink relative mx-auto max-w-[88rem] overflow-hidden rounded-[2rem] px-6 py-14 sm:px-10 md:py-20 lg:px-16'>
+      <div className='home-ink relative mx-auto max-w-[88rem] overflow-hidden rounded-[2rem] px-6 py-14 sm:px-10 md:py-20'>
         <div
           aria-hidden='true'
           className='pointer-events-none absolute -top-40 -left-40 size-[36rem] rounded-full bg-[radial-gradient(circle,rgb(224_185_140/0.14),transparent_65%)]'
         />
-        <div className='relative grid items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-6'>
+        <div className='relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-6'>
           <div className='flex flex-col items-start'>
             <h1
-              className='landing-animate-fade-up text-[clamp(2.75rem,6.5vw,5rem)] leading-[1.02] font-bold tracking-[-0.035em] text-balance'
+              className='landing-animate-fade-up text-[clamp(2.75rem,6.5vw,5rem)] leading-[1.02] font-bold tracking-[-0.035em] break-keep text-balance'
               style={{ animationDelay: '0ms' }}
             >
               {t('One base URL for every model')}
