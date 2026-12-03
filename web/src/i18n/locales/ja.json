@@ -7982,7 +7982,6 @@
     "Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.": "既存のSDKやアプリをこのアドレスに向けるだけ。キー、クォータ、ルーティング、課金はゲートウェイが処理します。",
     "Your API base URL": "API ベース URL",
     "What the gateway handles for you": "ゲートウェイが担うこと",
-    "Ready to simplify your AI integration?": "AI 連携をもっとシンプルにしませんか？",
-    "Your apps": "あなたのアプリ"
+    "Ready to simplify your AI integration?": "AI 連携をもっとシンプルにしませんか？"
   }
 }

@@ -547,6 +547,41 @@ For commercial licensing, please contact support@quantumnous.com
   }
 }
 
+/* Home page: dark "ink" panels and the model orbit */
+.home-ink {
+  --ink-bg: #1d1612;
+  --ink-raised: #2a201a;
+  --ink-fg: #f6eee3;
+  --ink-muted: #bfae99;
+  --ink-line: rgb(246 238 227 / 0.12);
+  --ink-accent: #e0b98c;
+  background-color: var(--ink-bg);
+  color: var(--ink-fg);
+}
+@keyframes home-orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.home-orbit-ring {
+  animation: home-orbit-spin var(--orbit-duration, 80s) linear infinite;
+}
+.home-orbit-ring[data-reverse] {
+  animation-direction: reverse;
+}
+.home-orbit-upright {
+  animation: home-orbit-spin var(--orbit-duration, 80s) linear infinite reverse;
+}
+.home-orbit-ring[data-reverse] .home-orbit-upright {
+  animation-direction: normal;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-orbit-ring,
+  .home-orbit-upright {
+    animation: none;
+  }
+}
+
 /* Tabular numbers for data-heavy contexts */
 [data-slot='table'] td,
 .tabular-nums {

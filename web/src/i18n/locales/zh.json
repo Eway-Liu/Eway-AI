@@ -7982,7 +7982,6 @@
     "Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.": "把现有的 SDK 或应用指向这个地址即可。密钥、额度、路由与计费都由网关处理。",
     "Your API base URL": "你的 API 地址",
     "What the gateway handles for you": "网关替你处理这些事",
-    "Ready to simplify your AI integration?": "准备好简化你的 AI 集成了吗？",
-    "Your apps": "你的应用"
+    "Ready to simplify your AI integration?": "准备好简化你的 AI 集成了吗？"
   }
 }

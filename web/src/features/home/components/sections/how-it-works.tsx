@@ -41,18 +41,21 @@ export function HowItWorks() {
   ]
 
   return (
-    <section className='bg-muted/40 relative z-10 px-6 py-24 md:py-32'>
+    <section className='relative z-10 px-6 pb-24 md:pb-32'>
       <div className='mx-auto max-w-6xl'>
-        <h2 className='max-w-xl text-3xl leading-tight font-bold tracking-tight text-balance md:text-4xl'>
+        <h2 className='text-3xl leading-tight font-bold tracking-tight md:text-5xl'>
           {t('Three steps to get started')}
         </h2>
-        <ol className='mt-14 grid gap-10 md:grid-cols-3 md:gap-8'>
+        <ol className='mt-14 grid md:grid-cols-3'>
           {steps.map((step, index) => (
-            <li key={step.title} className='border-primary/40 border-l-2 pl-6'>
-              <span className='text-primary font-mono text-sm tabular-nums'>
+            <li
+              key={step.title}
+              className='border-border border-t py-8 md:border-t-0 md:border-l md:px-8 md:py-2 md:first:border-l-0 md:first:pl-0'
+            >
+              <span className='text-primary/30 text-7xl leading-none font-bold tracking-tighter tabular-nums'>
                 {index + 1}
               </span>
-              <h3 className='mt-3 text-lg font-semibold'>{step.title}</h3>
+              <h3 className='mt-6 text-xl font-semibold'>{step.title}</h3>
               <p className='text-muted-foreground mt-2 max-w-xs text-sm leading-relaxed'>
                 {step.desc}
               </p>

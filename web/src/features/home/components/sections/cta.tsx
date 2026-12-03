@@ -34,33 +34,36 @@ export function CTA(props: CTAProps) {
   }
 
   return (
-    <section className='relative z-10 px-6 py-20 md:py-28'>
-      <div className='bg-primary text-primary-foreground mx-auto flex max-w-6xl flex-col gap-8 rounded-2xl px-8 py-12 md:flex-row md:items-end md:justify-between md:px-14 md:py-16'>
-        <div className='max-w-xl'>
-          <h2 className='text-3xl leading-tight font-bold tracking-tight text-balance md:text-4xl'>
+    <section className='relative z-10 px-3 pb-6 sm:px-5'>
+      <div className='home-ink relative mx-auto max-w-[88rem] overflow-hidden rounded-[2rem] px-6 py-20 text-center sm:px-10 md:py-28'>
+        <div
+          aria-hidden='true'
+          className='pointer-events-none absolute -bottom-48 left-1/2 size-[40rem] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgb(224_185_140/0.18),transparent_65%)]'
+        />
+        <div className='relative mx-auto max-w-2xl'>
+          <h2 className='text-3xl leading-tight font-bold tracking-tight text-balance md:text-5xl'>
             {t('Ready to simplify your AI integration?')}
           </h2>
-          <p className='text-primary-foreground/80 mt-4 text-base leading-relaxed'>
+          <p className='mt-5 text-base leading-relaxed text-[var(--ink-muted)]'>
             {t(
               'Deploy your own gateway and start routing requests through your configured upstream services.'
             )}
           </p>
-        </div>
-        <div className='flex shrink-0 flex-wrap gap-3'>
-          <Button
-            variant='secondary'
-            className='h-11 rounded-lg px-5 text-sm font-medium'
-            render={<Link to='/sign-up' />}
-          >
-            {t('Get Started')}
-          </Button>
-          <Button
-            variant='ghost'
-            className='text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground h-11 rounded-lg px-5 text-sm font-medium'
-            render={<Link to='/pricing' />}
-          >
-            {t('View Pricing')}
-          </Button>
+          <div className='mt-9 flex flex-wrap justify-center gap-3'>
+            <Button
+              className='h-12 rounded-xl bg-[var(--ink-accent)] px-6 text-sm font-semibold text-[var(--ink-bg)] hover:bg-[var(--ink-fg)]'
+              render={<Link to='/sign-up' />}
+            >
+              {t('Get Started')}
+            </Button>
+            <Button
+              variant='ghost'
+              className='h-12 rounded-xl px-6 text-sm font-medium text-[var(--ink-fg)] hover:bg-white/10 hover:text-[var(--ink-fg)]'
+              render={<Link to='/pricing' />}
+            >
+              {t('View Pricing')}
+            </Button>
+          </div>
         </div>
       </div>
     </section>

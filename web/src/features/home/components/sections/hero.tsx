@@ -24,7 +24,7 @@ import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
 import { useStatus } from '@/hooks/use-status'
 
-import { GatewayDiagram } from '../gateway-diagram'
+import { ModelOrbit } from '../model-orbit'
 
 interface HeroProps {
   className?: string
@@ -43,90 +43,88 @@ export function Hero(props: HeroProps) {
   const docsIsExternal = docsUrl.startsWith('http')
 
   return (
-    <section className='relative z-10 px-6 pt-20 pb-20 md:pt-28 md:pb-28'>
-      <div className='mx-auto grid max-w-6xl grid-cols-1 items-center gap-14 lg:grid-cols-12 lg:gap-10'>
-        <div className='flex flex-col items-start lg:col-span-6'>
-          <h1
-            className='landing-animate-fade-up text-[clamp(2.5rem,6vw,4.25rem)] leading-[1.05] font-bold tracking-[-0.03em] text-balance'
-            style={{ animationDelay: '0ms' }}
-          >
-            {t('One base URL for every model')}
-          </h1>
-          <p
-            className='landing-animate-fade-up text-muted-foreground mt-6 max-w-[34rem] text-base leading-relaxed md:text-lg'
-            style={{ animationDelay: '80ms' }}
-          >
-            {t(
-              'Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.'
-            )}
-          </p>
-
-          <div
-            className='landing-animate-fade-up border-border bg-card mt-9 flex w-full max-w-[34rem] items-center gap-3 rounded-xl border py-1.5 pr-1.5 pl-4 shadow-xs'
-            style={{ animationDelay: '160ms' }}
-          >
-            <span className='text-muted-foreground hidden shrink-0 text-xs sm:inline'>
-              {t('Your API base URL')}
-            </span>
-            <code
-              className='text-foreground min-w-0 flex-1 truncate font-mono text-sm'
-              data-testid='home-base-url'
-            >
-              {baseUrl}
-            </code>
-            <CopyButton value={baseUrl} variant='secondary' size='icon' />
-          </div>
-
-          <div
-            className='landing-animate-fade-up mt-6 flex flex-wrap items-center gap-3'
-            style={{ animationDelay: '220ms' }}
-          >
-            {props.isAuthenticated ? (
-              <Button
-                className='h-11 rounded-lg px-5 text-sm font-medium'
-                render={<Link to='/dashboard' />}
-              >
-                {t('Go to Dashboard')}
-              </Button>
-            ) : (
-              <>
-                <Button
-                  className='h-11 rounded-lg px-5 text-sm font-medium'
-                  render={<Link to='/sign-up' />}
-                >
-                  {t('Get Started')}
-                </Button>
-                <Button
-                  variant='outline'
-                  className='h-11 rounded-lg px-5 text-sm font-medium'
-                  render={<Link to='/pricing' />}
-                >
-                  {t('View Pricing')}
-                </Button>
-              </>
-            )}
-            <Button
-              variant='ghost'
-              className='text-muted-foreground hover:text-foreground h-11 gap-1.5 rounded-lg px-4 text-sm font-medium'
-              render={
-                docsIsExternal ? (
-                  <a href={docsUrl} target='_blank' rel='noopener noreferrer' />
-                ) : (
-                  <Link to={docsUrl} />
-                )
-              }
-            >
-              <BookOpen className='size-4' aria-hidden='true' />
-              {t('Docs')}
-            </Button>
-          </div>
-        </div>
-
+    <section className='relative z-10 px-3 pt-20 sm:px-5 md:pt-24'>
+      <div className='home-ink relative mx-auto max-w-[88rem] overflow-hidden rounded-[2rem] px-6 py-14 sm:px-10 md:py-20 lg:px-16'>
         <div
-          className='landing-animate-fade-up flex w-full justify-center lg:col-span-6'
-          style={{ animationDelay: '200ms' }}
-        >
-          <GatewayDiagram baseUrl={baseUrl} />
+          aria-hidden='true'
+          className='pointer-events-none absolute -top-40 -left-40 size-[36rem] rounded-full bg-[radial-gradient(circle,rgb(224_185_140/0.14),transparent_65%)]'
+        />
+        <div className='relative grid items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-6'>
+          <div className='flex flex-col items-start'>
+            <h1
+              className='landing-animate-fade-up text-[clamp(2.75rem,6.5vw,5rem)] leading-[1.02] font-bold tracking-[-0.035em] text-balance'
+              style={{ animationDelay: '0ms' }}
+            >
+              {t('One base URL for every model')}
+            </h1>
+            <p
+              className='landing-animate-fade-up mt-6 max-w-[32rem] text-base leading-relaxed text-[var(--ink-muted)] md:text-lg'
+              style={{ animationDelay: '80ms' }}
+            >
+              {t(
+                'Point your existing SDK or app at this address. Keys, quotas, routing and billing are handled by the gateway.'
+              )}
+            </p>
+
+            <div
+              className='landing-animate-fade-up mt-9 flex w-full max-w-[32rem] items-center gap-3 rounded-2xl border border-[var(--ink-line)] bg-[var(--ink-raised)] py-2 pr-2 pl-5'
+              style={{ animationDelay: '160ms' }}
+            >
+              <code
+                className='min-w-0 flex-1 truncate font-mono text-sm text-[var(--ink-fg)]'
+                data-testid='home-base-url'
+              >
+                {baseUrl}
+              </code>
+              <CopyButton
+                value={baseUrl}
+                className='text-[var(--ink-fg)] hover:bg-white/10 hover:text-[var(--ink-fg)]'
+              />
+            </div>
+
+            <div
+              className='landing-animate-fade-up mt-6 flex flex-wrap items-center gap-3'
+              style={{ animationDelay: '220ms' }}
+            >
+              <Button
+                className='h-12 rounded-xl bg-[var(--ink-accent)] px-6 text-sm font-semibold text-[var(--ink-bg)] hover:bg-[var(--ink-fg)]'
+                render={
+                  <Link
+                    to={props.isAuthenticated ? '/dashboard' : '/sign-up'}
+                  />
+                }
+              >
+                {props.isAuthenticated
+                  ? t('Go to Dashboard')
+                  : t('Get Started')}
+              </Button>
+              <Button
+                variant='ghost'
+                className='h-12 gap-2 rounded-xl px-5 text-sm font-medium text-[var(--ink-fg)] hover:bg-white/10 hover:text-[var(--ink-fg)]'
+                render={
+                  docsIsExternal ? (
+                    <a
+                      href={docsUrl}
+                      target='_blank'
+                      rel='noopener noreferrer'
+                    />
+                  ) : (
+                    <Link to={docsUrl} />
+                  )
+                }
+              >
+                <BookOpen className='size-4' aria-hidden='true' />
+                {t('Docs')}
+              </Button>
+            </div>
+          </div>
+
+          <div
+            className='landing-animate-fade-in'
+            style={{ animationDelay: '200ms' }}
+          >
+            <ModelOrbit />
+          </div>
         </div>
       </div>
     </section>
