@@ -38,7 +38,6 @@ interface FooterProps {
   logo?: string
   name?: string
   columns?: FooterColumnProps[]
-  copyright?: string
   className?: string
 }
 
@@ -77,7 +76,7 @@ function FooterLinkItem(props: { link: FooterLink }) {
 }
 
 // Renders User Agreement / Privacy Policy links inline with the parent's
-// copyright row when either is configured in System Settings → Site. Emits
+// footer row when either is configured in System Settings → Site. Emits
 // fragmented siblings so the parent flex container's gap controls spacing.
 function LegalLinks(props: { leadingSeparator?: boolean }) {
   const { t } = useTranslation()
@@ -290,15 +289,11 @@ export function Footer(props: FooterProps) {
           )}
         </div>
 
-        {/* Copyright + optional legal links inline on the left, project
-            attribution on the right; wraps on narrow screens. */}
+        {/* Optional legal links on the left, project attribution on the
+            right; wraps on narrow screens. */}
         <div className='border-border/30 mt-12 flex flex-col items-center justify-between gap-x-3 gap-y-2 border-t pt-6 sm:flex-row'>
           <div className='text-muted-foreground/40 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs sm:justify-start'>
-            <span>
-              &copy; {currentYear} {displayName}.{' '}
-              {props.copyright ?? t('footer.defaultCopyright')}
-            </span>
-            <LegalLinks leadingSeparator />
+            <LegalLinks />
           </div>
           <ProjectAttribution currentYear={currentYear} />
         </div>
