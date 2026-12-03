@@ -57,7 +57,7 @@ export function Hero(props: HeroProps) {
               style={{ animationDelay: '80ms' }}
             >
               {t(
-                'Works with the OpenAI, Claude and Gemini APIs. Manage keys, quotas and usage in one place, and pay only for what you use.'
+                'Compatible with mainstream AI API protocols. Manage keys, quotas and usage in one place, and pay only for what you use.'
               )}
             </p>
 
