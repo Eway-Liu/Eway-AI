@@ -7991,6 +7991,12 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "24h ago": "Il y a 24 h",
+    "Now": "Maintenant",
+    "Estimated days left": "Jours restants estimés",
+    "Spend per hour over the last 24 hours": "Dépense horaire sur les dernières 24 heures",
+    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}} : {{rate}} % de réussite sur {{count}} requêtes, latence moyenne {{latency}}",
+    "{{time}}: no samples": "{{time}} : aucun échantillon"
   }
 }

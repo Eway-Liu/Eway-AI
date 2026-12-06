@@ -7991,6 +7991,12 @@
     "Zhipu": "智谱",
     "Zhipu GLM": "智谱GLM",
     "Zhipu V4": "智谱 V4",
-    "Zoom": "缩放"
+    "Zoom": "缩放",
+    "24h ago": "24 小时前",
+    "Now": "现在",
+    "Estimated days left": "预计可用天数",
+    "Spend per hour over the last 24 hours": "近 24 小时每小时消耗",
+    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}：{{count}} 次请求，成功率 {{rate}}%，平均延迟 {{latency}}",
+    "{{time}}: no samples": "{{time}}：暂无样本"
   }
 }

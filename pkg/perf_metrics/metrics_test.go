@@ -115,9 +115,9 @@ func TestHourlySuccessSeriesWeightsSmallerBuckets(t *testing.T) {
 
 func TestGroupStatusAggregatesRequestsAcrossModels(t *testing.T) {
 	got := buildGroupStatusResult(map[bucketKey]counters{
-		{model: "model-a", group: "standard", bucketTs: 3600}: {requestCount: 100, successCount: 99},
-		{model: "model-b", group: "standard", bucketTs: 3600}: {requestCount: 1},
-		{model: "model-a", group: "premium", bucketTs: 3600}:  {requestCount: 10, successCount: 10},
+		{model: "model-a", group: "standard", bucketTs: 3600}: {requestCount: 100, successCount: 99, totalLatencyMs: 100000},
+		{model: "model-b", group: "standard", bucketTs: 3600}: {requestCount: 1, totalLatencyMs: 1000},
+		{model: "model-a", group: "premium", bucketTs: 3600}:  {requestCount: 10, successCount: 10, totalLatencyMs: 5000},
 	}, []string{"premium", "standard", "empty"}, 0, 7200)
 
 	require.Len(t, got.Groups, 3)
@@ -127,7 +127,12 @@ func TestGroupStatusAggregatesRequestsAcrossModels(t *testing.T) {
 	assert.Equal(t, "standard", got.Groups[2].Group)
 	assert.Equal(t, int64(101), got.Groups[2].RequestCount)
 	assert.Equal(t, 98.02, *got.Groups[2].SuccessRate)
+	// Average latency weighs every request, across models, in the hour and the window.
+	assert.Equal(t, int64(500), got.Groups[1].AvgLatencyMs)
+	assert.Equal(t, int64(1000), got.Groups[2].AvgLatencyMs)
+	assert.Equal(t, int64(1000), got.Groups[2].Series[0].AvgLatencyMs)
 	assert.Nil(t, got.Groups[0].SuccessRate)
+	assert.Zero(t, got.Groups[0].AvgLatencyMs)
 	assert.Empty(t, got.Groups[0].Series)
 }
 
@@ -271,9 +276,12 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			assert.Equal(t, "a", groupStatus.Groups[0].Group)
 			assert.Equal(t, int64(100), groupStatus.Groups[0].RequestCount)
 			assert.Equal(t, 100.0, *groupStatus.Groups[0].SuccessRate)
+			assert.Equal(t, int64(1000), groupStatus.Groups[0].AvgLatencyMs)
+			assert.Equal(t, int64(1000), groupStatus.Groups[0].Series[0].AvgLatencyMs)
 			assert.Equal(t, "b", groupStatus.Groups[1].Group)
 			assert.Equal(t, int64(1), groupStatus.Groups[1].RequestCount)
 			assert.Equal(t, 0.0, *groupStatus.Groups[1].SuccessRate)
+			assert.Equal(t, int64(2000), groupStatus.Groups[1].AvgLatencyMs)
 			before, err := Query(QueryParams{Model: "test-model", Hours: 24, AllowedGroups: groups})
 			require.NoError(t, err)
 			require.NotNil(t, before.Summary)

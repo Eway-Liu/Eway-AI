@@ -219,8 +219,9 @@ func QueryGroupStatus(hours int, groups []string) (GroupStatusResult, error) {
 	}
 	for _, row := range rows {
 		mergeCounters(merged, bucketKey{group: row.GroupName, bucketTs: row.BucketTs}, counters{
-			requestCount: row.RequestCount,
-			successCount: row.SuccessCount,
+			requestCount:   row.RequestCount,
+			successCount:   row.SuccessCount,
+			totalLatencyMs: row.TotalLatencyMs,
 		})
 	}
 	hotBuckets.Range(func(key, value any) bool {
@@ -255,6 +256,7 @@ func buildGroupStatusResult(merged map[bucketKey]counters, groups []string, star
 		bucket := bucketsByGroup[key.group][key.bucketTs]
 		bucket.requestCount += value.requestCount
 		bucket.successCount += value.successCount
+		bucket.totalLatencyMs += value.totalLatencyMs
 		bucketsByGroup[key.group][key.bucketTs] = bucket
 	}
 	groupNames := make([]string, 0, len(bucketsByGroup))
@@ -271,6 +273,7 @@ func buildGroupStatusResult(merged map[bucketKey]counters, groups []string, star
 			timestamps = append(timestamps, ts)
 			total.requestCount += value.requestCount
 			total.successCount += value.successCount
+			total.totalLatencyMs += value.totalLatencyMs
 		}
 		sort.Slice(timestamps, func(i, j int) bool { return timestamps[i] < timestamps[j] })
 		series := make([]GroupStatusPoint, 0, len(timestamps))
@@ -278,7 +281,8 @@ func buildGroupStatusResult(merged map[bucketKey]counters, groups []string, star
 			value := buckets[ts]
 			series = append(series, GroupStatusPoint{
 				Ts: ts, RequestCount: value.requestCount, SuccessCount: value.successCount,
-				SuccessRate: successRate(value),
+				SuccessRate:  successRate(value),
+				AvgLatencyMs: avg(value.totalLatencyMs, value.requestCount),
 			})
 		}
 		var rate *float64
@@ -288,7 +292,7 @@ func buildGroupStatusResult(merged map[bucketKey]counters, groups []string, star
 		}
 		result.Groups = append(result.Groups, GroupStatus{
 			Group: group, RequestCount: total.requestCount, SuccessCount: total.successCount,
-			SuccessRate: rate, Series: series,
+			SuccessRate: rate, AvgLatencyMs: avg(total.totalLatencyMs, total.requestCount), Series: series,
 		})
 	}
 	return result

@@ -7991,6 +7991,12 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V 4",
-    "Zoom": "ズーム"
+    "Zoom": "ズーム",
+    "24h ago": "24 時間前",
+    "Now": "現在",
+    "Estimated days left": "推定利用可能日数",
+    "Spend per hour over the last 24 hours": "過去 24 時間の 1 時間ごとの消費",
+    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}：{{count}} 件のリクエスト、成功率 {{rate}}%、平均レイテンシ {{latency}}",
+    "{{time}}: no samples": "{{time}}：サンプルなし"
   }
 }
