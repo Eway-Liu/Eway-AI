@@ -16,12 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Activity, BarChart3, WalletCards } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { IconBadge, type IconBadgeTone } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatQuota } from '@/lib/format'
+import { toIntlLocale } from '@/i18n/languages'
+import { formatNumber, formatQuota } from '@/lib/format'
 
 import type { UserWalletData } from '../types'
 
@@ -31,72 +30,55 @@ interface WalletStatsCardProps {
 }
 
 export function WalletStatsCard(props: WalletStatsCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+
   if (props.loading) {
     return (
-      <div className='grid grid-cols-3 divide-x rounded-lg border'>
-        {['balance', 'usage', 'requests'].map((key) => (
-          <div key={key} className='min-w-0 px-2.5 py-2.5 sm:px-5 sm:py-4'>
-            <Skeleton className='h-3.5 w-full' />
-            <Skeleton className='mt-2 h-6 w-full sm:h-7' />
-            <Skeleton className='mt-1.5 hidden h-3.5 w-24 md:block' />
-          </div>
-        ))}
-      </div>
+      <section
+        aria-busy='true'
+        className='bg-card rounded-xl border px-4 py-5 sm:px-6 sm:py-6'
+      >
+        <Skeleton className='h-4 w-20' />
+        <Skeleton className='mt-3 h-10 w-48' />
+        <Skeleton className='mt-4 h-4 w-72 max-w-full' />
+      </section>
     )
   }
 
-  const stats: {
-    label: string
-    value: string
-    description: string
-    icon: typeof WalletCards
-    tone: IconBadgeTone
-  }[] = [
-    {
-      label: t('Current Balance'),
-      value: formatQuota(props.user?.quota ?? 0),
-      description: t('Remaining quota'),
-      icon: WalletCards,
-      tone: 'success',
-    },
-    {
-      label: t('Total Usage'),
-      value: formatQuota(props.user?.used_quota ?? 0),
-      description: t('Total consumed quota'),
-      icon: BarChart3,
-      tone: 'info',
-    },
-    {
-      label: t('API Requests'),
-      value: (props.user?.request_count ?? 0).toLocaleString(),
-      description: t('Total requests made'),
-      icon: Activity,
-      tone: 'chart-4',
-    },
-  ]
+  const balance = props.user?.quota ?? 0
 
   return (
-    <div className='grid grid-cols-3 divide-x rounded-lg border'>
-      {stats.map((item) => (
-        <div key={item.label} className='min-w-0 px-2.5 py-2.5 sm:px-5 sm:py-4'>
-          <div className='flex items-center gap-1.5 sm:gap-2.5'>
-            <IconBadge tone={item.tone} size='stat'>
-              <item.icon />
-            </IconBadge>
-            <div className='text-muted-foreground truncate text-xs font-medium tracking-wider uppercase sm:text-xs'>
-              {item.label}
-            </div>
-          </div>
-
-          <div className='metric-value text-foreground mt-1.5 break-all sm:mt-2'>
-            {item.value}
-          </div>
-          <div className='text-muted-foreground mt-1 hidden text-xs md:block'>
-            {item.description}
-          </div>
+    <section
+      aria-labelledby='wallet-balance-label'
+      className='bg-card rounded-xl border px-4 py-5 sm:px-6 sm:py-6'
+    >
+      <h2
+        id='wallet-balance-label'
+        className='text-muted-foreground text-sm font-medium'
+      >
+        {t('Current Balance')}
+      </h2>
+      <p
+        key={balance}
+        className='text-foreground motion-safe:animate-in motion-safe:fade-in mt-1 text-4xl leading-tight font-semibold tracking-tight break-all tabular-nums motion-safe:duration-500 sm:text-[2.75rem]'
+      >
+        {formatQuota(balance)}
+      </p>
+      <dl className='mt-5 flex flex-wrap gap-x-8 gap-y-3 border-t pt-4'>
+        <div className='flex items-baseline gap-2'>
+          <dt className='text-muted-foreground text-sm'>{t('Total spent')}</dt>
+          <dd className='text-foreground text-[17px] font-medium tabular-nums'>
+            {formatQuota(props.user?.used_quota ?? 0)}
+          </dd>
         </div>
-      ))}
-    </div>
+        <div className='flex items-baseline gap-2'>
+          <dt className='text-muted-foreground text-sm'>{t('Total calls')}</dt>
+          <dd className='text-foreground text-[17px] font-medium tabular-nums'>
+            {formatNumber(props.user?.request_count ?? 0, locale)}
+          </dd>
+        </div>
+      </dl>
+    </section>
   )
 }

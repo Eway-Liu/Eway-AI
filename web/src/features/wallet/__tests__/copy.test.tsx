@@ -108,20 +108,20 @@ it.each([
         />
       </I18nextProvider>
     )
-    expect(screen.getByRole('button', { name: /^100 / })).toHaveTextContent(
-      `优惠 20%支付 ${paid} • 节省 ${saved}`
+    expect(screen.getByRole('button', { name: /^\$100 / })).toHaveTextContent(
+      `优惠 20% 支付 ¥${paid} • 节省 ¥${saved}`
     )
-    expect(screen.getByRole('button', { name: /^20 / })).toHaveTextContent(
-      `支付 ${full}`
+    expect(screen.getByRole('button', { name: /^\$20 / })).toHaveTextContent(
+      `支付 ¥${full}`
     )
-    expect(screen.getByPlaceholderText('最低 1')).toBeVisible()
+    expect(screen.getByLabelText('自定义金额')).toHaveValue(1)
     await act(() => i18n.changeLanguage('en'))
-    expect(screen.getByRole('button', { name: /^100 / })).toHaveTextContent(
-      `20% OFFPay ${paid} • Save ${saved}`
+    expect(screen.getByRole('button', { name: /^\$100 / })).toHaveTextContent(
+      `20% OFF Pay ¥${paid} • Save ¥${saved}`
     )
-    expect(screen.getByRole('button', { name: /^20 / })).toHaveTextContent(
-      `Pay ${full}`
+    expect(screen.getByRole('button', { name: /^\$20 / })).toHaveTextContent(
+      `Pay ¥${full}`
     )
-    expect(screen.getByPlaceholderText('Minimum 1')).toBeVisible()
+    expect(screen.getByLabelText('Custom Amount')).toHaveValue(1)
   }
 )

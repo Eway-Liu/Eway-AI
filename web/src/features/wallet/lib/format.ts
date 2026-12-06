@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
 
-import { DEFAULT_DISCOUNT_RATE } from '../constants'
+import { DEFAULT_DISCOUNT_RATE, PAYMENT_TYPES } from '../constants'
 
 // ============================================================================
 // Wallet-specific Formatting Functions
@@ -61,6 +61,29 @@ export function formatCurrency(amount: number | string): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: Math.abs(numeric) >= 1 ? 2 : 4,
   }).format(numeric)
+}
+
+const FOREIGN_CURRENCY_PAYMENT_TYPES = new Set<string>([
+  PAYMENT_TYPES.STRIPE,
+  PAYMENT_TYPES.WAFFO,
+  PAYMENT_TYPES.WAFFO_PANCAKE,
+])
+
+/**
+ * Format the amount a user pays. Epay methods charge in RMB (the site price is
+ * yuan per dollar), so they get a ¥; Stripe and Waffo charge in a currency
+ * configured on their side, so their amounts stay bare.
+ */
+export function formatPaymentAmount(
+  amount: number | string,
+  paymentType?: string
+): string {
+  const formatted = formatCurrency(amount)
+  if (formatted === '-') return formatted
+  if (paymentType && FOREIGN_CURRENCY_PAYMENT_TYPES.has(paymentType)) {
+    return formatted
+  }
+  return `¥${formatted}`
 }
 
 /**
