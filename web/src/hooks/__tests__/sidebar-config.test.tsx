@@ -208,28 +208,10 @@ describe('audit log sidebar entry', () => {
 })
 
 describe('group status sidebar entry', () => {
-  it('is visible by default and can be hidden by admin or user settings', () => {
-    const { result: defaults } = sidebarFor()
+  it('is not listed because group status lives on the overview page', () => {
+    const { result } = sidebarFor()
     expect(
-      defaults.current
-        .flatMap((group) => group.items)
-        .some((item) => item.url === '/group-status')
-    ).toBe(true)
-
-    const { result: adminHidden } = sidebarFor({
-      console: { enabled: true, groupStatus: false },
-    })
-    expect(
-      adminHidden.current
-        .flatMap((group) => group.items)
-        .some((item) => item.url === '/group-status')
-    ).toBe(false)
-
-    const { result: userHidden } = sidebarFor(undefined, {
-      console: { enabled: true, groupStatus: false },
-    })
-    expect(
-      userHidden.current
+      result.current
         .flatMap((group) => group.items)
         .some((item) => item.url === '/group-status')
     ).toBe(false)

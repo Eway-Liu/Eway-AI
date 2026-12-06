@@ -94,6 +94,9 @@ export function UptimePanel() {
       })
   }
 
+  // Nothing to report until a monitor is configured; the card stays hidden.
+  if (!loading && groups.length === 0) return null
+
   return (
     <PanelWrapper
       title={

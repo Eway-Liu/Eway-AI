@@ -117,16 +117,17 @@ func GetPerfMetricsSummaryBucketsAll(startTs int64, endTs int64, groups []string
 }
 
 type PerfMetricGroupBucket struct {
-	GroupName    string `json:"group_name"`
-	BucketTs     int64  `json:"bucket_ts"`
-	RequestCount int64  `json:"request_count"`
-	SuccessCount int64  `json:"success_count"`
+	GroupName      string `json:"group_name"`
+	BucketTs       int64  `json:"bucket_ts"`
+	RequestCount   int64  `json:"request_count"`
+	SuccessCount   int64  `json:"success_count"`
+	TotalLatencyMs int64  `json:"total_latency_ms"`
 }
 
 func GetPerfMetricGroupBuckets(startTs int64, endTs int64, groups []string) ([]PerfMetricGroupBucket, error) {
 	var buckets []PerfMetricGroupBucket
 	query := DB.Model(&PerfMetric{}).
-		Select(commonGroupCol+" AS group_name, bucket_ts, SUM(request_count) AS request_count, SUM(success_count) AS success_count").
+		Select(commonGroupCol+" AS group_name, bucket_ts, SUM(request_count) AS request_count, SUM(success_count) AS success_count, SUM(total_latency_ms) AS total_latency_ms").
 		Where("bucket_ts >= ? AND bucket_ts <= ?", startTs, endTs)
 	if groups != nil {
 		if len(groups) == 0 {

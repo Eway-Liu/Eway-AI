@@ -3037,7 +3037,7 @@
     "footer.columns.related.links.oneApi": "Один API",
     "footer.columns.related.title": "Связанные проекты",
     "footer.defaultCopyright": "Все права защищены.",
-    "footer.new\u0061pi.projectAttributionSuffix": "Все права защищены. Разработано участниками проекта.",
+    "footer.newapi.projectAttributionSuffix": "Все права защищены. Разработано участниками проекта.",
     "For a stronger password": "Чтобы сделать пароль надёжнее",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "Для расширенных пользовательских каналов это действует только для маршрутов /v1/responses без преобразования протокола.",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "Для каналов, добавленных после 10 мая 2025 г., не нужно удалять \".\" из имён моделей при развёртывании",
@@ -7981,6 +7981,12 @@
     "One base URL for every model": "Один базовый URL для всех моделей",
     "Ready to simplify your AI integration?": "Готовы упростить интеграцию ИИ?",
     "Compatible with mainstream AI API protocols. Manage keys, quotas and usage in one place, and pay only for what you use.": "Совместим с основными протоколами AI API. Ключи, квоты и расход — в одном месте, оплата только за фактическое использование.",
-    "Let me handle these for you": "Позвольте мне взять это на себя"
+    "Let me handle these for you": "Позвольте мне взять это на себя",
+    "24h ago": "24 ч назад",
+    "Now": "Сейчас",
+    "Estimated days left": "Ожидаемый запас, дн.",
+    "Spend per hour over the last 24 hours": "Расход по часам за последние 24 часа",
+    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}: {{rate}}% успешных из {{count}} запросов, средняя задержка {{latency}}",
+    "{{time}}: no samples": "{{time}}: нет данных"
   }
 }

@@ -3037,7 +3037,7 @@
     "footer.columns.related.links.oneApi": "1つのAPI",
     "footer.columns.related.title": "関連プロジェクト",
     "footer.defaultCopyright": "すべての権利を留保します。",
-    "footer.new\u0061pi.projectAttributionSuffix": "すべての権利を留保します。プロジェクトコントリビューターにより設計・開発されています。",
+    "footer.newapi.projectAttributionSuffix": "すべての権利を留保します。プロジェクトコントリビューターにより設計・開発されています。",
     "For a stronger password": "より強いパスワードにするには",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "高度なカスタムチャネルでは、プロトコル変換を行わない /v1/responses ルートにのみ適用されます。",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "2025 年 5 月 10 日以降に追加されたチャネルの場合、デプロイ時にモデル名から「.」を削除する必要はありません",
@@ -7981,6 +7981,12 @@
     "One base URL for every model": "1つのベースURLですべてのモデルへ",
     "Ready to simplify your AI integration?": "AI 連携をもっとシンプルにしませんか？",
     "Compatible with mainstream AI API protocols. Manage keys, quotas and usage in one place, and pay only for what you use.": "主要な AI API プロトコルに対応。キー、クォータ、使用量を一元管理し、使った分だけお支払い。",
-    "Let me handle these for you": "これらはお任せください"
+    "Let me handle these for you": "これらはお任せください",
+    "24h ago": "24 時間前",
+    "Now": "現在",
+    "Estimated days left": "推定利用可能日数",
+    "Spend per hour over the last 24 hours": "過去 24 時間の 1 時間ごとの消費",
+    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}：{{count}} 件のリクエスト、成功率 {{rate}}%、平均レイテンシ {{latency}}",
+    "{{time}}: no samples": "{{time}}：サンプルなし"
   }
 }

@@ -3037,7 +3037,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "Related Projects",
     "footer.defaultCopyright": "All rights reserved.",
-    "footer.new\u0061pi.projectAttributionSuffix": "All rights reserved. Designed and developed by the project contributors.",
+    "footer.newapi.projectAttributionSuffix": "All rights reserved. Designed and developed by the project contributors.",
     "For a stronger password": "For a stronger password",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment",
@@ -7981,6 +7981,12 @@
     "One base URL for every model": "One base URL for every model",
     "Ready to simplify your AI integration?": "Ready to simplify your AI integration?",
     "Compatible with mainstream AI API protocols. Manage keys, quotas and usage in one place, and pay only for what you use.": "Compatible with mainstream AI API protocols. Manage keys, quotas and usage in one place, and pay only for what you use.",
-    "Let me handle these for you": "Let me handle these for you"
+    "Let me handle these for you": "Let me handle these for you",
+    "24h ago": "24h ago",
+    "Now": "Now",
+    "Estimated days left": "Estimated days left",
+    "Spend per hour over the last 24 hours": "Spend per hour over the last 24 hours",
+    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency",
+    "{{time}}: no samples": "{{time}}: no samples"
   }
 }

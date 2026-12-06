@@ -3,6 +3,7 @@ export type GroupStatusBucket = {
   request_count: number
   success_count: number
   success_rate: number
+  avg_latency_ms: number
 }
 
 export type GroupStatusGroup = {
@@ -10,6 +11,7 @@ export type GroupStatusGroup = {
   request_count: number
   success_count: number
   success_rate: number | null
+  avg_latency_ms: number
   series: GroupStatusBucket[]
 }
 
@@ -28,4 +30,5 @@ export type HourlyGroupStatus = {
   requestCount: number
   successCount: number
   successRate: number | null
+  avgLatencyMs: number | null
 }

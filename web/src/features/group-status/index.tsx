@@ -1,35 +1,40 @@
 import { useQuery } from '@tanstack/react-query'
-import { Activity, CalendarDays, CircleAlert } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
-import { Main } from '@/components/layout'
-import { LoadingState } from '@/components/loading-state'
+import { Skeleton } from '@/components/ui/skeleton'
 import { getGroupStatus } from '@/features/group-status/api'
-import { createGroupStatusDemoData } from '@/features/group-status/lib/demo-data'
 import { fillHourlyStatus } from '@/features/group-status/lib/history'
 import type {
   GroupStatusGroup,
   HourlyGroupStatus,
 } from '@/features/group-status/types'
+import { formatLatency } from '@/features/performance-metrics/lib/format'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 const MIN_GROUP_REQUEST_COUNT = 2
+const MIN_HOUR_REQUEST_COUNT = 5
 const HISTORY_HOURS = 24
+// Narrow containers put the hourly blocks on their own line under the numbers.
 const GROUP_STATUS_GRID =
-  'grid grid-cols-[minmax(5rem,0.8fr)_minmax(0,1.5fr)_minmax(4.5rem,auto)] items-center gap-3 @min-[36rem]:grid-cols-[minmax(10rem,1fr)_minmax(16rem,2fr)_minmax(8rem,auto)] @min-[36rem]:gap-4'
+  'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2 @min-[44rem]:grid-cols-[minmax(7rem,1fr)_minmax(16rem,2.6fr)_5.5rem_5.5rem]'
+const BLOCKS_CELL = 'col-span-3 @min-[44rem]:col-span-1 @min-[44rem]:order-none'
+// Block times are read in China Standard Time (UTC+8) as a 24-hour clock.
+const BLOCK_TIME_FORMAT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Shanghai',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
 
-export function GroupStatusPage(props: { demo?: boolean }) {
+export function GroupStatusPanel() {
   const { t } = useTranslation()
   const statusQuery = useQuery({
-    queryKey: ['group-status', HISTORY_HOURS, props.demo === true],
-    queryFn: async () => {
-      if (props.demo) return createGroupStatusDemoData(HISTORY_HOURS)
-      return requireServerSuccess(await getGroupStatus(HISTORY_HOURS))
-    },
+    queryKey: ['group-status', HISTORY_HOURS],
+    queryFn: async () =>
+      requireServerSuccess(await getGroupStatus(HISTORY_HOURS)),
     staleTime: 60_000,
     retry: false,
   })
@@ -37,98 +42,65 @@ export function GroupStatusPage(props: { demo?: boolean }) {
     () => statusQuery.data?.data.groups ?? [],
     [statusQuery.data]
   )
-  let historyContent: ReactNode
+
+  let content: ReactNode
   if (statusQuery.isLoading) {
-    historyContent = <LoadingState message={t('Loading group history...')} />
+    content = (
+      <div className='flex flex-col gap-3 py-4'>
+        <Skeleton className='h-6 w-full' />
+        <Skeleton className='h-6 w-full' />
+      </div>
+    )
   } else if (statusQuery.isError) {
-    historyContent = (
+    content = (
       <ErrorState
+        className='min-h-0 py-8'
         title={t('Statistics unavailable')}
         description={t('Group status could not be loaded.')}
         onRetry={() => void statusQuery.refetch()}
       />
     )
   } else if (groups.length === 0) {
-    historyContent = (
-      <EmptyState
-        icon={CalendarDays}
-        title={t('No group history available')}
-        description={t('No request samples were found in this period.')}
-      />
+    content = (
+      <p className='text-muted-foreground py-4 text-sm'>
+        {t('No group history available')}
+      </p>
     )
   } else {
-    historyContent = (
-      <div>
-        {groups.map((group) => (
-          <GroupStatusRow
-            key={group.group}
-            group={group}
-            windowEnd={statusQuery.data?.data.window_end ?? 0}
-          />
-        ))}
-      </div>
-    )
+    content = groups.map((group) => (
+      <GroupStatusRow
+        key={group.group}
+        group={group}
+        windowEnd={statusQuery.data?.data.window_end ?? 0}
+      />
+    ))
   }
 
   return (
-    <Main
-      id='content'
+    <section
+      className='bg-card @container rounded-2xl border shadow-xs'
       aria-labelledby='group-status-title'
-      tabIndex={0}
-      className='block overflow-y-auto'
     >
-      <div className='mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6'>
-        <header className='flex flex-wrap items-start justify-between gap-4 border-b pb-5'>
-          <div className='min-w-0'>
-            <div className='flex items-center gap-2'>
-              <Activity className='text-primary size-5' aria-hidden='true' />
-              <h1 id='group-status-title' className='text-lg font-semibold'>
-                {t('Group status')}
-              </h1>
-            </div>
-            <p className='text-muted-foreground mt-1 max-w-2xl text-sm'>
-              {t('Request success history for your available groups.')}
-            </p>
-          </div>
-          <span className='text-muted-foreground rounded-md border px-3 py-1.5 text-sm'>
-            {t('Last 24 hours')}
-          </span>
-        </header>
-
-        {props.demo && (
-          <div
-            className='flex items-center gap-2 border-l-2 border-amber-500 bg-amber-500/10 px-3 py-2 text-sm'
-            role='status'
-          >
-            <CircleAlert
-              className='size-4 shrink-0 text-amber-600'
-              aria-hidden='true'
-            />
-            <span>
-              {t('Demo data is shown. It does not reflect live traffic.')}
-            </span>
-          </div>
-        )}
-
-        <section
-          className='@container'
-          aria-label={t('Group availability history')}
-        >
-          <div
-            className={cn(
-              GROUP_STATUS_GRID,
-              'bg-workspace text-muted-foreground sticky top-0 z-10 border-b py-2 text-xs font-medium'
-            )}
-          >
-            <span>{t('Group')}</span>
-            <span>{t('Hourly request success')}</span>
-            <span className='text-right'>{t('Success rate')}</span>
-          </div>
-
-          {historyContent}
-        </section>
+      <div className='px-4 pt-4 sm:px-6 sm:pt-5'>
+        <h3 id='group-status-title' className='text-base font-semibold'>
+          {t('Performance Monitor')}
+        </h3>
       </div>
-    </Main>
+      <div className='px-4 pb-2 sm:px-6'>
+        <div
+          className={cn(
+            GROUP_STATUS_GRID,
+            'text-muted-foreground hidden border-b py-2 text-xs @min-[44rem]:grid'
+          )}
+        >
+          <span>{t('Group')}</span>
+          <span>{t('Hourly request success')}</span>
+          <span className='text-right'>{t('Success rate')}</span>
+          <span className='text-right'>{t('Average latency')}</span>
+        </div>
+        {content}
+      </div>
+    </section>
   )
 }
 
@@ -143,19 +115,19 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
     props.group.request_count < MIN_GROUP_REQUEST_COUNT || successRate === null
 
   return (
-    <div className={cn(GROUP_STATUS_GRID, 'border-b py-4')}>
-      <span className='min-w-0 font-medium wrap-anywhere'>
+    <div className={cn(GROUP_STATUS_GRID, 'border-b py-3 last:border-b-0')}>
+      <span className='min-w-0 text-sm font-medium wrap-anywhere'>
         {props.group.group}
       </span>
       <div
-        className='flex min-w-0 items-center gap-1 overflow-x-auto py-1'
+        className={cn('order-last flex min-w-0 gap-[3px]', BLOCKS_CELL)}
         role='img'
         aria-label={t('Hourly history for {{group}}', {
           group: props.group.group,
         })}
       >
         {visibleHours.map((hour) => (
-          <StatusBar key={hour.ts} hour={hour} />
+          <StatusBlock key={hour.ts} hour={hour} />
         ))}
       </div>
       <span
@@ -163,23 +135,31 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
           'text-right text-sm',
           insufficientSample
             ? 'text-muted-foreground opacity-90'
-            : 'font-mono tabular-nums'
+            : 'font-medium tabular-nums'
         )}
+        title={t('Success rate')}
       >
         {insufficientSample
           ? t('Insufficient sample')
           : `${successRate.toFixed(2)}%`}
       </span>
+      <span
+        className='text-muted-foreground text-right text-sm tabular-nums'
+        title={t('Average latency')}
+      >
+        {insufficientSample ? '—' : formatLatency(props.group.avg_latency_ms)}
+      </span>
     </div>
   )
 }
 
-function StatusBar(props: { hour: HourlyGroupStatus }) {
+function StatusBlock(props: { hour: HourlyGroupStatus }) {
   const { t } = useTranslation()
-  const unknown = props.hour.requestCount < 5 || props.hour.successRate === null
   const rate = props.hour.successRate
+  const unknown =
+    props.hour.requestCount < MIN_HOUR_REQUEST_COUNT || rate === null
   let statusClass = 'bg-muted'
-  if (!unknown && rate !== null) {
+  if (!unknown) {
     if (rate >= 90) {
       statusClass = 'bg-emerald-500'
     } else if (rate >= 70) {
@@ -188,23 +168,24 @@ function StatusBar(props: { hour: HourlyGroupStatus }) {
       statusClass = 'bg-rose-500'
     }
   }
-  const time = new Date(props.hour.ts * 1000)
-    .toISOString()
-    .slice(0, 13)
-    .replace('T', ' ')
+  const time = BLOCK_TIME_FORMAT.format(props.hour.ts * 1000)
   const label = unknown
-    ? t('{{time}} UTC: no samples', { time })
-    : t('{{time}} UTC: {{rate}}% success from {{count}} requests', {
-        time,
-        rate: rate?.toFixed(2),
-        count: props.hour.requestCount,
-      })
+    ? t('{{time}}: no samples', { time })
+    : t(
+        '{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency',
+        {
+          time,
+          rate: rate.toFixed(2),
+          count: props.hour.requestCount,
+          latency: formatLatency(props.hour.avgLatencyMs ?? 0),
+        }
+      )
 
   return (
     <span
       title={label}
       aria-label={label}
-      className={cn('h-6 w-2.5 shrink-0 rounded-[2px]', statusClass)}
+      className={cn('h-6 min-w-1 flex-1 rounded-[2px]', statusClass)}
     />
   )
 }

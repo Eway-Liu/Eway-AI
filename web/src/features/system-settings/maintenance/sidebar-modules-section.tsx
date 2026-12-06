@@ -106,10 +106,6 @@ export function SidebarModulesSection({
         title: t('Dashboard'),
         description: t('Aggregated usage metrics and trend charts.'),
       },
-      groupStatus: {
-        title: t('Group status'),
-        description: t('View request success history by group.'),
-      },
       token: {
         title: t('Token management'),
         description: t('Create, revoke, and audit API tokens.'),

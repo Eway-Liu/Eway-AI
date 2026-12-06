@@ -3037,7 +3037,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "Các Dự Án Liên Quan",
     "footer.defaultCopyright": "Bản quyền được bảo lưu.",
-    "footer.new\u0061pi.projectAttributionSuffix": "Bản quyền được bảo lưu. Được thiết kế và phát triển bởi các cộng tác viên dự án.",
+    "footer.newapi.projectAttributionSuffix": "Bản quyền được bảo lưu. Được thiết kế và phát triển bởi các cộng tác viên dự án.",
     "For a stronger password": "Để mật khẩu mạnh hơn",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "Với kênh tùy chỉnh nâng cao, thiết lập này chỉ áp dụng cho các route /v1/responses không chuyển đổi giao thức.",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "Đối với các kênh được thêm sau ngày 10 tháng 5 năm 2025, không cần loại bỏ \".\" khỏi tên mô hình trong quá trình triển khai",
@@ -7981,6 +7981,12 @@
     "One base URL for every model": "Một base URL cho mọi mô hình",
     "Ready to simplify your AI integration?": "Sẵn sàng đơn giản hóa việc tích hợp AI?",
     "Compatible with mainstream AI API protocols. Manage keys, quotas and usage in one place, and pay only for what you use.": "Tương thích với các giao thức API AI phổ biến. Quản lý khóa, hạn mức và mức sử dụng tại một nơi, chỉ trả cho những gì bạn dùng.",
-    "Let me handle these for you": "Hãy để tôi lo những việc này cho bạn"
+    "Let me handle these for you": "Hãy để tôi lo những việc này cho bạn",
+    "24h ago": "24 giờ trước",
+    "Now": "Hiện tại",
+    "Estimated days left": "Số ngày còn dùng ước tính",
+    "Spend per hour over the last 24 hours": "Chi tiêu mỗi giờ trong 24 giờ qua",
+    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}: {{rate}}% thành công trên {{count}} yêu cầu, độ trễ trung bình {{latency}}",
+    "{{time}}: no samples": "{{time}}: chưa có mẫu"
   }
 }
