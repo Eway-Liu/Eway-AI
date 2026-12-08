@@ -28,6 +28,7 @@ import { getSelf } from '@/lib/api'
 import { CreemConfirmDialog } from './components/dialogs/creem-confirm-dialog'
 import { PaymentConfirmDialog } from './components/dialogs/payment-confirm-dialog'
 import { RechargeFormCard } from './components/recharge-form-card'
+import { SubscriptionPlansCard } from './components/subscription-plans-card'
 import { WalletLogs } from './components/wallet-logs'
 import { WalletStatsCard } from './components/wallet-stats-card'
 import { DEFAULT_DISCOUNT_RATE, PAYMENT_TYPES } from './constants'
@@ -297,6 +298,16 @@ export function Wallet(props: WalletProps) {
                 enableWaffoPancakeTopup={topupInfo?.enable_waffo_pancake_topup}
               />
             </div>
+            <SubscriptionPlansCard
+              topupInfo={topupInfo}
+              userQuota={user?.quota}
+              onPurchaseSuccess={async () => {
+                await fetchUser()
+                await queryClient.invalidateQueries({
+                  queryKey: ['wallet-logs'],
+                })
+              }}
+            />
             <WalletLogs initialOpen={props.initialShowHistory} />
           </div>
         </SectionPageLayout.Content>
