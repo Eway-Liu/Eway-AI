@@ -3,6 +3,7 @@ import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ErrorState } from '@/components/error-state'
+import { SectionPageLayout } from '@/components/layout'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getGroupStatus } from '@/features/group-status/api'
 import { fillHourlyStatus } from '@/features/group-status/lib/history'
@@ -28,6 +29,21 @@ const BLOCK_TIME_FORMAT = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
   hourCycle: 'h23',
 })
+
+export function GroupStatusPage() {
+  const { t } = useTranslation()
+
+  return (
+    <SectionPageLayout>
+      <SectionPageLayout.Title>
+        {t('Performance Monitor')}
+      </SectionPageLayout.Title>
+      <SectionPageLayout.Content>
+        <GroupStatusPanel />
+      </SectionPageLayout.Content>
+    </SectionPageLayout>
+  )
+}
 
 export function GroupStatusPanel() {
   const { t } = useTranslation()
@@ -79,13 +95,8 @@ export function GroupStatusPanel() {
   return (
     <section
       className='bg-card @container rounded-2xl border shadow-xs'
-      aria-labelledby='group-status-title'
+      aria-label={t('Performance Monitor')}
     >
-      <div className='px-4 pt-4 sm:px-6 sm:pt-5'>
-        <h3 id='group-status-title' className='text-base font-semibold'>
-          {t('Performance Monitor')}
-        </h3>
-      </div>
       <div className='px-4 pb-2 sm:px-6'>
         <div
           className={cn(

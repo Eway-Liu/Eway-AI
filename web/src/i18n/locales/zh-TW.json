@@ -7997,6 +7997,7 @@
     "Estimated days left": "預計可用天數",
     "Spend per hour over the last 24 hours": "近 24 小時每小時消耗",
     "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}：{{count}} 次請求，成功率 {{rate}}%，平均延遲 {{latency}}",
-    "{{time}}: no samples": "{{time}}：暫無樣本"
+    "{{time}}: no samples": "{{time}}：暫無樣本",
+    "View request success history by group.": "依分組檢視請求成功率歷史。"
   }
 }

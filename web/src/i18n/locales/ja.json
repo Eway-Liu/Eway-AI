@@ -7997,6 +7997,7 @@
     "Estimated days left": "推定利用可能日数",
     "Spend per hour over the last 24 hours": "過去 24 時間の 1 時間ごとの消費",
     "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}：{{count}} 件のリクエスト、成功率 {{rate}}%、平均レイテンシ {{latency}}",
-    "{{time}}: no samples": "{{time}}：サンプルなし"
+    "{{time}}: no samples": "{{time}}：サンプルなし",
+    "View request success history by group.": "グループ別のリクエスト成功履歴を表示します。"
   }
 }

@@ -93,6 +93,11 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             icon: LayoutDashboard,
           },
           {
+            title: t('Performance Monitor'),
+            url: '/group-status',
+            icon: Activity,
+          },
+          {
             title: t('API Keys'),
             url: '/keys',
             icon: Key,

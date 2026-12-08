@@ -17,11 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Megaphone } from 'lucide-react'
-import { memo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { IconBadge } from '@/components/ui/icon-badge'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { Button } from '@/components/ui/button'
 import { useAnnouncements } from '@/features/dashboard/hooks/use-status-data'
 import { getPreviewText } from '@/features/dashboard/lib'
 import type { AnnouncementItem } from '@/features/dashboard/types'
@@ -29,94 +28,114 @@ import { getAnnouncementColorClass } from '@/lib/colors'
 import { formatDateTimeObject } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
-import { PanelWrapper } from '../ui/panel-wrapper'
 import { AnnouncementDetailModal } from './announcement-detail-dialog'
 
-const AnnouncementStatusDot = memo(function AnnouncementStatusDot(props: {
-  type?: string
-}) {
-  return (
-    <span
-      className={cn(
-        'mt-1.5 inline-block size-2 shrink-0 rounded-full',
-        getAnnouncementColorClass(props.type)
-      )}
-    />
-  )
-})
+const COLLAPSED_OLDER_COUNT = 2
 
 export function AnnouncementsPanel() {
   const { t } = useTranslation()
-  const { items: list, loading } = useAnnouncements()
-  const [selectedAnnouncement, setSelectedAnnouncement] =
-    useState<AnnouncementItem | null>(null)
+  const { items } = useAnnouncements()
+  const [selected, setSelected] = useState<AnnouncementItem | null>(null)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
 
-  const handleAnnouncementClick = (item: AnnouncementItem) => {
-    setSelectedAnnouncement(item)
+  if (items.length === 0) return null
+
+  const latest = items[0]
+  const older = items.slice(1)
+  const visibleOlder = expanded ? older : older.slice(0, COLLAPSED_OLDER_COUNT)
+
+  const openDetails = (item: AnnouncementItem) => {
+    setSelected(item)
     setIsDialogOpen(true)
   }
 
   return (
-    <PanelWrapper
-      title={
-        <span className='flex items-center gap-2'>
-          <IconBadge tone='warning' size='sm'>
-            <Megaphone />
-          </IconBadge>
-          {t('Announcements')}
-        </span>
-      }
-      description={t('Latest platform updates and notices')}
-      loading={loading}
-      empty={!list.length}
-      emptyMessage={t('No announcements at this time')}
-      height='h-72'
-      contentClassName='p-0'
+    <section
+      className='border-primary/40 bg-primary/10 overflow-hidden rounded-2xl border'
+      aria-labelledby='announcements-title'
     >
-      <ScrollArea className='h-72'>
-        <div>
-          {list.map((item: AnnouncementItem, idx: number) => {
-            const key = item.id ?? `announcement-${idx}`
-            return (
+      <button
+        type='button'
+        onClick={() => openDetails(latest)}
+        className='hover:bg-primary/5 focus-visible:ring-ring flex w-full items-start gap-4 px-4 py-4 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset sm:px-6 sm:py-5'
+      >
+        <span className='bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-xl'>
+          <Megaphone className='size-5' aria-hidden='true' />
+        </span>
+        <span className='flex min-w-0 flex-1 flex-col gap-1'>
+          <span className='text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs'>
+            <span
+              id='announcements-title'
+              className='text-foreground text-sm font-semibold'
+            >
+              {t('Announcements')}
+            </span>
+            <span
+              className={cn(
+                'size-2 rounded-full',
+                getAnnouncementColorClass(latest.type)
+              )}
+            />
+            {latest.publishDate && (
+              <time>{formatDateTimeObject(new Date(latest.publishDate))}</time>
+            )}
+          </span>
+          <span className='line-clamp-2 text-base font-medium wrap-anywhere sm:text-lg'>
+            {getPreviewText(latest.content, 200)}
+          </span>
+        </span>
+        <span className='text-muted-foreground hidden shrink-0 self-center text-sm sm:block'>
+          {t('View details')}
+        </span>
+      </button>
+
+      {older.length > 0 && (
+        <ul className='border-primary/20 border-t'>
+          {visibleOlder.map((item, index) => (
+            <li key={item.id ?? `announcement-${index}`}>
               <button
-                key={key}
                 type='button'
-                onClick={() => handleAnnouncementClick(item)}
-                className={cn(
-                  'group hover:bg-muted/40 w-full px-3 py-3 text-left transition-colors sm:px-5 sm:py-3.5',
-                  idx < list.length - 1 && 'border-border/60 border-b'
-                )}
+                onClick={() => openDetails(item)}
+                className='hover:bg-primary/5 focus-visible:ring-ring flex w-full items-center gap-3 px-4 py-2 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset sm:px-6'
               >
-                <div className='flex items-start gap-2.5'>
-                  <AnnouncementStatusDot type={item.type} />
-                  <div className='flex min-w-0 flex-1 flex-col gap-1'>
-                    <p className='line-clamp-1 text-sm font-medium'>
-                      {getPreviewText(item.content)}
-                    </p>
-                    <div className='flex items-center justify-between'>
-                      {item.publishDate && (
-                        <time className='text-muted-foreground text-xs'>
-                          {formatDateTimeObject(new Date(item.publishDate))}
-                        </time>
-                      )}
-                      <span className='text-muted-foreground text-xs opacity-0 transition-opacity group-hover:opacity-100'>
-                        {t('Click for details')}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                <span
+                  className={cn(
+                    'size-2 shrink-0 rounded-full',
+                    getAnnouncementColorClass(item.type)
+                  )}
+                />
+                <span className='min-w-0 flex-1 truncate'>
+                  {getPreviewText(item.content, 200)}
+                </span>
+                {item.publishDate && (
+                  <time className='text-muted-foreground hidden shrink-0 text-xs sm:block'>
+                    {formatDateTimeObject(new Date(item.publishDate))}
+                  </time>
+                )}
               </button>
-            )
-          })}
+            </li>
+          ))}
+        </ul>
+      )}
+      {older.length > COLLAPSED_OLDER_COUNT && (
+        <div className='px-2 pb-2 sm:px-4'>
+          <Button
+            variant='ghost'
+            size='sm'
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? t('Show less') : t('View all')}
+          </Button>
         </div>
-      </ScrollArea>
+      )}
 
       <AnnouncementDetailModal
         open={isDialogOpen}
         onOpenChange={setIsDialogOpen}
-        announcement={selectedAnnouncement}
+        announcement={selected}
       />
-    </PanelWrapper>
+    </section>
   )
 }

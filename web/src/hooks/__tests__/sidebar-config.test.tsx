@@ -104,12 +104,7 @@ describe('security sidebar visibility', () => {
       result.current
         .find((group) => group.id === 'personal')
         ?.items.map((item) => item.title)
-    ).toEqual([
-      'Wallet',
-      'Referral Program',
-      'Profile',
-      'Security & Access',
-    ])
+    ).toEqual(['Wallet', 'Referral Program', 'Profile', 'Security & Access'])
     expect(
       result.current
         .flatMap((group) => group.items)
@@ -208,10 +203,28 @@ describe('audit log sidebar entry', () => {
 })
 
 describe('group status sidebar entry', () => {
-  it('is not listed because group status lives on the overview page', () => {
-    const { result } = sidebarFor()
+  it('is visible by default and can be hidden by admin or user settings', () => {
+    const { result: defaults } = sidebarFor()
     expect(
-      result.current
+      defaults.current
+        .flatMap((group) => group.items)
+        .some((item) => item.url === '/group-status')
+    ).toBe(true)
+
+    const { result: adminHidden } = sidebarFor({
+      console: { enabled: true, groupStatus: false },
+    })
+    expect(
+      adminHidden.current
+        .flatMap((group) => group.items)
+        .some((item) => item.url === '/group-status')
+    ).toBe(false)
+
+    const { result: userHidden } = sidebarFor(undefined, {
+      console: { enabled: true, groupStatus: false },
+    })
+    expect(
+      userHidden.current
         .flatMap((group) => group.items)
         .some((item) => item.url === '/group-status')
     ).toBe(false)

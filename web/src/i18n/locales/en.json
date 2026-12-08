@@ -7997,6 +7997,7 @@
     "Estimated days left": "Estimated days left",
     "Spend per hour over the last 24 hours": "Spend per hour over the last 24 hours",
     "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency",
-    "{{time}}: no samples": "{{time}}: no samples"
+    "{{time}}: no samples": "{{time}}: no samples",
+    "View request success history by group.": "View request success history by group."
   }
 }

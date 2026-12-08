@@ -7997,6 +7997,7 @@
     "Estimated days left": "Số ngày còn dùng ước tính",
     "Spend per hour over the last 24 hours": "Chi tiêu mỗi giờ trong 24 giờ qua",
     "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}: {{rate}}% thành công trên {{count}} yêu cầu, độ trễ trung bình {{latency}}",
-    "{{time}}: no samples": "{{time}}: chưa có mẫu"
+    "{{time}}: no samples": "{{time}}: chưa có mẫu",
+    "View request success history by group.": "Xem lịch sử yêu cầu thành công theo nhóm."
   }
 }

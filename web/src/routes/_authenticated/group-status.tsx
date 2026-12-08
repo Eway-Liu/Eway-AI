@@ -1,11 +1,7 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 
-// Group status now lives on the overview page; keep old links working.
+import { GroupStatusPage } from '@/features/group-status'
+
 export const Route = createFileRoute('/_authenticated/group-status')({
-  beforeLoad: () => {
-    throw redirect({
-      to: '/dashboard/$section',
-      params: { section: 'overview' },
-    })
-  },
+  component: GroupStatusPage,
 })

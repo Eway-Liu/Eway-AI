@@ -7997,6 +7997,7 @@
     "Estimated days left": "Jours restants estimés",
     "Spend per hour over the last 24 hours": "Dépense horaire sur les dernières 24 heures",
     "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}} : {{rate}} % de réussite sur {{count}} requêtes, latence moyenne {{latency}}",
-    "{{time}}: no samples": "{{time}} : aucun échantillon"
+    "{{time}}: no samples": "{{time}} : aucun échantillon",
+    "View request success history by group.": "Consultez l’historique de réussite des requêtes par groupe."
   }
 }

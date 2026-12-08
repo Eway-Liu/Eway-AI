@@ -23,7 +23,6 @@ import {
   CardStaggerContainer,
   CardStaggerItem,
 } from '@/components/page-transition'
-import { GroupStatusPanel } from '@/features/group-status'
 
 import {
   useAnnouncements,
@@ -49,36 +48,27 @@ export function OverviewDashboard() {
     visibility.announcements && announcementItems.length > 0
   const showFAQPanel = visibility.faq && faqItems.length > 0
   const showInfoPanels =
-    showApiInfoPanel || showAnnouncementsPanel || showFAQPanel
+    visibility.uptimeKuma || showApiInfoPanel || showFAQPanel
 
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>{t('Overview')}</SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='flex flex-col gap-4'>
-          <CreditRunway />
+          {showAnnouncementsPanel && <AnnouncementsPanel />}
 
-          <CardStaggerContainer className='flex flex-col items-start gap-4 xl:flex-row'>
-            <CardStaggerItem className='w-full min-w-0 flex-1'>
-              <GroupStatusPanel />
-            </CardStaggerItem>
-            {visibility.uptimeKuma && (
-              <CardStaggerItem className='w-full shrink-0 empty:hidden xl:w-[22rem]'>
-                <UptimePanel />
-              </CardStaggerItem>
-            )}
-          </CardStaggerContainer>
+          <CreditRunway />
 
           {showInfoPanels && (
             <CardStaggerContainer className='grid grid-cols-1 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3'>
+              {visibility.uptimeKuma && (
+                <CardStaggerItem className='empty:hidden'>
+                  <UptimePanel />
+                </CardStaggerItem>
+              )}
               {showApiInfoPanel && (
                 <CardStaggerItem>
                   <ApiInfoPanel />
-                </CardStaggerItem>
-              )}
-              {showAnnouncementsPanel && (
-                <CardStaggerItem>
-                  <AnnouncementsPanel />
                 </CardStaggerItem>
               )}
               {showFAQPanel && (

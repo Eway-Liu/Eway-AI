@@ -64,13 +64,6 @@ beforeEach(() => {
         return { data: { success: true, data: uptimeGroups } }
       case '/api/data/self':
         return { data: { success: true, data: [] } }
-      case '/api/group-status':
-        return {
-          data: {
-            success: true,
-            data: { window_start: 0, window_end: 0, groups: [] },
-          },
-        }
       default:
         throw new Error(`Unexpected dashboard request: ${url}`)
     }
@@ -99,12 +92,12 @@ async function renderOverview() {
 }
 
 describe('overview dashboard', () => {
-  it('leads with the credit runway, then performance monitoring, and no setup guide', async () => {
+  it('leads with the credit runway, without performance monitoring or a setup guide', async () => {
     await renderOverview()
 
     expect(
       (await screen.findAllByRole('heading')).map((h) => h.textContent)
-    ).toEqual(['Overview', 'Credit remaining', 'Performance Monitor'])
+    ).toEqual(['Overview', 'Credit remaining'])
     expect(screen.getByRole('button', { name: 'Recharge' })).toHaveAttribute(
       'href',
       '/wallet'
