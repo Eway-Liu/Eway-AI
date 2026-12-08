@@ -7998,6 +7998,20 @@
     "Spend per hour over the last 24 hours": "過去 24 時間の 1 時間ごとの消費",
     "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}：{{count}} 件のリクエスト、成功率 {{rate}}%、平均レイテンシ {{latency}}",
     "{{time}}: no samples": "{{time}}：サンプルなし",
-    "View request success history by group.": "グループ別のリクエスト成功履歴を表示します。"
+    "View request success history by group.": "グループ別のリクエスト成功履歴を表示します。",
+    "Spend by model": "モデル別の消費",
+    "No model calls in this period": "この期間のモデル呼び出しはありません",
+    "Other models ({{models}})": "その他のモデル（{{models}}）",
+    "{{calls}} calls": "{{calls}} 回",
+    "Spent in period": "期間内の消費",
+    "Site-wide spend": "サイト全体の消費",
+    "Whose usage": "集計対象",
+    "Mine": "自分",
+    "Spend by user": "ユーザー別の消費",
+    "Active users": "アクティブユーザー",
+    "The top {{users}} users account for {{share}}% of spend": "上位 {{users}} ユーザーが消費の {{share}}% を占めています",
+    "No one used the API in this period": "この期間に API を使ったユーザーはいません",
+    "Show all {{count}}": "すべて表示（{{count}}）",
+    "All times are Beijing time.": "時刻はすべて北京時間です。"
   }
 }

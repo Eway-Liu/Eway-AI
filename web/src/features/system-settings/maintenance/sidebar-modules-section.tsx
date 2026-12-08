@@ -103,7 +103,7 @@ export function SidebarModulesSection({
     },
     console: {
       detail: {
-        title: t('Dashboard'),
+        title: t('Overview'),
         description: t('Aggregated usage metrics and trend charts.'),
       },
       groupStatus: {

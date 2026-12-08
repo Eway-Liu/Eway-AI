@@ -7998,6 +7998,20 @@
     "Spend per hour over the last 24 hours": "Dépense horaire sur les dernières 24 heures",
     "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}} : {{rate}} % de réussite sur {{count}} requêtes, latence moyenne {{latency}}",
     "{{time}}: no samples": "{{time}} : aucun échantillon",
-    "View request success history by group.": "Consultez l’historique de réussite des requêtes par groupe."
+    "View request success history by group.": "Consultez l’historique de réussite des requêtes par groupe.",
+    "Spend by model": "Dépenses par modèle",
+    "No model calls in this period": "Aucun appel de modèle sur cette période",
+    "Other models ({{models}})": "Autres modèles ({{models}})",
+    "{{calls}} calls": "{{calls}} appels",
+    "Spent in period": "Dépensé sur la période",
+    "Site-wide spend": "Dépenses de tout le site",
+    "Whose usage": "Utilisation de qui",
+    "Mine": "Moi",
+    "Spend by user": "Dépenses par utilisateur",
+    "Active users": "Utilisateurs actifs",
+    "The top {{users}} users account for {{share}}% of spend": "Les {{users}} premiers utilisateurs représentent {{share}} % des dépenses",
+    "No one used the API in this period": "Personne n'a utilisé l'API sur cette période",
+    "Show all {{count}}": "Tout afficher ({{count}})",
+    "All times are Beijing time.": "Toutes les heures sont à l'heure de Pékin."
   }
 }

@@ -7998,6 +7998,20 @@
     "Spend per hour over the last 24 hours": "Расход по часам за последние 24 часа",
     "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}: {{rate}}% успешных из {{count}} запросов, средняя задержка {{latency}}",
     "{{time}}: no samples": "{{time}}: нет данных",
-    "View request success history by group.": "Просмотр истории успешных запросов по группам."
+    "View request success history by group.": "Просмотр истории успешных запросов по группам.",
+    "Spend by model": "Расход по моделям",
+    "No model calls in this period": "За этот период вызовов моделей нет",
+    "Other models ({{models}})": "Другие модели ({{models}})",
+    "{{calls}} calls": "Вызовов: {{calls}}",
+    "Spent in period": "Расход за период",
+    "Site-wide spend": "Расход по всему сайту",
+    "Whose usage": "Чьё использование",
+    "Mine": "Моё",
+    "Spend by user": "Расход по пользователям",
+    "Active users": "Активные пользователи",
+    "The top {{users}} users account for {{share}}% of spend": "На {{users}} крупнейших пользователей приходится {{share}}% расхода",
+    "No one used the API in this period": "За этот период API никто не использовал",
+    "Show all {{count}}": "Показать все ({{count}})",
+    "All times are Beijing time.": "Всё время указано по Пекину."
   }
 }

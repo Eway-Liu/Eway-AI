@@ -7998,6 +7998,20 @@
     "Spend per hour over the last 24 hours": "近 24 小时每小时消耗",
     "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}：{{count}} 次请求，成功率 {{rate}}%，平均延迟 {{latency}}",
     "{{time}}: no samples": "{{time}}：暂无样本",
-    "View request success history by group.": "按分组查看请求成功率历史。"
+    "View request success history by group.": "按分组查看请求成功率历史。",
+    "Spend by model": "按模型消耗",
+    "No model calls in this period": "该时段内没有模型调用",
+    "Other models ({{models}})": "其他模型（{{models}}）",
+    "{{calls}} calls": "{{calls}} 次调用",
+    "Spent in period": "本时段消耗",
+    "Site-wide spend": "全站消耗",
+    "Whose usage": "统计范围",
+    "Mine": "我的",
+    "Spend by user": "按用户消耗",
+    "Active users": "活跃用户",
+    "The top {{users}} users account for {{share}}% of spend": "前 {{users}} 位用户贡献了 {{share}}% 的消耗",
+    "No one used the API in this period": "该时段内没有用户调用",
+    "Show all {{count}}": "查看全部 {{count}} 项",
+    "All times are Beijing time.": "所有时间均为北京时间。"
   }
 }

@@ -23,7 +23,14 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
@@ -34,6 +41,7 @@ import { OverviewDashboard } from '../overview-dashboard'
 
 let client: QueryClient
 let uptimeGroups: unknown[]
+let spendRows: unknown[]
 
 beforeEach(() => {
   useSystemConfigStore.setState(useSystemConfigStore.getInitialState(), true)
@@ -47,6 +55,7 @@ beforeEach(() => {
   })
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   uptimeGroups = []
+  spendRows = []
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     switch (url) {
       case '/api/status':
@@ -63,7 +72,8 @@ beforeEach(() => {
       case '/api/uptime/status':
         return { data: { success: true, data: uptimeGroups } }
       case '/api/data/self':
-        return { data: { success: true, data: [] } }
+      case '/api/data':
+        return { data: { success: true, data: spendRows } }
       default:
         throw new Error(`Unexpected dashboard request: ${url}`)
     }
@@ -92,7 +102,7 @@ async function renderOverview() {
 }
 
 describe('overview dashboard', () => {
-  it('leads with the credit runway, without performance monitoring or a setup guide', async () => {
+  it('leads with the balance and its spend, without performance monitoring or a setup guide', async () => {
     await renderOverview()
 
     expect(
@@ -137,7 +147,7 @@ it('refreshing summary usage advances the rolling range to the current time', as
   now.mockReturnValue(1792054800000)
   await act(async () => {
     await client.invalidateQueries({
-      queryKey: ['dashboard', 'overview', 'summary-sparklines'],
+      queryKey: ['dashboard', 'spend'],
     })
   })
   await waitFor(() =>
@@ -150,5 +160,91 @@ it('refreshing summary usage advances the rolling range to the current time', as
         }),
       })
     )
+  )
+})
+
+it('pointing at a model in the ranking isolates it in the spend chart', async () => {
+  const now = Math.floor(Date.now() / 1000)
+  spendRows = [
+    { model_name: 'gpt-5', created_at: now - 600, quota: 3000, count: 3 },
+    { model_name: 'claude', created_at: now - 7200, quota: 1000, count: 1 },
+  ]
+  await renderOverview()
+
+  const gpt = await screen.findByRole('button', { name: /gpt-5/ })
+  const claude = screen.getByRole('button', { name: /claude/ })
+  expect(gpt).toHaveAttribute('aria-pressed', 'false')
+
+  fireEvent.mouseEnter(gpt)
+  expect(gpt).toHaveAttribute('aria-pressed', 'true')
+  expect(claude).toHaveAttribute('aria-pressed', 'false')
+
+  fireEvent.blur(gpt)
+  expect(gpt).toHaveAttribute('aria-pressed', 'false')
+})
+
+it('shows an empty ranking instead of zero-height bars when nothing was called', async () => {
+  await renderOverview()
+
+  expect(await screen.findByText('No model calls in this period')).toBeVisible()
+  expect(screen.queryByTestId('spend-column')).not.toBeInTheDocument()
+})
+
+it('lets an admin switch to all users, which swaps the balance for site-wide spend', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'dashboard-admin',
+    role: 10,
+    quota: 1000000,
+    used_quota: 1000,
+    request_count: 1,
+  })
+  await renderOverview()
+
+  fireEvent.click(await screen.findByRole('tab', { name: 'All users' }))
+
+  expect(
+    await screen.findByRole('heading', { name: 'Site-wide spend' })
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: 'Recharge' })
+  ).not.toBeInTheDocument()
+  await waitFor(() =>
+    expect(api.get).toHaveBeenCalledWith('/api/data', expect.anything())
+  )
+})
+
+it('keeps the whose-usage switch and user analytics link away from regular users', async () => {
+  await renderOverview()
+
+  expect(await screen.findByRole('tab', { name: 'Today' })).toBeVisible()
+  expect(
+    screen.queryByRole('tab', { name: 'All users' })
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('button', { name: 'User Analytics' })
+  ).not.toBeInTheDocument()
+  expect(screen.queryByText('Total consumed')).not.toBeInTheDocument()
+})
+
+it('today runs to midnight, leaving the rest of the day as empty future columns', async () => {
+  // 2026-10-16 12:30 Beijing time.
+  vi.spyOn(Date, 'now').mockReturnValue(1792125000000)
+  await renderOverview()
+
+  fireEvent.click(await screen.findByRole('tab', { name: 'Today' }))
+
+  await waitFor(() =>
+    expect(screen.getAllByTestId('spend-future')).toHaveLength(11)
+  )
+  expect(screen.getByText('24:00')).toBeVisible()
+  expect(api.get).toHaveBeenLastCalledWith(
+    '/api/data/self',
+    expect.objectContaining({
+      params: expect.objectContaining({
+        start_timestamp: 1792080000,
+        end_timestamp: 1792125000,
+      }),
+    })
   )
 })

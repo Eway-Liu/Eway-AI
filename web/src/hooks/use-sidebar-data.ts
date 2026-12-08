@@ -26,7 +26,6 @@ import {
   FlaskConical,
   ImagePlus,
   Key,
-  LayoutDashboard,
   ListTodo,
   MessageSquare,
   PlugZap,
@@ -86,11 +85,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             title: t('Overview'),
             url: '/dashboard/overview',
             icon: Activity,
-          },
-          {
-            title: t('Dashboard'),
-            url: '/dashboard/models',
-            icon: LayoutDashboard,
           },
           {
             title: t('Performance Monitor'),

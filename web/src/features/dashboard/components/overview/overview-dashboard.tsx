@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Link } from '@tanstack/react-router'
+import { Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
@@ -23,6 +25,9 @@ import {
   CardStaggerContainer,
   CardStaggerItem,
 } from '@/components/page-transition'
+import { Button } from '@/components/ui/button'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   useAnnouncements,
@@ -32,8 +37,8 @@ import {
 } from '../../hooks/use-status-data'
 import { AnnouncementsPanel } from './announcements-panel'
 import { ApiInfoPanel } from './api-info-panel'
-import { CreditRunway } from './credit-runway'
 import { FAQPanel } from './faq-panel'
+import { SpendLedger } from './spend-ledger'
 import { UptimePanel } from './uptime-panel'
 
 export function OverviewDashboard() {
@@ -42,6 +47,8 @@ export function OverviewDashboard() {
   const { items: announcementItems } = useAnnouncements()
   const { items: faqItems } = useFAQ()
   const visibility = useDashboardContentVisibility()
+  const userRole = useAuthStore((state) => state.auth.user?.role)
+  const isAdmin = Boolean(userRole && userRole >= ROLE.ADMIN)
 
   const showApiInfoPanel = visibility.apiInfo && apiInfoItems.length > 0
   const showAnnouncementsPanel =
@@ -53,11 +60,25 @@ export function OverviewDashboard() {
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>{t('Overview')}</SectionPageLayout.Title>
+      {isAdmin && (
+        <SectionPageLayout.Actions>
+          <Button
+            variant='outline'
+            size='sm'
+            render={
+              <Link to='/dashboard/$section' params={{ section: 'users' }} />
+            }
+          >
+            <Users data-icon='inline-start' />
+            {t('User Analytics')}
+          </Button>
+        </SectionPageLayout.Actions>
+      )}
       <SectionPageLayout.Content>
         <div className='flex flex-col gap-4'>
           {showAnnouncementsPanel && <AnnouncementsPanel />}
 
-          <CreditRunway />
+          <SpendLedger />
 
           {showInfoPanels && (
             <CardStaggerContainer className='grid grid-cols-1 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3'>

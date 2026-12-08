@@ -104,7 +104,6 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/image-generation': { section: 'chat', module: 'imageGeneration' },
   '/dashboard': { section: 'console', module: 'detail' },
   '/dashboard/overview': { section: 'console', module: 'detail' },
-  '/dashboard/models': { section: 'console', module: 'detail' },
   '/dashboard/users': { section: 'console', module: 'detail' },
   '/group-status': { section: 'console', module: 'groupStatus' },
   '/keys': { section: 'console', module: 'token' },

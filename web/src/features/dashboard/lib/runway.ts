@@ -16,53 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { QuotaDataItem } from '../types'
-
-export const RUNWAY_HOURS = 24
 export const RUNWAY_HORIZON_DAYS = 30
 export const RUNWAY_CAUTION_DAYS = 3
 
 export type RunwayHealth = 'healthy' | 'caution' | 'critical'
 
-export interface HourlySpend {
-  /** Bucket start, unix seconds. */
-  start: number
-  quota: number
-  requests: number
-}
-
-/**
- * Spreads consumption records over equal buckets between start and end
- * (unix seconds). Records outside the range are clamped to the edge bucket.
- */
-export function bucketHourlySpend(
-  items: QuotaDataItem[],
-  start: number,
-  end: number,
-  bucketCount: number = RUNWAY_HOURS
-): HourlySpend[] {
-  const span = Math.max(end - start, 0)
-  const buckets: HourlySpend[] = Array.from(
-    { length: bucketCount },
-    (_, index) => ({
-      start: start + Math.floor((span * index) / bucketCount),
-      quota: 0,
-      requests: 0,
-    })
-  )
-
-  for (const item of items) {
-    const timestamp = Number(item.created_at) || start
-    const ratio = span > 0 ? (timestamp - start) / span : 0
-    const index = Math.min(
-      bucketCount - 1,
-      Math.max(0, Math.floor(ratio * bucketCount))
-    )
-    buckets[index].quota += Number(item.quota) || 0
-    buckets[index].requests += Number(item.count) || 0
-  }
-
-  return buckets
+/** Label key and status colors for each runway health. */
+export const RUNWAY_TONE: Record<
+  RunwayHealth,
+  { labelKey: string; dot: string; text: string }
+> = {
+  healthy: { labelKey: 'Healthy', dot: 'bg-success', text: 'text-success' },
+  caution: { labelKey: 'Low balance', dot: 'bg-warning', text: 'text-warning' },
+  critical: {
+    labelKey: 'Balance depleted',
+    dot: 'bg-destructive',
+    text: 'text-destructive',
+  },
 }
 
 /** Days the balance lasts at the given daily spend, or null when unknown. */

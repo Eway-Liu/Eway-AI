@@ -16,352 +16,51 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { getRouteApi, useNavigate } from '@tanstack/react-router'
-import { useState, useCallback, useMemo, lazy, Suspense } from 'react'
+import { getRouteApi, Link } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { ErrorState } from '@/components/error-state'
 import { SectionPageLayout } from '@/components/layout'
-import { FadeIn } from '@/components/page-transition'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ROLE } from '@/lib/roles'
-import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { ModelsFilter } from './components/models/models-filter-dialog'
 import { OverviewDashboard } from './components/overview/overview-dashboard'
-import { DEFAULT_TIME_GRANULARITY } from './constants'
-import { useDashboardStatistics } from './hooks/use-dashboard-data'
-import { useDashboardRange } from './hooks/use-dashboard-range'
-import { buildDefaultDashboardFilters } from './lib'
-import { formatDashboardTime } from './lib/time-range'
-import {
-  type DashboardSectionId,
-  DASHBOARD_DEFAULT_SECTION,
-  DASHBOARD_SECTION_IDS,
-} from './section-registry'
-import type { DashboardFilters, UserChartsFilters } from './types'
+import { UserSpend } from './components/users/user-spend'
 
 const route = getRouteApi('/_authenticated/dashboard/$section')
 
-const LOG_STAT_CARD_FALLBACK_KEYS = [
-  'count',
-  'quota',
-  'tokens',
-  'cache-read',
-  'cache-creation',
-  'average-rpm',
-  'average-tpm',
-] as const
-const PERFORMANCE_METRIC_FALLBACK_KEYS = [
-  'success-rate',
-  'average-latency',
-  'throughput',
-] as const
-const PERFORMANCE_MODEL_FALLBACK_KEYS = [
-  'primary-model',
-  'secondary-model',
-] as const
-
-const LazyLogStatCards = lazy(() =>
-  import('./components/models/log-stat-cards').then((m) => ({
-    default: m.LogStatCards,
-  }))
-)
-
-const LazyModelAnalytics = lazy(() =>
-  import('./components/models/model-analytics').then((m) => ({
-    default: m.ModelAnalytics,
-  }))
-)
-
-const LazyPerformanceOverview = lazy(() =>
-  import('./components/models/performance-overview').then((m) => ({
-    default: m.PerformanceOverview,
-  }))
-)
-
-const LazyUserCharts = lazy(() =>
-  import('./components/users/user-charts').then((m) => ({
-    default: m.UserCharts,
-  }))
-)
-
-function LogStatCardsFallback() {
-  return (
-    <div className='overflow-hidden rounded-lg border'>
-      <div className='divide-border/60 grid min-w-0 grid-cols-2 divide-x sm:grid-cols-3 lg:grid-cols-7'>
-        {LOG_STAT_CARD_FALLBACK_KEYS.map((key, index) => (
-          <div
-            key={key}
-            className={cn(
-              'min-w-0 px-2.5 py-1.5 sm:px-3 sm:py-4 xl:px-4',
-              index === LOG_STAT_CARD_FALLBACK_KEYS.length - 1 &&
-                'col-span-2 sm:col-span-1'
-            )}
-          >
-            <div className='flex items-center gap-1.5 sm:gap-2'>
-              <Skeleton className='size-4 rounded-sm sm:size-7 sm:rounded-md' />
-              <Skeleton className='h-4 w-16' />
-            </div>
-            <Skeleton className='mt-1 h-5 w-16 sm:mt-2 sm:h-7 sm:w-20' />
-            <Skeleton className='mt-1 hidden h-3.5 w-28 md:block' />
-          </div>
-        ))}
-      </div>
-      <div className='border-t px-3 py-2'>
-        <Skeleton className='h-4 w-full max-w-md' />
-      </div>
-    </div>
-  )
-}
-
-function ModelChartsFallback() {
-  return (
-    <div className='overflow-hidden rounded-lg border'>
-      <div className='flex items-center justify-between border-b px-4 py-3 sm:px-5'>
-        <Skeleton className='h-5 w-32' />
-        <Skeleton className='h-8 w-72' />
-      </div>
-      <div className='h-96 p-2'>
-        <Skeleton className='h-full w-full' />
-      </div>
-    </div>
-  )
-}
-
-function PerformanceOverviewFallback() {
-  return (
-    <div className='overflow-hidden rounded-lg border'>
-      <div className='flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-5'>
-        <div className='flex items-center gap-2'>
-          <Skeleton className='h-4 w-24' />
-        </div>
-        {PERFORMANCE_METRIC_FALLBACK_KEYS.map((key) => (
-          <div key={key} className='flex items-center gap-1.5'>
-            <Skeleton className='h-3 w-14' />
-            <Skeleton className='h-4 w-16' />
-          </div>
-        ))}
-        <div className='ml-auto flex items-center gap-2'>
-          {PERFORMANCE_MODEL_FALLBACK_KEYS.map((key) => (
-            <Skeleton key={key} className='h-5 w-28 rounded-full' />
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-const SECTION_META: Record<DashboardSectionId, { titleKey: string }> = {
-  overview: {
-    titleKey: 'Overview',
-  },
-  models: {
-    titleKey: 'Model Call Analytics',
-  },
-  users: {
-    titleKey: 'User Analytics',
-  },
-}
-
-export function Dashboard() {
+function UserAnalytics() {
   const { t } = useTranslation()
-  const navigate = useNavigate()
-  const params = route.useParams()
-  const userRole = useAuthStore((state) => state.auth.user?.role)
-  const activeSection = (params.section ??
-    DASHBOARD_DEFAULT_SECTION) as DashboardSectionId
-
-  const [modelFilters, setModelFilters] = useState<DashboardFilters>(
-    buildDefaultDashboardFilters
-  )
-  const [userChartsFilters, setUserChartsFilters] = useState<UserChartsFilters>(
-    () => ({
-      timeGranularity: 'hour',
-      range: { mode: 'preset', preset: 'today' },
-      topUserLimit: 10,
-    })
-  )
-
-  const handleFilterChange = useCallback((filters: DashboardFilters) => {
-    setModelFilters(filters)
-  }, [])
-
-  const handleResetFilters = useCallback(
-    () => setModelFilters(buildDefaultDashboardFilters()),
-    []
-  )
-
-  const meta = SECTION_META[activeSection] ?? SECTION_META.overview
-  const isAdmin = Boolean(userRole && userRole >= ROLE.ADMIN)
-  const activeFilters = useMemo(
-    () =>
-      activeSection === 'users'
-        ? {
-            range: userChartsFilters.range,
-            time_granularity: userChartsFilters.timeGranularity,
-          }
-        : modelFilters,
-    [activeSection, userChartsFilters, modelFilters]
-  )
-  const { range, refresh } = useDashboardRange(activeFilters, activeSection)
-  const statistics = useDashboardStatistics(
-    modelFilters,
-    range,
-    isAdmin,
-    activeSection === 'models'
-  )
-  const modelData = statistics.data?.data ?? []
-  const dataLoading = statistics.isPending
-  const visibleSections = useMemo(
-    () =>
-      DASHBOARD_SECTION_IDS.filter(
-        (section) => section !== 'overview' && (section !== 'users' || isAdmin)
-      ),
-    [isAdmin]
-  )
-  const handleSectionChange = useCallback(
-    (section: string) => {
-      void navigate({
-        to: '/dashboard/$section',
-        params: { section: section as DashboardSectionId },
-      })
-    },
-    [navigate]
-  )
-  const showSectionTabs =
-    activeSection !== 'overview' && visibleSections.length > 1
-  const modelActions =
-    activeSection === 'models' ? (
-      <ModelsFilter
-        currentFilters={modelFilters}
-        onFilterChange={handleFilterChange}
-        onReset={handleResetFilters}
-      />
-    ) : null
-  const userActions =
-    activeSection === 'users' ? (
-      <ModelsFilter
-        showUsername={false}
-        currentFilters={activeFilters}
-        onFilterChange={(filters) =>
-          setUserChartsFilters((previous) => ({
-            ...previous,
-            range: filters.range,
-            timeGranularity: filters.time_granularity ?? 'hour',
-          }))
-        }
-        onReset={() =>
-          setUserChartsFilters((previous) => ({
-            ...previous,
-            range: { mode: 'preset', preset: 'today' },
-            timeGranularity: 'hour',
-          }))
-        }
-      />
-    ) : null
-  const sectionActions = modelActions ?? userActions
-
-  if (activeSection === 'overview') {
-    return <OverviewDashboard />
-  }
-
   return (
     <SectionPageLayout>
-      <SectionPageLayout.Title>{t(meta.titleKey)}</SectionPageLayout.Title>
+      <SectionPageLayout.Title>{t('User Analytics')}</SectionPageLayout.Title>
+      <SectionPageLayout.Actions>
+        <Button
+          variant='ghost'
+          size='sm'
+          render={
+            <Link to='/dashboard/$section' params={{ section: 'overview' }} />
+          }
+        >
+          <ArrowLeft data-icon='inline-start' />
+          {t('Overview')}
+        </Button>
+      </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
-        <div className='space-y-3 sm:space-y-4'>
-          <div className='flex flex-wrap items-center justify-between gap-1.5 sm:gap-2'>
-            {showSectionTabs ? (
-              <Tabs value={activeSection} onValueChange={handleSectionChange}>
-                <TabsList className='max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'>
-                  {visibleSections.map((section) => (
-                    <TabsTrigger key={section} value={section}>
-                      {t(SECTION_META[section].titleKey)}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-            ) : (
-              <div />
-            )}
-            {sectionActions != null && (
-              <div className='flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2'>
-                {sectionActions}
-              </div>
-            )}
-          </div>
-          <div className='text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs'>
-            <p>
-              {t('Beijing time')} · {formatDashboardTime(range.start_timestamp)}{' '}
-              → {formatDashboardTime(range.end_timestamp)}
-              <br />
-              {t('Data as of query time')}:{' '}
-              {formatDashboardTime(range.queried_at)}
-            </p>
-            <Button variant='outline' size='sm' onClick={refresh}>
-              {t('Refresh')}
-            </Button>
-          </div>
-          {activeSection === 'models' && (
-            <>
-              <FadeIn>
-                <Suspense fallback={<LogStatCardsFallback />}>
-                  <LazyLogStatCards
-                    result={statistics.data}
-                    loading={dataLoading}
-                    error={statistics.isError}
-                  />
-                </Suspense>
-              </FadeIn>
-              {isAdmin && (
-                <FadeIn delay={0.05}>
-                  <Suspense fallback={<PerformanceOverviewFallback />}>
-                    <LazyPerformanceOverview />
-                  </Suspense>
-                </FadeIn>
-              )}
-              {statistics.isError ? (
-                <div role='alert'>
-                  <ErrorState
-                    title={t('Statistics unavailable')}
-                    onRetry={refresh}
-                  />
-                </div>
-              ) : (
-                <FadeIn delay={0.1}>
-                  <Suspense fallback={<ModelChartsFallback />}>
-                    <LazyModelAnalytics
-                      data={modelData}
-                      loading={dataLoading}
-                      range={statistics.data?.range}
-                      timeGranularity={
-                        modelFilters.time_granularity ||
-                        DEFAULT_TIME_GRANULARITY
-                      }
-                    />
-                  </Suspense>
-                </FadeIn>
-              )}
-            </>
-          )}
-          {activeSection === 'users' && (
-            <FadeIn>
-              <Suspense fallback={<ModelChartsFallback />}>
-                <LazyUserCharts
-                  onRefresh={refresh}
-                  filters={userChartsFilters}
-                  range={range}
-                  onFiltersChange={setUserChartsFilters}
-                />
-              </Suspense>
-            </FadeIn>
-          )}
-        </div>
+        <UserSpend />
       </SectionPageLayout.Content>
     </SectionPageLayout>
   )
+}
+
+export function Dashboard() {
+  const params = route.useParams()
+  const userRole = useAuthStore((state) => state.auth.user?.role)
+  // The route already redirects non-admins; this covers a role change while
+  // the page is open.
+  if (params.section === 'users' && userRole && userRole >= ROLE.ADMIN) {
+    return <UserAnalytics />
+  }
+  return <OverviewDashboard />
 }

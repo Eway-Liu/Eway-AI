@@ -7998,6 +7998,20 @@
     "Spend per hour over the last 24 hours": "Spend per hour over the last 24 hours",
     "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency",
     "{{time}}: no samples": "{{time}}: no samples",
-    "View request success history by group.": "View request success history by group."
+    "View request success history by group.": "View request success history by group.",
+    "Spend by model": "Spend by model",
+    "No model calls in this period": "No model calls in this period",
+    "Other models ({{models}})": "Other models ({{models}})",
+    "{{calls}} calls": "{{calls}} calls",
+    "Spent in period": "Spent in period",
+    "Site-wide spend": "Site-wide spend",
+    "Whose usage": "Whose usage",
+    "Mine": "Mine",
+    "Spend by user": "Spend by user",
+    "Active users": "Active users",
+    "The top {{users}} users account for {{share}}% of spend": "The top {{users}} users account for {{share}}% of spend",
+    "No one used the API in this period": "No one used the API in this period",
+    "Show all {{count}}": "Show all {{count}}",
+    "All times are Beijing time.": "All times are Beijing time."
   }
 }
