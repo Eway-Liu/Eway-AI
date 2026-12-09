@@ -20,6 +20,7 @@ import {
   Activity,
   BookOpen,
   Box,
+  ChartColumnStacked,
   ClipboardList,
   CreditCard,
   FileText,
@@ -84,7 +85,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           {
             title: t('Overview'),
             url: '/dashboard/overview',
-            icon: Activity,
+            icon: ChartColumnStacked,
           },
           {
             title: t('Performance Monitor'),

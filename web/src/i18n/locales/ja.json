@@ -1831,7 +1831,6 @@
     "Credentials verification failed": "認証情報の検証に失敗しました",
     "Credentials verification failed — double-check Merchant ID and API private key.": "認証情報の検証に失敗しました。Merchant ID と API 秘密鍵を再確認してください。",
     "credit": "credit",
-    "Credit remaining": "残りクレジット",
     "Credited": "入金額",
     "Credited to balance": "残高に加算済み",
     "Creem API key (leave blank unless updating)": "Creem API キー (更新しない限り空白のまま)",
@@ -3043,7 +3042,7 @@
     "footer.columns.related.links.oneApi": "1つのAPI",
     "footer.columns.related.title": "関連プロジェクト",
     "footer.defaultCopyright": "すべての権利を留保します。",
-    "footer.new\u0061pi.projectAttributionSuffix": "すべての権利を留保します。プロジェクトコントリビューターにより設計・開発されています。",
+    "footer.newapi.projectAttributionSuffix": "すべての権利を留保します。プロジェクトコントリビューターにより設計・開発されています。",
     "For a stronger password": "より強いパスワードにするには",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "高度なカスタムチャネルでは、プロトコル変換を行わない /v1/responses ルートにのみ適用されます。",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "2025 年 5 月 10 日以降に追加されたチャネルの場合、デプロイ時にモデル名から「.」を削除する必要はありません",
@@ -6512,7 +6511,6 @@
     "Submitting...": "送信中...",
     "Submodel": "Submodel",
     "Subscribe Now": "今すぐ購読",
-    "Subscribe to a plan for model access": "モデルアクセスのためにプランを登録",
     "Subscription": "サブスクリプション",
     "Subscription Billing": "サブスクリプション課金",
     "Subscription First": "サブスクリプション優先",
@@ -8012,6 +8010,15 @@
     "The top {{users}} users account for {{share}}% of spend": "上位 {{users}} ユーザーが消費の {{share}}% を占めています",
     "No one used the API in this period": "この期間に API を使ったユーザーはいません",
     "Show all {{count}}": "すべて表示（{{count}}）",
-    "All times are Beijing time.": "時刻はすべて北京時間です。"
+    "All times are Beijing time.": "時刻はすべて北京時間です。",
+    "Wallet balance": "ウォレット残高",
+    "Subscription quota": "サブスクリプション枠",
+    "Subscription quota used": "サブスクリプション枠の使用量",
+    "Valid until {{date}}": "{{date}} まで有効",
+    "Charge usage to": "利用料金の請求先",
+    "Usage is charged to subscription quota first, then the wallet.": "まずサブスクリプション枠から、不足分はウォレットから差し引きます。",
+    "Usage is charged to the wallet first, then subscription quota.": "まずウォレットから、不足分はサブスクリプション枠から差し引きます。",
+    "Usage is charged to subscription quota only.": "サブスクリプション枠からのみ差し引きます。",
+    "Usage is charged to the wallet only.": "ウォレットからのみ差し引きます。"
   }
 }

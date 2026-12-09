@@ -39,6 +39,7 @@ import { AnnouncementsPanel } from './announcements-panel'
 import { ApiInfoPanel } from './api-info-panel'
 import { FAQPanel } from './faq-panel'
 import { SpendLedger } from './spend-ledger'
+import { SubscriptionQuotaCard } from './subscription-quota-card'
 import { UptimePanel } from './uptime-panel'
 
 export function OverviewDashboard() {
@@ -77,6 +78,8 @@ export function OverviewDashboard() {
       <SectionPageLayout.Content>
         <div className='flex flex-col gap-4'>
           {showAnnouncementsPanel && <AnnouncementsPanel />}
+
+          <SubscriptionQuotaCard />
 
           <SpendLedger />
 

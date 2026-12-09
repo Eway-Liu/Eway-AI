@@ -69,6 +69,17 @@ beforeEach(() => {
             },
           },
         }
+      case '/api/subscription/self':
+        return {
+          data: {
+            success: true,
+            data: {
+              billing_preference: 'subscription_first',
+              subscriptions: [],
+              all_subscriptions: [],
+            },
+          },
+        }
       case '/api/uptime/status':
         return { data: { success: true, data: uptimeGroups } }
       case '/api/data/self':
@@ -107,7 +118,7 @@ describe('overview dashboard', () => {
 
     expect(
       (await screen.findAllByRole('heading')).map((h) => h.textContent)
-    ).toEqual(['Overview', 'Credit remaining'])
+    ).toEqual(['Overview', 'Wallet balance'])
     expect(screen.getByRole('button', { name: 'Recharge' })).toHaveAttribute(
       'href',
       '/wallet'

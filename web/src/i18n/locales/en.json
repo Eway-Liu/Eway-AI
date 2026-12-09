@@ -1831,7 +1831,6 @@
     "Credentials verification failed": "Credentials verification failed",
     "Credentials verification failed — double-check Merchant ID and API private key.": "Credentials verification failed — double-check Merchant ID and API private key.",
     "credit": "credit",
-    "Credit remaining": "Credit remaining",
     "Credited": "Credited",
     "Credited to balance": "Credited to balance",
     "Creem API key (leave blank unless updating)": "Creem API key (leave blank unless updating)",
@@ -3043,7 +3042,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "Related Projects",
     "footer.defaultCopyright": "All rights reserved.",
-    "footer.new\u0061pi.projectAttributionSuffix": "All rights reserved. Designed and developed by the project contributors.",
+    "footer.newapi.projectAttributionSuffix": "All rights reserved. Designed and developed by the project contributors.",
     "For a stronger password": "For a stronger password",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment",
@@ -6512,7 +6511,6 @@
     "Submitting...": "Submitting...",
     "Submodel": "Submodel",
     "Subscribe Now": "Subscribe Now",
-    "Subscribe to a plan for model access": "Subscribe to a plan for model access",
     "Subscription": "Subscription",
     "Subscription Billing": "Subscription Billing",
     "Subscription First": "Subscription First",
@@ -8012,6 +8010,15 @@
     "The top {{users}} users account for {{share}}% of spend": "The top {{users}} users account for {{share}}% of spend",
     "No one used the API in this period": "No one used the API in this period",
     "Show all {{count}}": "Show all {{count}}",
-    "All times are Beijing time.": "All times are Beijing time."
+    "All times are Beijing time.": "All times are Beijing time.",
+    "Wallet balance": "Wallet balance",
+    "Subscription quota": "Subscription quota",
+    "Subscription quota used": "Subscription quota used",
+    "Valid until {{date}}": "Valid until {{date}}",
+    "Charge usage to": "Charge usage to",
+    "Usage is charged to subscription quota first, then the wallet.": "Usage is charged to subscription quota first, then the wallet.",
+    "Usage is charged to the wallet first, then subscription quota.": "Usage is charged to the wallet first, then subscription quota.",
+    "Usage is charged to subscription quota only.": "Usage is charged to subscription quota only.",
+    "Usage is charged to the wallet only.": "Usage is charged to the wallet only."
   }
 }

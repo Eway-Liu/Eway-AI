@@ -1831,7 +1831,6 @@
     "Credentials verification failed": "凭证验证失败",
     "Credentials verification failed — double-check Merchant ID and API private key.": "凭证验证失败，请检查 Merchant ID 和 API 私钥。",
     "credit": "credit",
-    "Credit remaining": "剩余额度",
     "Credited": "到账",
     "Credited to balance": "已计入余额",
     "Creem API key (leave blank unless updating)": "Creem API 密钥（除非更新，否则留空）",
@@ -3043,7 +3042,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "相关项目",
     "footer.defaultCopyright": "版权所有。",
-    "footer.new\u0061pi.projectAttributionSuffix": "版权所有，由项目贡献者设计与开发。",
+    "footer.newapi.projectAttributionSuffix": "版权所有，由项目贡献者设计与开发。",
     "For a stronger password": "让密码更强",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "高级自定义渠道仅对 /v1/responses 且不做协议转换的路由生效。",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "对于 2025 年 5 月 10 日之后添加的渠道，在部署时无需从模型名称中移除 \".\"",
@@ -6512,7 +6511,6 @@
     "Submitting...": "提交中...",
     "Submodel": "Submodel",
     "Subscribe Now": "立即订阅",
-    "Subscribe to a plan for model access": "订阅套餐以获取模型访问权限",
     "Subscription": "订阅",
     "Subscription Billing": "订阅计费",
     "Subscription First": "优先订阅",
@@ -8012,6 +8010,15 @@
     "The top {{users}} users account for {{share}}% of spend": "前 {{users}} 位用户贡献了 {{share}}% 的消耗",
     "No one used the API in this period": "该时段内没有用户调用",
     "Show all {{count}}": "查看全部 {{count}} 项",
-    "All times are Beijing time.": "所有时间均为北京时间。"
+    "All times are Beijing time.": "所有时间均为北京时间。",
+    "Wallet balance": "钱包余额",
+    "Subscription quota": "订阅额度",
+    "Subscription quota used": "订阅额度已使用",
+    "Valid until {{date}}": "有效期至 {{date}}",
+    "Charge usage to": "扣费来源",
+    "Usage is charged to subscription quota first, then the wallet.": "优先扣订阅额度，用完后扣钱包余额。",
+    "Usage is charged to the wallet first, then subscription quota.": "优先扣钱包余额，用完后扣订阅额度。",
+    "Usage is charged to subscription quota only.": "只扣订阅额度。",
+    "Usage is charged to the wallet only.": "只扣钱包余额。"
   }
 }

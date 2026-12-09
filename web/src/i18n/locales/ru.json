@@ -1831,7 +1831,6 @@
     "Credentials verification failed": "Не удалось проверить учетные данные",
     "Credentials verification failed — double-check Merchant ID and API private key.": "Не удалось проверить учетные данные — проверьте Merchant ID и приватный ключ API.",
     "credit": "credit",
-    "Credit remaining": "Остаток средств",
     "Credited": "Зачислится",
     "Credited to balance": "Зачислено на баланс",
     "Creem API key (leave blank unless updating)": "Ключ API Creem (оставьте пустым, если не обновляете)",
@@ -3043,7 +3042,7 @@
     "footer.columns.related.links.oneApi": "Один API",
     "footer.columns.related.title": "Связанные проекты",
     "footer.defaultCopyright": "Все права защищены.",
-    "footer.new\u0061pi.projectAttributionSuffix": "Все права защищены. Разработано участниками проекта.",
+    "footer.newapi.projectAttributionSuffix": "Все права защищены. Разработано участниками проекта.",
     "For a stronger password": "Чтобы сделать пароль надёжнее",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "Для расширенных пользовательских каналов это действует только для маршрутов /v1/responses без преобразования протокола.",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "Для каналов, добавленных после 10 мая 2025 г., не нужно удалять \".\" из имён моделей при развёртывании",
@@ -6512,7 +6511,6 @@
     "Submitting...": "Отправка...",
     "Submodel": "Submodel",
     "Subscribe Now": "Подписаться сейчас",
-    "Subscribe to a plan for model access": "Подпишитесь на план для доступа к моделям",
     "Subscription": "Подписка",
     "Subscription Billing": "Биллинг подписки",
     "Subscription First": "Подписка в приоритете",
@@ -8012,6 +8010,15 @@
     "The top {{users}} users account for {{share}}% of spend": "На {{users}} крупнейших пользователей приходится {{share}}% расхода",
     "No one used the API in this period": "За этот период API никто не использовал",
     "Show all {{count}}": "Показать все ({{count}})",
-    "All times are Beijing time.": "Всё время указано по Пекину."
+    "All times are Beijing time.": "Всё время указано по Пекину.",
+    "Wallet balance": "Баланс кошелька",
+    "Subscription quota": "Квота подписки",
+    "Subscription quota used": "Использовано из квоты подписки",
+    "Valid until {{date}}": "Действует до {{date}}",
+    "Charge usage to": "Списывать расход с",
+    "Usage is charged to subscription quota first, then the wallet.": "Сначала списывается квота подписки, затем кошелёк.",
+    "Usage is charged to the wallet first, then subscription quota.": "Сначала списывается кошелёк, затем квота подписки.",
+    "Usage is charged to subscription quota only.": "Списывается только квота подписки.",
+    "Usage is charged to the wallet only.": "Списывается только кошелёк."
   }
 }

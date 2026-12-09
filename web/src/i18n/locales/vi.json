@@ -1831,7 +1831,6 @@
     "Credentials verification failed": "Xác minh thông tin xác thực thất bại",
     "Credentials verification failed — double-check Merchant ID and API private key.": "Xác minh thông tin xác thực thất bại — hãy kiểm tra lại Merchant ID và khóa riêng API.",
     "credit": "credit",
-    "Credit remaining": "Tín dụng còn lại",
     "Credited": "Được cộng",
     "Credited to balance": "Đã cộng vào số dư",
     "Creem API key (leave blank unless updating)": "Khóa API Creem (để trống trừ khi cập nhật)",
@@ -3043,7 +3042,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "Các Dự Án Liên Quan",
     "footer.defaultCopyright": "Bản quyền được bảo lưu.",
-    "footer.new\u0061pi.projectAttributionSuffix": "Bản quyền được bảo lưu. Được thiết kế và phát triển bởi các cộng tác viên dự án.",
+    "footer.newapi.projectAttributionSuffix": "Bản quyền được bảo lưu. Được thiết kế và phát triển bởi các cộng tác viên dự án.",
     "For a stronger password": "Để mật khẩu mạnh hơn",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "Với kênh tùy chỉnh nâng cao, thiết lập này chỉ áp dụng cho các route /v1/responses không chuyển đổi giao thức.",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "Đối với các kênh được thêm sau ngày 10 tháng 5 năm 2025, không cần loại bỏ \".\" khỏi tên mô hình trong quá trình triển khai",
@@ -6512,7 +6511,6 @@
     "Submitting...": "Đang gửi...",
     "Submodel": "Submodel",
     "Subscribe Now": "Đăng ký ngay",
-    "Subscribe to a plan for model access": "Đăng ký gói để truy cập mô hình",
     "Subscription": "Đăng ký",
     "Subscription Billing": "Thanh toán gói đăng ký",
     "Subscription First": "Ưu tiên đăng ký",
@@ -8012,6 +8010,15 @@
     "The top {{users}} users account for {{share}}% of spend": "{{users}} người dùng hàng đầu chiếm {{share}}% chi tiêu",
     "No one used the API in this period": "Không ai dùng API trong khoảng này",
     "Show all {{count}}": "Xem tất cả {{count}}",
-    "All times are Beijing time.": "Mọi thời gian đều theo giờ Bắc Kinh."
+    "All times are Beijing time.": "Mọi thời gian đều theo giờ Bắc Kinh.",
+    "Wallet balance": "Số dư ví",
+    "Subscription quota": "Hạn mức gói đăng ký",
+    "Subscription quota used": "Hạn mức gói đăng ký đã dùng",
+    "Valid until {{date}}": "Có hiệu lực đến {{date}}",
+    "Charge usage to": "Trừ phí sử dụng từ",
+    "Usage is charged to subscription quota first, then the wallet.": "Trừ hạn mức gói đăng ký trước, rồi đến ví.",
+    "Usage is charged to the wallet first, then subscription quota.": "Trừ ví trước, rồi đến hạn mức gói đăng ký.",
+    "Usage is charged to subscription quota only.": "Chỉ trừ hạn mức gói đăng ký.",
+    "Usage is charged to the wallet only.": "Chỉ trừ ví."
   }
 }

@@ -65,3 +65,41 @@ it('opens the purchase dialog from a subscription plan on the wallet page', asyn
     await screen.findByRole('button', { name: 'Pay with Balance' })
   ).toBeInTheDocument()
 })
+
+it('labels the billing preference as the source of charges and makes no model access claim', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (url: string) => {
+    const data =
+      url === '/api/subscription/self'
+        ? {
+            billing_preference: 'wallet_first',
+            subscriptions: [],
+            all_subscriptions: [
+              {
+                subscription: {
+                  id: 1,
+                  user_id: 1,
+                  plan_id: 1,
+                  status: 'expired',
+                  start_time: 1,
+                  end_time: 2,
+                  amount_total: 1000,
+                  amount_used: 0,
+                },
+              },
+            ],
+          }
+        : []
+    return { data: { success: true, data } }
+  })
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Wallet />
+    </QueryClientProvider>
+  )
+
+  const control = await screen.findByRole('combobox', {
+    name: 'Charge usage to',
+  })
+  expect(control).toHaveTextContent('Wallet First')
+  expect(screen.queryByText(/model access/i)).not.toBeInTheDocument()
+})

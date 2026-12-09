@@ -934,4 +934,9 @@ export const STATIC_I18N_KEYS = [
   'Channel priorities changed. Refresh and try again.',
   'Invalid channel priority move',
   'Channel priority is outside the sortable range',
+  // Subscription quota card: billing preference hints.
+  'Usage is charged to subscription quota first, then the wallet.',
+  'Usage is charged to the wallet first, then subscription quota.',
+  'Usage is charged to subscription quota only.',
+  'Usage is charged to the wallet only.',
 ] as const
