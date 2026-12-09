@@ -612,7 +612,7 @@ export function DynamicPricingBreakdown({
                 matchedBillingUnit,
                 matchedFixedPrice
               )
-              return cn(isMatched && 'bg-success/70 hover:bg-success/70')
+              return cn(isMatched && 'bg-success/10 hover:bg-success/10')
             }}
             columns={[
               {

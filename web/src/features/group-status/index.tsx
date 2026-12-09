@@ -172,25 +172,21 @@ function StatusBlock(props: { hour: HourlyGroupStatus }) {
   let statusClass = 'bg-muted'
   if (!unknown) {
     if (rate >= 90) {
-      statusClass = 'bg-success'
+      statusClass = 'bg-emerald-500'
     } else if (rate >= 70) {
-      statusClass = 'bg-warning'
+      statusClass = 'bg-amber-500'
     } else {
-      statusClass = 'bg-destructive'
+      statusClass = 'bg-rose-500'
     }
   }
   const time = BLOCK_TIME_FORMAT.format(props.hour.ts * 1000)
   const label = unknown
     ? t('{{time}}: no samples', { time })
-    : t(
-        '{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency',
-        {
-          time,
-          rate: rate.toFixed(2),
-          count: props.hour.requestCount,
-          latency: formatLatency(props.hour.avgLatencyMs ?? 0),
-        }
-      )
+    : t('{{time}}: {{rate}}% success, {{latency}} average latency', {
+        time,
+        rate: rate.toFixed(2),
+        latency: formatLatency(props.hour.avgLatencyMs ?? 0),
+      })
 
   return (
     <span

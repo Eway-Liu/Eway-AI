@@ -140,10 +140,12 @@ export function createDurationColumn<T>(config: {
         duration.durationSec > warningThresholdSec ? 'danger' : 'success'
 
       const durationBgMap: Record<string, string> = {
-        success: 'border border-success/40 bg-success/35 !text-success',
-        warning: 'border border-warning/45 bg-warning/35 !text-warning',
+        success:
+          'border border-emerald-200/40 bg-emerald-50/35 !text-emerald-600 dark:border-emerald-900/40 dark:bg-emerald-950/15 dark:!text-emerald-400',
+        warning:
+          'border border-amber-200/45 bg-amber-50/35 !text-amber-600 dark:border-amber-900/40 dark:bg-amber-950/15 dark:!text-amber-400',
         danger:
-          'border border-destructive/50 bg-destructive/35 !text-destructive',
+          'border border-rose-200/50 bg-rose-50/35 !text-red-600 dark:border-rose-900/40 dark:bg-rose-950/15 dark:!text-red-400',
       }
 
       return (

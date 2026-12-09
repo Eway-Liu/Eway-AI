@@ -722,7 +722,7 @@ function PriceSection(props: {
       return (
         <section>
           <SectionTitle>{t('Base Price')}</SectionTitle>
-          <div className='border-warning/70 bg-warning/70 rounded-lg border p-3'>
+          <div className='border-warning/30 bg-warning/10 rounded-lg border p-3'>
             <div className='text-warning text-sm font-medium'>
               {t('Special billing expression')}
             </div>
@@ -1162,7 +1162,7 @@ function ProviderGroupPricingSection(
             <SectionTitle>{t('Pricing by Group')}</SectionTitle>
           )}
           <AutoGroupChain model={props.model} autoGroups={props.autoGroups} />
-          <div className='border-warning/70 bg-warning/70 rounded-lg border p-3'>
+          <div className='border-warning/30 bg-warning/10 rounded-lg border p-3'>
             <div className='text-warning text-sm font-medium'>
               {t('Special billing expression')}
             </div>

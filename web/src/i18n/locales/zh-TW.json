@@ -7994,7 +7994,7 @@
     "Now": "現在",
     "Estimated days left": "預計可用天數",
     "Spend per hour over the last 24 hours": "近 24 小時每小時消耗",
-    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}：{{count}} 次請求，成功率 {{rate}}%，平均延遲 {{latency}}",
+    "{{time}}: {{rate}}% success, {{latency}} average latency": "{{time}}：成功率 {{rate}}%，平均延遲 {{latency}}",
     "{{time}}: no samples": "{{time}}：暫無樣本",
     "View request success history by group.": "依分組檢視請求成功率歷史。",
     "Spend by model": "按模型消耗",
@@ -8019,8 +8019,8 @@
     "Usage is charged to subscription quota first, then the wallet.": "優先扣訂閱額度，用完後扣錢包餘額。",
     "Usage is charged to the wallet first, then subscription quota.": "優先扣錢包餘額，用完後扣訂閱額度。",
     "Usage is charged to subscription quota only.": "只扣訂閱額度。",
-    "Usage is charged to the wallet only.": "只扣錢包餘額。"
-  },
-  "Decrease": "減少",
-  "Increase": "增加"
+    "Usage is charged to the wallet only.": "只扣錢包餘額。",
+    "Decrease": "減少",
+    "Increase": "增加"
+  }
 }

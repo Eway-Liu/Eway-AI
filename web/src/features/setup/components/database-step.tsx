@@ -119,7 +119,7 @@ export function DatabaseStep({ status }: DatabaseStepProps) {
               )}
             </p>
             {isElectron && electronDataDir && (
-              <p className='bg-warning/70 text-warning mt-3 rounded-md px-3 py-2 font-mono text-xs'>
+              <p className='bg-warning/10 text-warning mt-3 rounded-md px-3 py-2 font-mono text-xs'>
                 {t('Data directory:')} {electronDataDir}
               </p>
             )}

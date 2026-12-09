@@ -7994,7 +7994,7 @@
     "Now": "Сейчас",
     "Estimated days left": "Ожидаемый запас, дн.",
     "Spend per hour over the last 24 hours": "Расход по часам за последние 24 часа",
-    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}: {{rate}}% успешных из {{count}} запросов, средняя задержка {{latency}}",
+    "{{time}}: {{rate}}% success, {{latency}} average latency": "{{time}}: успешных {{rate}}%, средняя задержка {{latency}}",
     "{{time}}: no samples": "{{time}}: нет данных",
     "View request success history by group.": "Просмотр истории успешных запросов по группам.",
     "Spend by model": "Расход по моделям",
@@ -8019,8 +8019,8 @@
     "Usage is charged to subscription quota first, then the wallet.": "Сначала списывается квота подписки, затем кошелёк.",
     "Usage is charged to the wallet first, then subscription quota.": "Сначала списывается кошелёк, затем квота подписки.",
     "Usage is charged to subscription quota only.": "Списывается только квота подписки.",
-    "Usage is charged to the wallet only.": "Списывается только кошелёк."
-  },
-  "Decrease": "Уменьшить",
-  "Increase": "Увеличить"
+    "Usage is charged to the wallet only.": "Списывается только кошелёк.",
+    "Decrease": "Уменьшить",
+    "Increase": "Увеличить"
+  }
 }

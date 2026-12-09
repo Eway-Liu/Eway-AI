@@ -90,9 +90,9 @@ describe('group status panel', () => {
       screen.getAllByRole('img', { name: /Hourly history for/ })
     ).toHaveLength(2)
     expect(screen.getAllByLabelText(/^\d{2}:\d{2}: /)).toHaveLength(48)
-    expect(
-      screen.getAllByLabelText(/: 100\.00% success from 10 requests, 640ms/)
-    ).toHaveLength(2)
+    expect(screen.getAllByLabelText(/: 100\.00% success, 640ms/)).toHaveLength(
+      2
+    )
   })
 
   it('keeps the hourly color boundaries and gray for low samples', () => {
@@ -104,11 +104,17 @@ describe('group status panel', () => {
       bucket(0, 4, 4),
     ])
 
-    expect(screen.getByLabelText(/: 90\.00% success/)).toHaveClass('bg-success')
-    expect(screen.getByLabelText(/: 89\.00% success/)).toHaveClass('bg-warning')
-    expect(screen.getByLabelText(/: 70\.00% success/)).toHaveClass('bg-warning')
+    expect(screen.getByLabelText(/: 90\.00% success/)).toHaveClass(
+      'bg-emerald-500'
+    )
+    expect(screen.getByLabelText(/: 89\.00% success/)).toHaveClass(
+      'bg-amber-500'
+    )
+    expect(screen.getByLabelText(/: 70\.00% success/)).toHaveClass(
+      'bg-amber-500'
+    )
     expect(screen.getByLabelText(/: 69\.00% success/)).toHaveClass(
-      'bg-destructive'
+      'bg-rose-500'
     )
     expect(screen.getByLabelText('06:00: no samples')).toHaveClass('bg-muted')
   })
@@ -118,10 +124,8 @@ describe('group status panel', () => {
     renderPanel(1, [bucket(10, 10, 10, 500)], 500)
 
     expect(
-      screen.getByLabelText(
-        '20:00: 100.00% success from 10 requests, 500ms average latency'
-      )
-    ).toHaveClass('bg-success')
+      screen.getByLabelText('20:00: 100.00% success, 500ms average latency')
+    ).toHaveClass('bg-emerald-500')
     expect(screen.getByLabelText('06:00: no samples')).toBeInTheDocument()
     expect(screen.queryByLabelText(/UTC|2023/)).not.toBeInTheDocument()
     expect(screen.queryByText('Last 24 hours')).not.toBeInTheDocument()

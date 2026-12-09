@@ -7994,7 +7994,7 @@
     "Now": "Now",
     "Estimated days left": "Estimated days left",
     "Spend per hour over the last 24 hours": "Spend per hour over the last 24 hours",
-    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency",
+    "{{time}}: {{rate}}% success, {{latency}} average latency": "{{time}}: {{rate}}% success, {{latency}} average latency",
     "{{time}}: no samples": "{{time}}: no samples",
     "View request success history by group.": "View request success history by group.",
     "Spend by model": "Spend by model",
@@ -8019,8 +8019,8 @@
     "Usage is charged to subscription quota first, then the wallet.": "Usage is charged to subscription quota first, then the wallet.",
     "Usage is charged to the wallet first, then subscription quota.": "Usage is charged to the wallet first, then subscription quota.",
     "Usage is charged to subscription quota only.": "Usage is charged to subscription quota only.",
-    "Usage is charged to the wallet only.": "Usage is charged to the wallet only."
-  },
-  "Decrease": "Decrease",
-  "Increase": "Increase"
+    "Usage is charged to the wallet only.": "Usage is charged to the wallet only.",
+    "Decrease": "Decrease",
+    "Increase": "Increase"
+  }
 }

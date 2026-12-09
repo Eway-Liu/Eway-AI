@@ -7994,7 +7994,7 @@
     "Now": "Hiện tại",
     "Estimated days left": "Số ngày còn dùng ước tính",
     "Spend per hour over the last 24 hours": "Chi tiêu mỗi giờ trong 24 giờ qua",
-    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}: {{rate}}% thành công trên {{count}} yêu cầu, độ trễ trung bình {{latency}}",
+    "{{time}}: {{rate}}% success, {{latency}} average latency": "{{time}}: thành công {{rate}}%, độ trễ trung bình {{latency}}",
     "{{time}}: no samples": "{{time}}: chưa có mẫu",
     "View request success history by group.": "Xem lịch sử yêu cầu thành công theo nhóm.",
     "Spend by model": "Chi tiêu theo mô hình",
@@ -8019,8 +8019,8 @@
     "Usage is charged to subscription quota first, then the wallet.": "Trừ hạn mức gói đăng ký trước, rồi đến ví.",
     "Usage is charged to the wallet first, then subscription quota.": "Trừ ví trước, rồi đến hạn mức gói đăng ký.",
     "Usage is charged to subscription quota only.": "Chỉ trừ hạn mức gói đăng ký.",
-    "Usage is charged to the wallet only.": "Chỉ trừ ví."
-  },
-  "Decrease": "Giảm",
-  "Increase": "Tăng"
+    "Usage is charged to the wallet only.": "Chỉ trừ ví.",
+    "Decrease": "Giảm",
+    "Increase": "Tăng"
+  }
 }

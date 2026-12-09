@@ -69,10 +69,10 @@ const SUCCESS_RATE_TEXT_CLASS: Record<SuccessRateLevel, string> = {
 }
 
 const SUCCESS_RATE_DOT_CLASS: Record<SuccessRateLevel, string> = {
-  excellent: 'bg-success',
-  good: 'bg-success/70',
-  warning: 'bg-warning',
-  critical: 'bg-destructive',
+  excellent: 'bg-emerald-500',
+  good: 'bg-emerald-400',
+  warning: 'bg-amber-500',
+  critical: 'bg-red-500',
   unknown: 'bg-muted-foreground',
 }
 

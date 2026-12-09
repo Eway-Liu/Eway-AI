@@ -7994,7 +7994,7 @@
     "Now": "現在",
     "Estimated days left": "推定利用可能日数",
     "Spend per hour over the last 24 hours": "過去 24 時間の 1 時間ごとの消費",
-    "{{time}}: {{rate}}% success from {{count}} requests, {{latency}} average latency": "{{time}}：{{count}} 件のリクエスト、成功率 {{rate}}%、平均レイテンシ {{latency}}",
+    "{{time}}: {{rate}}% success, {{latency}} average latency": "{{time}}：成功率 {{rate}}%、平均レイテンシ {{latency}}",
     "{{time}}: no samples": "{{time}}：サンプルなし",
     "View request success history by group.": "グループ別のリクエスト成功履歴を表示します。",
     "Spend by model": "モデル別の消費",
@@ -8019,8 +8019,8 @@
     "Usage is charged to subscription quota first, then the wallet.": "まずサブスクリプション枠から、不足分はウォレットから差し引きます。",
     "Usage is charged to the wallet first, then subscription quota.": "まずウォレットから、不足分はサブスクリプション枠から差し引きます。",
     "Usage is charged to subscription quota only.": "サブスクリプション枠からのみ差し引きます。",
-    "Usage is charged to the wallet only.": "ウォレットからのみ差し引きます。"
-  },
-  "Decrease": "減らす",
-  "Increase": "増やす"
+    "Usage is charged to the wallet only.": "ウォレットからのみ差し引きます。",
+    "Decrease": "減らす",
+    "Increase": "増やす"
+  }
 }
