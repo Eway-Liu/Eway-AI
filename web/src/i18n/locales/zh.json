@@ -8020,5 +8020,7 @@
     "Usage is charged to the wallet first, then subscription quota.": "优先扣钱包余额，用完后扣订阅额度。",
     "Usage is charged to subscription quota only.": "只扣订阅额度。",
     "Usage is charged to the wallet only.": "只扣钱包余额。"
-  }
+  },
+  "Decrease": "减少",
+  "Increase": "增加"
 }

@@ -177,7 +177,7 @@ function PermissionResourceRow(props: PermissionResourceRowProps) {
             render={
               <button
                 type='button'
-                className='text-muted-foreground hover:text-foreground inline-flex'
+                className='text-muted-foreground hover:text-foreground focus-ring inline-flex rounded-sm'
                 aria-label={t('Details')}
               />
             }

@@ -8020,5 +8020,7 @@
     "Usage is charged to the wallet first, then subscription quota.": "まずウォレットから、不足分はサブスクリプション枠から差し引きます。",
     "Usage is charged to subscription quota only.": "サブスクリプション枠からのみ差し引きます。",
     "Usage is charged to the wallet only.": "ウォレットからのみ差し引きます。"
-  }
+  },
+  "Decrease": "減らす",
+  "Increase": "増やす"
 }

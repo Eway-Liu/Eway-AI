@@ -152,7 +152,7 @@ export function Features() {
             <div className='bg-muted rounded-2xl p-4'>
               <div className='flex items-center justify-between font-mono text-sm'>
                 <span>sk-••••••••3f9a</span>
-                <span className='size-2 rounded-full bg-emerald-500' />
+                <span className='bg-success size-2 rounded-full' />
               </div>
               <div className='bg-background mt-4 h-2 overflow-hidden rounded-full'>
                 <div className='bg-primary h-full w-[72%] rounded-full' />

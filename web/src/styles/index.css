@@ -186,6 +186,15 @@ For commercial licensing, please contact support@quantumnous.com
   max-width: 1536px;
 }
 
+/* Shared keyboard focus indicator, same ring as `Button`. */
+@utility focus-ring {
+  outline: none;
+  &:focus-visible {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 50%, transparent);
+  }
+}
+
 @utility no-scrollbar {
   /* Hide scrollbar for Chrome, Safari and Opera */
   &::-webkit-scrollbar {

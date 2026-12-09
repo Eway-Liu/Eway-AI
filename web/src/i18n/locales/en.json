@@ -8020,5 +8020,7 @@
     "Usage is charged to the wallet first, then subscription quota.": "Usage is charged to the wallet first, then subscription quota.",
     "Usage is charged to subscription quota only.": "Usage is charged to subscription quota only.",
     "Usage is charged to the wallet only.": "Usage is charged to the wallet only."
-  }
+  },
+  "Decrease": "Decrease",
+  "Increase": "Increase"
 }

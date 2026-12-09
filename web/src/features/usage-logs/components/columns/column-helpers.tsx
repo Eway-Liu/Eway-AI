@@ -140,12 +140,10 @@ export function createDurationColumn<T>(config: {
         duration.durationSec > warningThresholdSec ? 'danger' : 'success'
 
       const durationBgMap: Record<string, string> = {
-        success:
-          'border border-emerald-200/40 bg-emerald-50/35 !text-emerald-600 dark:border-emerald-900/40 dark:bg-emerald-950/15 dark:!text-emerald-400',
-        warning:
-          'border border-amber-200/45 bg-amber-50/35 !text-amber-600 dark:border-amber-900/40 dark:bg-amber-950/15 dark:!text-amber-400',
+        success: 'border border-success/40 bg-success/35 !text-success',
+        warning: 'border border-warning/45 bg-warning/35 !text-warning',
         danger:
-          'border border-rose-200/50 bg-rose-50/35 !text-red-600 dark:border-rose-900/40 dark:bg-rose-950/15 dark:!text-red-400',
+          'border border-destructive/50 bg-destructive/35 !text-destructive',
       }
 
       return (
@@ -227,11 +225,11 @@ export function createFailReasonColumn<T>(config: {
         <>
           <button
             type='button'
-            className='group flex max-w-[200px] items-center gap-1 text-left text-xs'
+            className='group focus-ring flex max-w-[200px] items-center gap-1 rounded-sm text-left text-xs'
             onClick={() => setDialogOpen(true)}
             title={cellTitle}
           >
-            <span className='truncate leading-snug text-red-600 group-hover:underline dark:text-red-400'>
+            <span className='text-destructive truncate leading-snug group-hover:underline'>
               {failReason}
             </span>
           </button>

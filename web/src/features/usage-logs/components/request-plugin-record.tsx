@@ -385,7 +385,7 @@ function ChangeLine(props: {
     detail = (
       <span
         className={cn(
-          'min-w-0 font-mono text-[11px] break-all',
+          'min-w-0 font-mono text-xs break-all',
           overridden && 'text-muted-foreground'
         )}
       >
@@ -414,7 +414,7 @@ function ChangeLine(props: {
       />
       <span
         className={cn(
-          'min-w-0 font-mono text-[11px] leading-relaxed break-all',
+          'min-w-0 font-mono text-xs leading-relaxed break-all',
           overridden && 'text-muted-foreground'
         )}
       >

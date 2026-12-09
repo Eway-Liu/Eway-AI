@@ -116,7 +116,7 @@ function LegacyAudioPreview(props: { taskId: string }) {
     <>
       <button
         type='button'
-        className='group flex items-center gap-1 text-left text-xs'
+        className='group focus-ring flex items-center gap-1 rounded-sm text-left text-xs'
         onClick={() => setOpen(true)}
       >
         <HugeiconsIcon
@@ -263,7 +263,7 @@ function TaskArtifactCard(props: { artifact: TaskArtifact }) {
             {props.artifact.key}
           </span>
           {props.artifact.mime_type ? (
-            <span className='block truncate font-mono text-[11px]'>
+            <span className='block truncate font-mono text-xs'>
               {props.artifact.mime_type}
             </span>
           ) : null}
@@ -434,7 +434,7 @@ export function TaskArtifactsCell(props: { log: TaskLog }) {
       {previewMode === 'legacy-video' ? (
         <button
           type='button'
-          className='text-foreground text-xs hover:underline'
+          className='text-foreground focus-ring rounded-sm text-xs hover:underline'
           onClick={() => setOpen(true)}
         >
           {t('Click to preview video')}

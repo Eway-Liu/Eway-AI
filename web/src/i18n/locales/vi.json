@@ -8020,5 +8020,7 @@
     "Usage is charged to the wallet first, then subscription quota.": "Trừ ví trước, rồi đến hạn mức gói đăng ký.",
     "Usage is charged to subscription quota only.": "Chỉ trừ hạn mức gói đăng ký.",
     "Usage is charged to the wallet only.": "Chỉ trừ ví."
-  }
+  },
+  "Decrease": "Giảm",
+  "Increase": "Tăng"
 }

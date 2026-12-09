@@ -86,7 +86,7 @@ export function ImageParameterFields(props: {
                   {preset?.label ?? dimensions}
                 </span>
                 {preset && size !== 'auto' && (
-                  <span className='text-[0.625rem] font-normal tabular-nums'>
+                  <span className='text-xs font-normal tabular-nums'>
                     {dimensions}
                   </span>
                 )}

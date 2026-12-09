@@ -39,7 +39,7 @@ export function RequestPluginFieldHint(props: { text?: string }) {
             <button
               type='button'
               aria-label={props.text}
-              className='text-muted-foreground hover:text-foreground inline-flex rounded-sm'
+              className='text-muted-foreground hover:text-foreground focus-ring inline-flex rounded-sm'
             />
           }
         >

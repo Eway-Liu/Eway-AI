@@ -172,11 +172,11 @@ function StatusBlock(props: { hour: HourlyGroupStatus }) {
   let statusClass = 'bg-muted'
   if (!unknown) {
     if (rate >= 90) {
-      statusClass = 'bg-emerald-500'
+      statusClass = 'bg-success'
     } else if (rate >= 70) {
-      statusClass = 'bg-amber-500'
+      statusClass = 'bg-warning'
     } else {
-      statusClass = 'bg-rose-500'
+      statusClass = 'bg-destructive'
     }
   }
   const time = BLOCK_TIME_FORMAT.format(props.hour.ts * 1000)

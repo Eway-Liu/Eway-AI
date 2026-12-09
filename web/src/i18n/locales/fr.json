@@ -8020,5 +8020,7 @@
     "Usage is charged to the wallet first, then subscription quota.": "L'usage est d'abord débité du portefeuille, puis du quota d'abonnement.",
     "Usage is charged to subscription quota only.": "L'usage est débité du quota d'abonnement uniquement.",
     "Usage is charged to the wallet only.": "L'usage est débité du portefeuille uniquement."
-  }
+  },
+  "Decrease": "Diminuer",
+  "Increase": "Augmenter"
 }

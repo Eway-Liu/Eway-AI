@@ -225,7 +225,7 @@ export function MarketShareSection(props: MarketShareSectionProps) {
       </header>
 
       <div className='px-5 pb-5'>
-        <div className='h-60 sm:h-72'>
+        <div className='h-60 sm:h-72' role='img' aria-label={t('Market Share')}>
           {themeReady && spec ? (
             <VChart
               key={`vendor-share-${resolvedTheme}-${props.period}`}
@@ -299,7 +299,7 @@ function VendorList(props: {
             <div className='text-foreground font-mono text-sm font-semibold tabular-nums'>
               {formatTokens(vendor.total_tokens)}
             </div>
-            <div className='text-muted-foreground/80 font-mono text-[11px] tabular-nums'>
+            <div className='text-muted-foreground/80 font-mono text-xs tabular-nums'>
               {formatShare(vendor.share)}
             </div>
           </div>

@@ -8020,5 +8020,7 @@
     "Usage is charged to the wallet first, then subscription quota.": "Сначала списывается кошелёк, затем квота подписки.",
     "Usage is charged to subscription quota only.": "Списывается только квота подписки.",
     "Usage is charged to the wallet only.": "Списывается только кошелёк."
-  }
+  },
+  "Decrease": "Уменьшить",
+  "Increase": "Увеличить"
 }

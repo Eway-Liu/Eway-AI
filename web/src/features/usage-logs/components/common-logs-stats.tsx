@@ -100,17 +100,17 @@ export function CommonLogsStats() {
       <StatBadge
         label={t('Deducted (selected range)')}
         value={sensitiveVisible ? formatLogQuota(stats?.quota || 0) : '••••'}
-        accent='bg-sky-500/70'
+        accent='bg-info/70'
       />
       <StatBadge
         label={t('RPM (last 60s)')}
         value={stats?.rpm || 0}
-        accent='bg-rose-500/65'
+        accent='bg-destructive/65'
       />
       <StatBadge
         label={t('TPM (last 60s)')}
         value={stats?.tpm || 0}
-        accent='bg-slate-400/70'
+        accent='bg-muted'
       />
     </div>
   )

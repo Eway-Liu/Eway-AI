@@ -170,7 +170,11 @@ export function LatencyTrendChart(props: {
   }
 
   return (
-    <div className={cn('h-64 sm:h-72', props.className)}>
+    <div
+      className={cn('h-64 sm:h-72', props.className)}
+      role='img'
+      aria-label={t('Latency')}
+    >
       {themeReady && spec && (
         <VChart
           key={`latency-${resolvedTheme}`}
@@ -298,7 +302,11 @@ export function UptimeTrendChart(props: {
   }
 
   return (
-    <div className={cn('h-56 sm:h-64', props.className)}>
+    <div
+      className={cn('h-56 sm:h-64', props.className)}
+      role='img'
+      aria-label={t('Uptime')}
+    >
       {themeReady && spec && (
         <VChart
           key={`uptime-trend-${resolvedTheme}`}
@@ -387,7 +395,11 @@ export function ThroughputBarChart(props: {
   }
 
   return (
-    <div className={cn('h-48 sm:h-56', props.className)}>
+    <div
+      className={cn('h-48 sm:h-56', props.className)}
+      role='img'
+      aria-label={t('Throughput')}
+    >
       {themeReady && spec && (
         <VChart
           key={`tput-${resolvedTheme}`}

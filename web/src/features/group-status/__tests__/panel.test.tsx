@@ -104,17 +104,11 @@ describe('group status panel', () => {
       bucket(0, 4, 4),
     ])
 
-    expect(screen.getByLabelText(/: 90\.00% success/)).toHaveClass(
-      'bg-emerald-500'
-    )
-    expect(screen.getByLabelText(/: 89\.00% success/)).toHaveClass(
-      'bg-amber-500'
-    )
-    expect(screen.getByLabelText(/: 70\.00% success/)).toHaveClass(
-      'bg-amber-500'
-    )
+    expect(screen.getByLabelText(/: 90\.00% success/)).toHaveClass('bg-success')
+    expect(screen.getByLabelText(/: 89\.00% success/)).toHaveClass('bg-warning')
+    expect(screen.getByLabelText(/: 70\.00% success/)).toHaveClass('bg-warning')
     expect(screen.getByLabelText(/: 69\.00% success/)).toHaveClass(
-      'bg-rose-500'
+      'bg-destructive'
     )
     expect(screen.getByLabelText('06:00: no samples')).toHaveClass('bg-muted')
   })
@@ -127,7 +121,7 @@ describe('group status panel', () => {
       screen.getByLabelText(
         '20:00: 100.00% success from 10 requests, 500ms average latency'
       )
-    ).toHaveClass('bg-emerald-500')
+    ).toHaveClass('bg-success')
     expect(screen.getByLabelText('06:00: no samples')).toBeInTheDocument()
     expect(screen.queryByLabelText(/UTC|2023/)).not.toBeInTheDocument()
     expect(screen.queryByText('Last 24 hours')).not.toBeInTheDocument()
