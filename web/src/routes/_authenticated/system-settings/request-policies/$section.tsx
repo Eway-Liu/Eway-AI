@@ -19,7 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { RequestPolicies } from '@/features/system-settings/request-policies'
-import { POLICY_SECTION_IDS } from '@/features/system-settings/request-policies/section-registry'
+import {
+  POLICY_NAV,
+  isSettingsAreaSection,
+} from '@/features/system-settings/section-nav'
 
 export const Route = createFileRoute(
   '/_authenticated/system-settings/request-policies/$section'
@@ -29,7 +32,7 @@ export const Route = createFileRoute(
     if (params.section === 'filtering') {
       throw redirect({ to: '/request-processing', replace: true })
     }
-    if (!(POLICY_SECTION_IDS as readonly string[]).includes(params.section)) {
+    if (!isSettingsAreaSection(POLICY_NAV, params.section)) {
       throw redirect({
         to: '/system-settings/request-policies/$section',
         params: { section: 'routing' },

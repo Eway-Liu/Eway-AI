@@ -16,36 +16,53 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import i18n from 'i18next'
+import i18n, { type BackendModule, type ResourceLanguage } from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { initReactI18next } from 'react-i18next'
 
 import { convertDetectedLanguage } from './languages'
-import en from './locales/en.json'
-import fr from './locales/fr.json'
-import ja from './locales/ja.json'
-import ru from './locales/ru.json'
-import vi from './locales/vi.json'
-import zhTW from './locales/zh-TW.json'
-import zhCN from './locales/zh.json'
 
-export const resources = {
-  en,
-  zhCN,
-  fr,
-  ru,
-  ja,
-  vi,
-  zhTW,
-} as const
+// Each locale is its own async chunk: a visitor downloads only the language
+// in use instead of all seven (several MB) inside the main bundle.
+const LOCALE_LOADERS: Record<
+  string,
+  () => Promise<{ default: { translation: ResourceLanguage } }>
+> = {
+  en: () => import('./locales/en.json'),
+  zhCN: () => import('./locales/zh.json'),
+  fr: () => import('./locales/fr.json'),
+  ru: () => import('./locales/ru.json'),
+  ja: () => import('./locales/ja.json'),
+  vi: () => import('./locales/vi.json'),
+  zhTW: () => import('./locales/zh-TW.json'),
+}
 
-i18n
+const SUPPORTED_LANGUAGES = Object.keys(LOCALE_LOADERS)
+
+const localeBackend: BackendModule = {
+  type: 'backend',
+  init: () => {},
+  // A two-argument read may return a promise; i18next resolves it itself.
+  read: async (language: string, _namespace: string) => {
+    const load = LOCALE_LOADERS[language]
+    if (!load) return {}
+    const module = await load()
+    return module.default.translation
+  },
+}
+
+/** Resolves once the active language's translations are loaded. */
+export const i18nReady = i18n
+  .use(localeBackend)
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
-    resources,
-    fallbackLng: 'en',
-    supportedLngs: ['en', 'zhCN', 'fr', 'ru', 'ja', 'vi', 'zhTW'],
+    // Every locale file carries every key (`bun run i18n:sync`), so a
+    // supported language needs no fallback download; an unsupported detected
+    // language falls back to Simplified Chinese, the site's default.
+    fallbackLng: (code) =>
+      code && SUPPORTED_LANGUAGES.includes(code) ? [] : ['zhCN'],
+    supportedLngs: SUPPORTED_LANGUAGES,
     load: 'currentOnly',
     nsSeparator: false, // Allow literal colons in keys (e.g., URLs, labels)
     debug: import.meta.env.DEV,

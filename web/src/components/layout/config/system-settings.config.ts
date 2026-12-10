@@ -28,14 +28,17 @@ import {
   Wrench,
 } from 'lucide-react'
 
-import { getAuthSectionNavItems } from '@/features/system-settings/auth/section-registry.tsx'
-import { getBillingSectionNavItems } from '@/features/system-settings/billing/section-registry.tsx'
-import { getContentSectionNavItems } from '@/features/system-settings/content/section-registry.tsx'
-import { getModelsSectionNavItems } from '@/features/system-settings/models/section-registry.tsx'
-import { getOperationsSectionNavItems } from '@/features/system-settings/operations/section-registry.tsx'
-import { getPolicySectionNavItems } from '@/features/system-settings/request-policies/section-registry'
-import { getSecuritySectionNavItems } from '@/features/system-settings/security/section-registry.tsx'
-import { getSiteSectionNavItems } from '@/features/system-settings/site/section-registry.tsx'
+import {
+  AUTH_NAV,
+  BILLING_NAV,
+  CONTENT_NAV,
+  getSettingsAreaNavItems,
+  MODELS_NAV,
+  OPERATIONS_NAV,
+  POLICY_NAV,
+  SECURITY_NAV,
+  SITE_NAV,
+} from '@/features/system-settings/section-nav'
 
 import type { NavGroup, SidebarBadges, SidebarView } from '../types'
 
@@ -58,45 +61,45 @@ function getSystemSettingsNavGroups(
         {
           title: t('Site & Branding'),
           icon: Settings,
-          items: getSiteSectionNavItems(t),
+          items: getSettingsAreaNavItems(SITE_NAV, t),
         },
         {
           title: t('Authentication'),
           icon: Shield,
-          items: getAuthSectionNavItems(t),
+          items: getSettingsAreaNavItems(AUTH_NAV, t),
         },
         {
           title: t('Billing & Payment'),
           icon: CreditCard,
           badge: badges.modelPricing,
-          items: getBillingSectionNavItems(t, {
+          items: getSettingsAreaNavItems(BILLING_NAV, t, {
             'model-pricing': badges.modelPricing,
           }),
         },
         {
           title: t('Models'),
           icon: Box,
-          items: getModelsSectionNavItems(t),
+          items: getSettingsAreaNavItems(MODELS_NAV, t),
         },
         {
           title: t('Request policies'),
           icon: Route,
-          items: getPolicySectionNavItems(t),
+          items: getSettingsAreaNavItems(POLICY_NAV, t),
         },
         {
           title: t('Security & Limits'),
           icon: ShieldAlert,
-          items: getSecuritySectionNavItems(t),
+          items: getSettingsAreaNavItems(SECURITY_NAV, t),
         },
         {
           title: t('Console Content'),
           icon: Layout,
-          items: getContentSectionNavItems(t),
+          items: getSettingsAreaNavItems(CONTENT_NAV, t),
         },
         {
           title: t('Operations'),
           icon: Wrench,
-          items: getOperationsSectionNavItems(t),
+          items: getSettingsAreaNavItems(OPERATIONS_NAV, t),
         },
       ],
     },

@@ -18,11 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { SecuritySettings } from '@/features/system-settings/security'
 import {
-  SECURITY_DEFAULT_SECTION,
-  SECURITY_SECTION_IDS,
-} from '@/features/system-settings/security/section-registry.tsx'
+  SECURITY_NAV,
+  isSettingsAreaSection,
+} from '@/features/system-settings/section-nav'
+import { SecuritySettings } from '@/features/system-settings/security'
 
 export const Route = createFileRoute(
   '/_authenticated/system-settings/security/$section'
@@ -32,11 +32,10 @@ export const Route = createFileRoute(
     if (params.section === 'sensitive-words') {
       throw redirect({ to: '/request-processing', replace: true })
     }
-    const validSections = SECURITY_SECTION_IDS as unknown as string[]
-    if (!validSections.includes(params.section)) {
+    if (!isSettingsAreaSection(SECURITY_NAV, params.section)) {
       throw redirect({
         to: '/system-settings/security/$section',
-        params: { section: SECURITY_DEFAULT_SECTION },
+        params: { section: SECURITY_NAV.defaultSection },
       })
     }
   },

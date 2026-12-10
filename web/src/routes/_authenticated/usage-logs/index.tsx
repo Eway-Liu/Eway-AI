@@ -18,10 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { USAGE_LOGS_DEFAULT_SECTION } from '@/features/usage-logs/section-registry'
-
 export const Route = createFileRoute('/_authenticated/usage-logs/')({
-  beforeLoad: () => {
+  beforeLoad: async () => {
+    const { USAGE_LOGS_DEFAULT_SECTION } =
+      await import('@/features/usage-logs/section-registry')
     throw redirect({
       to: '/usage-logs/$section',
       params: { section: USAGE_LOGS_DEFAULT_SECTION },

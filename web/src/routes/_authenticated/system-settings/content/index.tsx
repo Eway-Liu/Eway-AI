@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { CONTENT_DEFAULT_SECTION } from '@/features/system-settings/content/section-registry.tsx'
+import { CONTENT_NAV } from '@/features/system-settings/section-nav'
 
 export const Route = createFileRoute(
   '/_authenticated/system-settings/content/'
@@ -26,7 +26,7 @@ export const Route = createFileRoute(
   beforeLoad: () => {
     throw redirect({
       to: '/system-settings/content/$section',
-      params: { section: CONTENT_DEFAULT_SECTION },
+      params: { section: CONTENT_NAV.defaultSection },
     })
   },
 })

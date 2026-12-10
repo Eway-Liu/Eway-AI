@@ -16,8 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { HtmlContent, type HtmlContentVariant } from '@/components/html-content'
-import { Markdown } from '@/components/ui/markdown'
+import { lazy, Suspense } from 'react'
+
+import type { HtmlContentVariant } from '@/components/html-content'
+
+// The renderers bring markdown, KaTeX and DOMPurify (hundreds of KB). Rich
+// content appears in the app shell (notifications), so load them on first use
+// instead of with every page.
+const HtmlContent = lazy(() =>
+  import('@/components/html-content').then((module) => ({
+    default: module.HtmlContent,
+  }))
+)
+const Markdown = lazy(() =>
+  import('@/components/ui/markdown').then((module) => ({
+    default: module.Markdown,
+  }))
+)
 
 type RichContentMode = 'markdown' | 'html'
 
@@ -32,17 +47,21 @@ interface RichContentProps {
 export function RichContent(props: RichContentProps) {
   if (props.mode === 'html') {
     return (
-      <HtmlContent
-        content={props.content}
-        className={props.className}
-        variant={props.htmlVariant}
-      />
+      <Suspense fallback={null}>
+        <HtmlContent
+          content={props.content}
+          className={props.className}
+          variant={props.htmlVariant}
+        />
+      </Suspense>
     )
   }
 
   return (
-    <Markdown breaks={props.breaks} className={props.className}>
-      {props.content}
-    </Markdown>
+    <Suspense fallback={null}>
+      <Markdown breaks={props.breaks} className={props.className}>
+        {props.content}
+      </Markdown>
+    </Suspense>
   )
 }

@@ -20,9 +20,9 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { ModelSettings } from '@/features/system-settings/models'
 import {
-  MODELS_DEFAULT_SECTION,
-  MODELS_SECTION_IDS,
-} from '@/features/system-settings/models/section-registry.tsx'
+  MODELS_NAV,
+  isSettingsAreaSection,
+} from '@/features/system-settings/section-nav'
 
 export const Route = createFileRoute(
   '/_authenticated/system-settings/models/$section'
@@ -42,11 +42,10 @@ export const Route = createFileRoute(
         replace: true,
       })
     }
-    const validSections = MODELS_SECTION_IDS as unknown as string[]
-    if (!validSections.includes(params.section)) {
+    if (!isSettingsAreaSection(MODELS_NAV, params.section)) {
       throw redirect({
         to: '/system-settings/models/$section',
-        params: { section: MODELS_DEFAULT_SECTION },
+        params: { section: MODELS_NAV.defaultSection },
       })
     }
   },

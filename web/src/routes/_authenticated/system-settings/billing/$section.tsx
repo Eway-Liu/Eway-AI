@@ -20,19 +20,18 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { BillingSettings } from '@/features/system-settings/billing'
 import {
-  BILLING_DEFAULT_SECTION,
-  BILLING_SECTION_IDS,
-} from '@/features/system-settings/billing/section-registry.tsx'
+  BILLING_NAV,
+  isSettingsAreaSection,
+} from '@/features/system-settings/section-nav'
 
 export const Route = createFileRoute(
   '/_authenticated/system-settings/billing/$section'
 )({
   beforeLoad: ({ params }) => {
-    const validSections = BILLING_SECTION_IDS as unknown as string[]
-    if (!validSections.includes(params.section)) {
+    if (!isSettingsAreaSection(BILLING_NAV, params.section)) {
       throw redirect({
         to: '/system-settings/billing/$section',
-        params: { section: BILLING_DEFAULT_SECTION },
+        params: { section: BILLING_NAV.defaultSection },
       })
     }
   },

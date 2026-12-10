@@ -21,16 +21,18 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Route } from '@/routes/_authenticated/dashboard/$section'
 import { useAuthStore } from '@/stores/auth-store'
 
-type SectionBeforeLoad = (context: { params: { section: string } }) => void
+type SectionBeforeLoad = (context: {
+  params: { section: string }
+}) => Promise<void>
 const beforeLoad = Route.options.beforeLoad as unknown as SectionBeforeLoad
 
 function signInAs(role: number) {
   useAuthStore.getState().auth.setUser({ id: 1, username: 'someone', role })
 }
 
-function redirectTarget(section: string) {
+async function redirectTarget(section: string) {
   try {
-    beforeLoad({ params: { section } })
+    await beforeLoad({ params: { section } })
     return null
   } catch (error) {
     return (error as { options?: { params?: { section?: string } } }).options
@@ -43,18 +45,18 @@ afterEach(() => {
 })
 
 describe('user analytics route', () => {
-  it('sends a regular user who opens it back to the overview', () => {
+  it('sends a regular user who opens it back to the overview', async () => {
     signInAs(1)
-    expect(redirectTarget('users')).toBe('overview')
+    expect(await redirectTarget('users')).toBe('overview')
   })
 
-  it('opens for an administrator', () => {
+  it('opens for an administrator', async () => {
     signInAs(10)
-    expect(redirectTarget('users')).toBeNull()
+    expect(await redirectTarget('users')).toBeNull()
   })
 
-  it('sends the retired model analytics address to the overview', () => {
+  it('sends the retired model analytics address to the overview', async () => {
     signInAs(10)
-    expect(redirectTarget('models')).toBe('overview')
+    expect(await redirectTarget('models')).toBe('overview')
   })
 })
