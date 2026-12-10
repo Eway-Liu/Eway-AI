@@ -249,6 +249,14 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			require.Len(t, allowed.Groups, 1)
 			assert.Equal(t, "internal", allowed.Groups[0].Group)
 
+			// Group status lists only groups that still have an enabled channel.
+			status := modelSquareData[perfmetrics.GroupStatusResult](t, GetGroupStatus, "/api/group-status", "")
+			require.Len(t, status.Groups, 1)
+			assert.Equal(t, "default", status.Groups[0].Group)
+			require.NoError(t, db.Model(&model.Ability{}).Where(map[string]any{"group": "default"}).Update("enabled", false).Error)
+			assert.Empty(t, modelSquareData[perfmetrics.GroupStatusResult](t, GetGroupStatus, "/api/group-status", "").Groups)
+			require.NoError(t, db.Model(&model.Ability{}).Where(map[string]any{"group": "default"}).Update("enabled", true).Error)
+
 			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{}`))
 			assert.Empty(t, modelSquareData[[]model.Pricing](t, GetPricing, "/api/pricing", ""))
 			assert.Empty(t, modelSquareData[perfmetrics.QueryResult](t, GetPerfMetrics, detailPath, "").Groups)

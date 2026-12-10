@@ -115,7 +115,8 @@ func GetGroupStatus(c *gin.Context) {
 	// resolve to, so it never has history of its own.
 	groups := make([]string, 0, len(usableGroups))
 	for group := range usableGroups {
-		if _, ok := activeGroups[group]; ok && group != "auto" {
+		// A group without an enabled channel cannot serve requests; hide its history.
+		if _, ok := activeGroups[group]; ok && group != "auto" && len(model.GetGroupEnabledModels(group)) > 0 {
 			groups = append(groups, group)
 		}
 	}
