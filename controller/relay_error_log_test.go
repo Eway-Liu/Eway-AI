@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -96,4 +98,64 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 	for _, key := range []string{"channel_id", "channel_name", "channel_type"} {
 		assert.NotContains(t, userOther, key)
 	}
+}
+
+// A channel test the upstream rejects writes an error log under the Model test
+// token, because only a successful test writes a consume log.
+func TestFailedChannelTestRecordsErrorLog(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	previousDB, previousLogDB := model.DB, model.LOG_DB
+	previousRedisEnabled := common.RedisEnabled
+	previousMainDatabaseType, previousLogDatabaseType := common.MainDatabaseType(), common.LogDatabaseType()
+	previousErrorLogEnabled := constant.ErrorLogEnabled
+
+	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := database.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	require.NoError(t, database.AutoMigrate(&model.User{}, &model.Log{}, &model.Channel{}, &model.Ability{}))
+	model.DB, model.LOG_DB = database, database
+	common.RedisEnabled = false
+	common.SetDatabaseTypes(common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
+	constant.ErrorLogEnabled = true
+	t.Cleanup(func() {
+		model.DB, model.LOG_DB = previousDB, previousLogDB
+		common.RedisEnabled = previousRedisEnabled
+		common.SetDatabaseTypes(previousMainDatabaseType, previousLogDatabaseType)
+		constant.ErrorLogEnabled = previousErrorLogEnabled
+		require.NoError(t, sqlDB.Close())
+	})
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":{"message":"No available accounts","type":"api_error"}}`))
+	}))
+	t.Cleanup(upstream.Close)
+
+	require.NoError(t, database.Create(&model.User{Id: 1, Username: "root", Group: "default", Role: common.RoleRootUser, Status: common.UserStatusEnabled}).Error)
+	baseURL := upstream.URL
+	testModel := "gpt-test"
+	originalPrices := ratio_setting.ModelPrice2JSONString()
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"gpt-test":0.01}`))
+	t.Cleanup(func() { require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(originalPrices)) })
+	channel := &model.Channel{Id: 13, Type: constant.ChannelTypeOpenAI, Name: "CC", Key: "sk-test", Status: common.ChannelStatusEnabled,
+		BaseURL: &baseURL, Models: testModel, Group: "CC", TestModel: &testModel}
+	require.NoError(t, database.Create(channel).Error)
+
+	summary := testChannelForHealthCheck(context.Background(), channel, 1, false, int64(time.Minute/time.Millisecond))
+	assert.Equal(t, 1, summary.Failed)
+
+	var logs []model.Log
+	require.NoError(t, database.Find(&logs).Error)
+	require.Len(t, logs, 1)
+	assert.Equal(t, model.LogTypeError, logs[0].Type)
+	assert.Equal(t, "Model test", logs[0].TokenName)
+	assert.Equal(t, channel.Id, logs[0].ChannelId)
+	assert.Equal(t, testModel, logs[0].ModelName)
+	assert.Contains(t, logs[0].Content, "No available accounts")
+	other, err := common.StrToMap(logs[0].Other)
+	require.NoError(t, err)
+	assert.Equal(t, float64(http.StatusServiceUnavailable), other["status_code"])
 }

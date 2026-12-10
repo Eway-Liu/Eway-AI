@@ -208,6 +208,8 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	}
 	cache.WriteContext(c)
 	c.Set("id", testUserID)
+	c.Set("token_name", "Model test")
+	common.SetContextKey(c, constant.ContextKeyRequestStartTime, tik)
 
 	//c.Request.Header.Set("Authorization", "Bearer "+channel.Key)
 	c.Request.Header.Set("Content-Type", "application/json")
@@ -580,6 +582,19 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	}
 }
 
+// recordChannelTestOutcome reports a channel test that reached the upstream:
+// a performance sample for the groups the channel serves, and an error log
+// when it failed, since only a successful test writes a consume log.
+func recordChannelTestOutcome(ctx context.Context, channel *model.Channel, result testResult) {
+	if result.upstreamInfo == nil {
+		return
+	}
+	perfmetrics.RecordChannelTest(ctx, channel, result.upstreamInfo, result.newAPIError)
+	if result.newAPIError != nil && result.context != nil {
+		service.RecordRelayErrorLog(result.context, channel.Id, result.newAPIError, result.upstreamInfo)
+	}
+}
+
 func attachTestBillingRequestInput(info *relaycommon.RelayInfo, request dto.Request) error {
 	if info == nil {
 		return nil
@@ -932,7 +947,7 @@ func TestChannel(c *gin.Context) {
 		requestCtx = c.Request.Context()
 	}
 	result := testChannel(requestCtx, channel, testUserID, testModel, endpointType, isStream)
-	perfmetrics.RecordChannelTest(requestCtx, channel, result.upstreamInfo, result.newAPIError)
+	recordChannelTestOutcome(requestCtx, channel, result)
 	if result.localErr != nil {
 		resp := gin.H{
 			"success": false,
@@ -984,7 +999,7 @@ func testChannelForHealthCheck(ctx context.Context, channel *model.Channel, test
 	if ctx.Err() != nil {
 		return summary
 	}
-	perfmetrics.RecordChannelTest(ctx, channel, result.upstreamInfo, result.newAPIError)
+	recordChannelTestOutcome(ctx, channel, result)
 
 	summary.Tested++
 
