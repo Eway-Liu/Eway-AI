@@ -47,6 +47,19 @@ func GetGroupEnabledModels(group string) []string {
 	return models
 }
 
+// GroupHasServingChannel reports whether the group has a channel that an
+// administrator has not disabled by hand. An automatically disabled channel
+// still counts, because a health check can enable it again.
+func GroupHasServingChannel(group string) (bool, error) {
+	var ability Ability
+	result := DB.Select("channel_id").
+		Where(map[string]any{"group": group}).
+		Where("channel_id IN (?)", DB.Model(&Channel{}).Select("id").Where("status <> ?", common.ChannelStatusManuallyDisabled)).
+		Limit(1).
+		Find(&ability)
+	return result.RowsAffected > 0, result.Error
+}
+
 // IsModelConfiguredForGroups checks enabled and disabled channel abilities for
 // the requested model and its routing name.
 func IsModelConfiguredForGroups(groups []string, modelName string) (bool, error) {

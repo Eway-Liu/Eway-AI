@@ -115,8 +115,17 @@ func GetGroupStatus(c *gin.Context) {
 	// resolve to, so it never has history of its own.
 	groups := make([]string, 0, len(usableGroups))
 	for group := range usableGroups {
-		// A group without an enabled channel cannot serve requests; hide its history.
-		if _, ok := activeGroups[group]; ok && group != "auto" && len(model.GetGroupEnabledModels(group)) > 0 {
+		if _, ok := activeGroups[group]; !ok || group == "auto" {
+			continue
+		}
+		// Hide a group only when every channel in it was disabled by hand;
+		// channels the health check disabled may come back on their own.
+		serving, err := model.GroupHasServingChannel(group)
+		if err != nil {
+			common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to retrieve performance statistics"))
+			return
+		}
+		if serving {
 			groups = append(groups, group)
 		}
 	}

@@ -249,13 +249,21 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			require.Len(t, allowed.Groups, 1)
 			assert.Equal(t, "internal", allowed.Groups[0].Group)
 
-			// Group status lists only groups that still have an enabled channel.
+			// Group status hides a group only when its channels were disabled by
+			// hand; a channel the health check disabled keeps the group listed.
+			require.NoError(t, db.Create(&model.Channel{Id: 1, Name: "shared", Key: "k", Status: common.ChannelStatusEnabled}).Error)
 			status := modelSquareData[perfmetrics.GroupStatusResult](t, GetGroupStatus, "/api/group-status", "")
 			require.Len(t, status.Groups, 1)
 			assert.Equal(t, "default", status.Groups[0].Group)
-			require.NoError(t, db.Model(&model.Ability{}).Where(map[string]any{"group": "default"}).Update("enabled", false).Error)
-			assert.Empty(t, modelSquareData[perfmetrics.GroupStatusResult](t, GetGroupStatus, "/api/group-status", "").Groups)
-			require.NoError(t, db.Model(&model.Ability{}).Where(map[string]any{"group": "default"}).Update("enabled", true).Error)
+			for _, step := range []struct{ status, groups int }{
+				{common.ChannelStatusAutoDisabled, 1},
+				{common.ChannelStatusManuallyDisabled, 0},
+				{common.ChannelStatusEnabled, 1},
+			} {
+				require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", 1).Update("status", step.status).Error)
+				require.NoError(t, db.Model(&model.Ability{}).Where("channel_id = ?", 1).Update("enabled", step.status == common.ChannelStatusEnabled).Error)
+				assert.Len(t, modelSquareData[perfmetrics.GroupStatusResult](t, GetGroupStatus, "/api/group-status", "").Groups, step.groups, "status %d", step.status)
+			}
 
 			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{}`))
 			assert.Empty(t, modelSquareData[[]model.Pricing](t, GetPricing, "/api/pricing", ""))

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -36,12 +37,41 @@ func Init() {
 // RecordRelayResult samples one finished relay exactly once, at the request
 // boundary, regardless of how many channel attempts it took.
 func RecordRelayResult(ctx context.Context, info *relaycommon.RelayInfo, apiErr *types.NewAPIError) {
-	if info == nil {
+	if sample, ok := relaySample(ctx, info, apiErr); ok {
+		Record(sample)
+	}
+}
+
+// RecordChannelTest samples one channel test that reached the upstream. The
+// test runs under the tester's own group, which says nothing about the
+// channel, so the sample goes to every group the channel serves the tested
+// model in instead. A model the channel does not list serves no group.
+func RecordChannelTest(ctx context.Context, channel *model.Channel, info *relaycommon.RelayInfo, apiErr *types.NewAPIError) {
+	if channel == nil || info == nil || !slices.Contains(channel.GetModels(), info.OriginModelName) {
 		return
+	}
+	sample, ok := relaySample(ctx, info, apiErr)
+	if !ok {
+		return
+	}
+	for _, group := range channel.GetGroups() {
+		if group == "" {
+			continue
+		}
+		sample.Group = group
+		Record(sample)
+	}
+}
+
+// relaySample turns one finished relay into a health sample; false means the
+// outcome is not a health signal.
+func relaySample(ctx context.Context, info *relaycommon.RelayInfo, apiErr *types.NewAPIError) (Sample, bool) {
+	if info == nil {
+		return Sample{}, false
 	}
 	outcome := ClassifyRelayOutcome(ctx, info, apiErr)
 	if outcome == OutcomeIgnored {
-		return
+		return Sample{}, false
 	}
 	now := time.Now()
 	hasTtft := info.IsStream && info.HasSendResponse()
@@ -57,7 +87,7 @@ func RecordRelayResult(ctx context.Context, info *relaycommon.RelayInfo, apiErr 
 	if generationMs <= 0 {
 		generationMs = latencyMs
 	}
-	Record(Sample{
+	return Sample{
 		Model:        info.OriginModelName,
 		Group:        info.UsingGroup,
 		LatencyMs:    latencyMs,
@@ -66,7 +96,7 @@ func RecordRelayResult(ctx context.Context, info *relaycommon.RelayInfo, apiErr 
 		Success:      outcome == OutcomeSuccess,
 		OutputTokens: info.PerformanceOutputTokens,
 		GenerationMs: generationMs,
-	})
+	}, true
 }
 
 // RecordTaskResult samples one async task exactly once, at its terminal

@@ -3,6 +3,7 @@ package perfmetrics
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
@@ -196,6 +197,31 @@ func TestRecordImmediateTaskResultSamplesSuccessOnly(t *testing.T) {
 		outputTokens:   4096,
 		generationMs:   got.totalLatencyMs,
 	}, got)
+}
+
+// Channel tests run under the tester's group, so samples go to the groups the
+// channel serves; unlisted models and ignored outcomes record nothing.
+func TestRecordChannelTestSamplesChannelGroups(t *testing.T) {
+	hotBuckets.Clear()
+	t.Cleanup(func() { hotBuckets.Clear() })
+	channel := &model.Channel{Group: "vip, default", Models: "chat-model"}
+	start := time.Now().Add(-time.Second)
+	ok := &relaycommon.RelayInfo{OriginModelName: "chat-model", UsingGroup: "tester", StartTime: start, PerformanceOutputTokens: 10}
+	RecordChannelTest(context.Background(), channel, ok, nil)
+	failed := &relaycommon.RelayInfo{OriginModelName: "chat-model", UsingGroup: "tester", StartTime: start}
+	RecordChannelTest(context.Background(), channel, failed, types.NewOpenAIError(errors.New("boom"), types.ErrorCodeBadResponse, http.StatusInternalServerError))
+	RecordChannelTest(context.Background(), channel, failed, types.NewOpenAIError(errors.New("bad"), types.ErrorCodeBadResponse, http.StatusBadRequest))
+	RecordChannelTest(context.Background(), channel, &relaycommon.RelayInfo{OriginModelName: "gpt-4o-mini", StartTime: start}, nil)
+	RecordChannelTest(context.Background(), channel, nil, nil)
+
+	merged := mergedHotBuckets()
+	require.Len(t, merged, 2)
+	for _, group := range []string{"vip", "default"} {
+		got := merged[bucketKey{model: "chat-model", group: group}]
+		assert.Equal(t, int64(2), got.requestCount, group)
+		assert.Equal(t, int64(1), got.successCount, group)
+		assert.Equal(t, int64(10), got.outputTokens, group)
+	}
 }
 
 func mergedHotBuckets() map[bucketKey]counters {
