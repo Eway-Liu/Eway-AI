@@ -117,17 +117,20 @@ func GetPerfMetricsSummaryBucketsAll(startTs int64, endTs int64, groups []string
 }
 
 type PerfMetricGroupBucket struct {
-	GroupName      string `json:"group_name"`
-	BucketTs       int64  `json:"bucket_ts"`
-	RequestCount   int64  `json:"request_count"`
-	SuccessCount   int64  `json:"success_count"`
-	TotalLatencyMs int64  `json:"total_latency_ms"`
+	GroupName    string `json:"group_name"`
+	BucketTs     int64  `json:"bucket_ts"`
+	RequestCount int64  `json:"request_count"`
+	SuccessCount int64  `json:"success_count"`
+	TtftSumMs    int64  `json:"ttft_sum_ms"`
+	TtftCount    int64  `json:"ttft_count"`
+	OutputTokens int64  `json:"output_tokens"`
+	GenerationMs int64  `json:"generation_ms"`
 }
 
 func GetPerfMetricGroupBuckets(startTs int64, endTs int64, groups []string) ([]PerfMetricGroupBucket, error) {
 	var buckets []PerfMetricGroupBucket
 	query := DB.Model(&PerfMetric{}).
-		Select(commonGroupCol+" AS group_name, bucket_ts, SUM(request_count) AS request_count, SUM(success_count) AS success_count, SUM(total_latency_ms) AS total_latency_ms").
+		Select(commonGroupCol+" AS group_name, bucket_ts, SUM(request_count) AS request_count, SUM(success_count) AS success_count, SUM(ttft_sum_ms) AS ttft_sum_ms, SUM(ttft_count) AS ttft_count, SUM(output_tokens) AS output_tokens, SUM(generation_ms) AS generation_ms").
 		Where("bucket_ts >= ? AND bucket_ts <= ?", startTs, endTs)
 	if groups != nil {
 		if len(groups) == 0 {

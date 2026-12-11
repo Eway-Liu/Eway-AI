@@ -90,7 +90,8 @@ type GroupStatusPoint struct {
 	RequestCount int64   `json:"request_count"`
 	SuccessCount int64   `json:"success_count"`
 	SuccessRate  float64 `json:"success_rate"`
-	AvgLatencyMs int64   `json:"avg_latency_ms"`
+	AvgTtftMs    int64   `json:"avg_ttft_ms"`
+	AvgTps       float64 `json:"avg_tps"`
 }
 
 type GroupStatus struct {
@@ -98,7 +99,8 @@ type GroupStatus struct {
 	RequestCount int64              `json:"request_count"`
 	SuccessCount int64              `json:"success_count"`
 	SuccessRate  *float64           `json:"success_rate"`
-	AvgLatencyMs int64              `json:"avg_latency_ms"`
+	AvgTtftMs    int64              `json:"avg_ttft_ms"`
+	AvgTps       float64            `json:"avg_tps"`
 	Series       []GroupStatusPoint `json:"series"`
 }
 

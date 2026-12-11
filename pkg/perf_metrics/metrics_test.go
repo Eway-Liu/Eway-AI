@@ -116,9 +116,9 @@ func TestHourlySuccessSeriesWeightsSmallerBuckets(t *testing.T) {
 
 func TestGroupStatusAggregatesRequestsAcrossModels(t *testing.T) {
 	got := buildGroupStatusResult(map[bucketKey]counters{
-		{model: "model-a", group: "standard", bucketTs: 3600}: {requestCount: 100, successCount: 99, totalLatencyMs: 100000},
-		{model: "model-b", group: "standard", bucketTs: 3600}: {requestCount: 1, totalLatencyMs: 1000},
-		{model: "model-a", group: "premium", bucketTs: 3600}:  {requestCount: 10, successCount: 10, totalLatencyMs: 5000},
+		{model: "model-a", group: "standard", bucketTs: 3600}: {requestCount: 100, successCount: 99, ttftSumMs: 30000, ttftCount: 100, outputTokens: 1000, generationMs: 50000},
+		{model: "model-b", group: "standard", bucketTs: 3900}: {requestCount: 1, ttftSumMs: 4000, ttftCount: 1},
+		{model: "model-a", group: "premium", bucketTs: 3600}:  {requestCount: 10, successCount: 10, outputTokens: 500, generationMs: 10000},
 	}, []string{"premium", "standard", "empty"}, 0, 7200)
 
 	require.Len(t, got.Groups, 3)
@@ -128,12 +128,17 @@ func TestGroupStatusAggregatesRequestsAcrossModels(t *testing.T) {
 	assert.Equal(t, "standard", got.Groups[2].Group)
 	assert.Equal(t, int64(101), got.Groups[2].RequestCount)
 	assert.Equal(t, 98.02, *got.Groups[2].SuccessRate)
-	// Average latency weighs every request, across models, in the hour and the window.
-	assert.Equal(t, int64(500), got.Groups[1].AvgLatencyMs)
-	assert.Equal(t, int64(1000), got.Groups[2].AvgLatencyMs)
-	assert.Equal(t, int64(1000), got.Groups[2].Series[0].AvgLatencyMs)
+	// TTFT weighs only streamed samples and TPS only generation time, across
+	// models and sub-hour buckets, in the hour and the window.
+	assert.Equal(t, int64(0), got.Groups[1].AvgTtftMs)
+	assert.Equal(t, 50.0, got.Groups[1].AvgTps)
+	assert.Equal(t, int64(336), got.Groups[2].AvgTtftMs)
+	assert.Equal(t, 20.0, got.Groups[2].AvgTps)
+	require.Len(t, got.Groups[2].Series, 1)
+	assert.Equal(t, GroupStatusPoint{Ts: 3600, RequestCount: 101, SuccessCount: 99, SuccessRate: 99.0 / 101 * 100, AvgTtftMs: 336, AvgTps: 20}, got.Groups[2].Series[0])
 	assert.Nil(t, got.Groups[0].SuccessRate)
-	assert.Zero(t, got.Groups[0].AvgLatencyMs)
+	assert.Zero(t, got.Groups[0].AvgTtftMs)
+	assert.Zero(t, got.Groups[0].AvgTps)
 	assert.Empty(t, got.Groups[0].Series)
 }
 
@@ -302,12 +307,14 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			assert.Equal(t, "a", groupStatus.Groups[0].Group)
 			assert.Equal(t, int64(100), groupStatus.Groups[0].RequestCount)
 			assert.Equal(t, 100.0, *groupStatus.Groups[0].SuccessRate)
-			assert.Equal(t, int64(1000), groupStatus.Groups[0].AvgLatencyMs)
-			assert.Equal(t, int64(1000), groupStatus.Groups[0].Series[0].AvgLatencyMs)
+			assert.Equal(t, int64(100), groupStatus.Groups[0].AvgTtftMs)
+			assert.Equal(t, 5.0, groupStatus.Groups[0].AvgTps)
+			assert.Equal(t, int64(100), groupStatus.Groups[0].Series[0].AvgTtftMs)
 			assert.Equal(t, "b", groupStatus.Groups[1].Group)
 			assert.Equal(t, int64(1), groupStatus.Groups[1].RequestCount)
 			assert.Equal(t, 0.0, *groupStatus.Groups[1].SuccessRate)
-			assert.Equal(t, int64(2000), groupStatus.Groups[1].AvgLatencyMs)
+			assert.Zero(t, groupStatus.Groups[1].AvgTtftMs)
+			assert.Zero(t, groupStatus.Groups[1].AvgTps)
 			before, err := Query(QueryParams{Model: "test-model", Hours: 24, AllowedGroups: groups})
 			require.NoError(t, err)
 			require.NotNil(t, before.Summary)

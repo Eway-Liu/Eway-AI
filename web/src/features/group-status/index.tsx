@@ -11,7 +11,10 @@ import type {
   GroupStatusGroup,
   HourlyGroupStatus,
 } from '@/features/group-status/types'
-import { formatLatency } from '@/features/performance-metrics/lib/format'
+import {
+  formatLatency,
+  formatThroughput,
+} from '@/features/performance-metrics/lib/format'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
@@ -20,8 +23,8 @@ const MIN_HOUR_REQUEST_COUNT = 5
 const HISTORY_HOURS = 24
 // Narrow containers put the hourly blocks on their own line under the numbers.
 const GROUP_STATUS_GRID =
-  'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2 @min-[44rem]:grid-cols-[minmax(7rem,1fr)_minmax(16rem,2.6fr)_5.5rem_5.5rem]'
-const BLOCKS_CELL = 'col-span-3 @min-[44rem]:col-span-1 @min-[44rem]:order-none'
+  'grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-4 gap-y-2 @min-[48rem]:grid-cols-[minmax(7rem,1fr)_minmax(16rem,2.6fr)_5.5rem_5.5rem_5.5rem]'
+const BLOCKS_CELL = 'col-span-4 @min-[48rem]:col-span-1 @min-[48rem]:order-none'
 // Block times are read in China Standard Time (UTC+8) as a 24-hour clock.
 const BLOCK_TIME_FORMAT = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Shanghai',
@@ -101,13 +104,14 @@ export function GroupStatusPanel() {
         <div
           className={cn(
             GROUP_STATUS_GRID,
-            'text-muted-foreground hidden border-b py-2 text-xs @min-[44rem]:grid'
+            'text-muted-foreground hidden border-b py-2 text-xs @min-[48rem]:grid'
           )}
         >
           <span>{t('Group')}</span>
           <span>{t('Hourly request success')}</span>
           <span className='text-right'>{t('Success rate')}</span>
-          <span className='text-right'>{t('Average latency')}</span>
+          <span className='text-right'>{t('Avg TTFT')}</span>
+          <span className='text-right'>{t('Avg TPS')}</span>
         </div>
         {content}
       </div>
@@ -156,9 +160,15 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
       </span>
       <span
         className='text-muted-foreground text-right text-sm tabular-nums'
-        title={t('Average latency')}
+        title={t('Avg TTFT')}
       >
-        {insufficientSample ? '—' : formatLatency(props.group.avg_latency_ms)}
+        {insufficientSample ? '—' : formatLatency(props.group.avg_ttft_ms)}
+      </span>
+      <span
+        className='text-muted-foreground text-right text-sm tabular-nums'
+        title={t('Avg TPS')}
+      >
+        {insufficientSample ? '—' : formatThroughput(props.group.avg_tps)}
       </span>
     </div>
   )
@@ -182,11 +192,15 @@ function StatusBlock(props: { hour: HourlyGroupStatus }) {
   const time = BLOCK_TIME_FORMAT.format(props.hour.ts * 1000)
   const label = unknown
     ? t('{{time}}: no samples', { time })
-    : t('{{time}}: {{rate}}% success, {{latency}} average latency', {
-        time,
-        rate: rate.toFixed(2),
-        latency: formatLatency(props.hour.avgLatencyMs ?? 0),
-      })
+    : t(
+        '{{time}}: {{rate}}% success, {{ttft}} average TTFT, {{tps}} average TPS',
+        {
+          time,
+          rate: rate.toFixed(2),
+          ttft: formatLatency(props.hour.avgTtftMs),
+          tps: formatThroughput(props.hour.avgTps),
+        }
+      )
 
   return (
     <span

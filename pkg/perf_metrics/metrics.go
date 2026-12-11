@@ -249,9 +249,12 @@ func QueryGroupStatus(hours int, groups []string) (GroupStatusResult, error) {
 	}
 	for _, row := range rows {
 		mergeCounters(merged, bucketKey{group: row.GroupName, bucketTs: row.BucketTs}, counters{
-			requestCount:   row.RequestCount,
-			successCount:   row.SuccessCount,
-			totalLatencyMs: row.TotalLatencyMs,
+			requestCount: row.RequestCount,
+			successCount: row.SuccessCount,
+			ttftSumMs:    row.TtftSumMs,
+			ttftCount:    row.TtftCount,
+			outputTokens: row.OutputTokens,
+			generationMs: row.GenerationMs,
 		})
 	}
 	hotBuckets.Range(func(key, value any) bool {
@@ -271,6 +274,8 @@ func QueryGroupStatus(hours int, groups []string) (GroupStatusResult, error) {
 	return result, nil
 }
 
+// buildGroupStatusResult folds every model's buckets into hourly totals per
+// group, so each hour's TTFT and throughput stay weighted by their own samples.
 func buildGroupStatusResult(merged map[bucketKey]counters, groups []string, startTs, endTs int64) GroupStatusResult {
 	bucketsByGroup := make(map[string]map[int64]counters, len(groups))
 	for _, group := range groups {
@@ -283,11 +288,10 @@ func buildGroupStatusResult(merged map[bucketKey]counters, groups []string, star
 		if bucketsByGroup[key.group] == nil {
 			bucketsByGroup[key.group] = map[int64]counters{}
 		}
-		bucket := bucketsByGroup[key.group][key.bucketTs]
-		bucket.requestCount += value.requestCount
-		bucket.successCount += value.successCount
-		bucket.totalLatencyMs += value.totalLatencyMs
-		bucketsByGroup[key.group][key.bucketTs] = bucket
+		hourTs := key.bucketTs - key.bucketTs%3600
+		hour := bucketsByGroup[key.group][hourTs]
+		hour.add(value)
+		bucketsByGroup[key.group][hourTs] = hour
 	}
 	groupNames := make([]string, 0, len(bucketsByGroup))
 	for group := range bucketsByGroup {
@@ -301,18 +305,17 @@ func buildGroupStatusResult(merged map[bucketKey]counters, groups []string, star
 		total := counters{}
 		for ts, value := range buckets {
 			timestamps = append(timestamps, ts)
-			total.requestCount += value.requestCount
-			total.successCount += value.successCount
-			total.totalLatencyMs += value.totalLatencyMs
+			total.add(value)
 		}
-		sort.Slice(timestamps, func(i, j int) bool { return timestamps[i] < timestamps[j] })
+		slices.Sort(timestamps)
 		series := make([]GroupStatusPoint, 0, len(timestamps))
 		for _, ts := range timestamps {
 			value := buckets[ts]
 			series = append(series, GroupStatusPoint{
 				Ts: ts, RequestCount: value.requestCount, SuccessCount: value.successCount,
-				SuccessRate:  successRate(value),
-				AvgLatencyMs: avg(value.totalLatencyMs, value.requestCount),
+				SuccessRate: successRate(value),
+				AvgTtftMs:   avg(value.ttftSumMs, value.ttftCount),
+				AvgTps:      math.Round(avgTps(value)*100) / 100,
 			})
 		}
 		var rate *float64
@@ -322,7 +325,10 @@ func buildGroupStatusResult(merged map[bucketKey]counters, groups []string, star
 		}
 		result.Groups = append(result.Groups, GroupStatus{
 			Group: group, RequestCount: total.requestCount, SuccessCount: total.successCount,
-			SuccessRate: rate, AvgLatencyMs: avg(total.totalLatencyMs, total.requestCount), Series: series,
+			SuccessRate: rate,
+			AvgTtftMs:   avg(total.ttftSumMs, total.ttftCount),
+			AvgTps:      math.Round(avgTps(total)*100) / 100,
+			Series:      series,
 		})
 	}
 	return result
@@ -554,14 +560,18 @@ func mergeCounters(merged map[bucketKey]counters, key bucketKey, value counters)
 		return
 	}
 	current := merged[key]
-	current.requestCount += value.requestCount
-	current.successCount += value.successCount
-	current.totalLatencyMs += value.totalLatencyMs
-	current.ttftSumMs += value.ttftSumMs
-	current.ttftCount += value.ttftCount
-	current.outputTokens += value.outputTokens
-	current.generationMs += value.generationMs
+	current.add(value)
 	merged[key] = current
+}
+
+func (c *counters) add(value counters) {
+	c.requestCount += value.requestCount
+	c.successCount += value.successCount
+	c.totalLatencyMs += value.totalLatencyMs
+	c.ttftSumMs += value.ttftSumMs
+	c.ttftCount += value.ttftCount
+	c.outputTokens += value.outputTokens
+	c.generationMs += value.generationMs
 }
 
 func buildQueryResult(modelName string, merged map[bucketKey]counters) QueryResult {

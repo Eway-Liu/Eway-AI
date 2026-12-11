@@ -1,43 +1,31 @@
 import type { GroupStatusBucket, HourlyGroupStatus } from '../types'
 
+// The server already folds each group's samples into whole hours.
 export function fillHourlyStatus(
   buckets: GroupStatusBucket[],
   windowEnd: number
 ): HourlyGroupStatus[] {
-  const byHour = new Map<
-    number,
-    { requestCount: number; successCount: number; latencyMs: number }
-  >()
+  const byHour = new Map<number, GroupStatusBucket>()
   for (const bucket of buckets) {
-    const hour = Math.floor(bucket.ts / 3600) * 3600
-    const value = byHour.get(hour) ?? {
-      requestCount: 0,
-      successCount: 0,
-      latencyMs: 0,
-    }
-    value.requestCount += bucket.request_count
-    value.successCount += bucket.success_count
-    // Weight each bucket's average by its requests so the hour stays exact.
-    value.latencyMs += (bucket.avg_latency_ms ?? 0) * bucket.request_count
-    byHour.set(hour, value)
+    byHour.set(Math.floor(bucket.ts / 3600) * 3600, bucket)
   }
 
   const lastHour = Math.floor(windowEnd / 3600) * 3600
   return Array.from({ length: 24 }, (_, index) => {
     const ts = lastHour - (23 - index) * 3600
     const value = byHour.get(ts)
+    const requestCount = value?.request_count ?? 0
+    const successCount = value?.success_count ?? 0
     return {
       ts,
-      requestCount: value?.requestCount ?? 0,
-      successCount: value?.successCount ?? 0,
+      requestCount,
+      successCount,
       successRate:
-        value && value.requestCount > 0
-          ? Math.round((value.successCount / value.requestCount) * 10000) / 100
+        requestCount > 0
+          ? Math.round((successCount / requestCount) * 10000) / 100
           : null,
-      avgLatencyMs:
-        value && value.requestCount > 0 && value.latencyMs > 0
-          ? Math.round(value.latencyMs / value.requestCount)
-          : null,
+      avgTtftMs: value?.avg_ttft_ms ?? 0,
+      avgTps: value?.avg_tps ?? 0,
     }
   })
 }
