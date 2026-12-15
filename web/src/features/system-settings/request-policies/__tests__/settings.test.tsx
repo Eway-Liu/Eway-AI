@@ -278,6 +278,31 @@ describe('request policy settings', () => {
     expect(api.put).not.toHaveBeenCalled()
   })
 
+  it.each([true, false])(
+    'toggling scheduled disable emails from %s saves only that preference',
+    async (enabled) => {
+      const key = 'monitor_setting.auto_test_channel_disable_email_enabled'
+      settings[key] = enabled
+      await renderPolicies('/system-settings/request-policies/health')
+      const toggle = await screen.findByRole('switch', {
+        name: 'Auto-disable emails for scheduled tests',
+      })
+      expect(toggle).toHaveAttribute('aria-checked', String(enabled))
+      toggle.focus()
+      await userEvent.keyboard(' ')
+      expect(toggle).toHaveAttribute('aria-checked', String(!enabled))
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Save Changes' })
+      )
+      await waitFor(() =>
+        expect(api.patch).toHaveBeenCalledExactlyOnceWith(
+          '/api/option/request_policy',
+          { options: { [key]: String(!enabled) } }
+        )
+      )
+    }
+  )
+
   it('turning scheduled checks off explains recovery without changing the recovery setting', async () => {
     await renderPolicies('/system-settings/request-policies/health')
     await userEvent.click(

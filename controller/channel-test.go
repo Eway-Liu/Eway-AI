@@ -1139,9 +1139,6 @@ func runChannelTestWorkers(
 // concurrency and honors cancellation when a system-task runner loses its
 // lease.
 func performChannelTests(ctx context.Context, channels []*model.Channel, testUserID int, allowDisable bool, concurrency int, report func(processed, total int)) channelTestSummary {
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	disableThreshold := int64(common.ChannelDisableThreshold * 1000)
 	if disableThreshold == 0 {
 		disableThreshold = 10000000 // an impossible value
@@ -1175,14 +1172,20 @@ func runChannelTestTask(ctx context.Context, mode string, notify bool, report fu
 	if err != nil {
 		return channelTestSummary{}, err
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	monitor := operation_setting.GetMonitorSetting()
 	if strings.TrimSpace(mode) == "" {
-		mode = operation_setting.GetMonitorSetting().ChannelTestMode
+		mode = monitor.ChannelTestMode
+		if !monitor.AutoTestChannelDisableEmailEnabled {
+			ctx = context.WithValue(ctx, constant.ContextKeySkipChannelDisableEmail, true)
+		}
 	}
 	selected := selectChannelsForAutomaticTest(channels, mode)
 	allowDisable := mode != operation_setting.ChannelTestModePassiveRecovery
-	concurrency := operation_setting.GetMonitorSetting().ChannelTestConcurrency
-	summary := performChannelTests(ctx, selected, testUserID, allowDisable, concurrency, report)
-	if notify && (ctx == nil || ctx.Err() == nil) {
+	summary := performChannelTests(ctx, selected, testUserID, allowDisable, monitor.ChannelTestConcurrency, report)
+	if notify && ctx.Err() == nil {
 		service.NotifyChannelWatchers(dto.NotifyTypeChannelTest, func(lang string) (string, string) {
 			return i18n.Translate(lang, i18n.MsgChannelTestCompletedSubject), i18n.Translate(lang, i18n.MsgChannelTestCompletedContent)
 		})

@@ -80,8 +80,9 @@ func ProcessChannelError(c *gin.Context, channelError types.ChannelError, err *t
 	logger.LogError(c, common.LogText("channel error (channel #%d, status code: %d): %s", channelError.ChannelId, err.StatusCode, common.LocalLogPreview(err.MaskSensitiveErrorWithStatusCode(upstreamURLs...))))
 	if ClientRequestContextError(c) == nil && ShouldDisableChannel(err) && channelError.AutoBan {
 		reason := err.MaskSensitiveErrorWithStatusCode(upstreamURLs...)
+		skipEmail := c != nil && c.Request != nil && c.Request.Context().Value(constant.ContextKeySkipChannelDisableEmail) == true
 		gopool.Go(func() {
-			DisableChannel(channelError, reason)
+			disableChannel(channelError, reason, !skipEmail)
 		})
 	}
 

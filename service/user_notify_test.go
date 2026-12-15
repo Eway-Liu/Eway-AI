@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -175,6 +176,19 @@ func TestSubscriptionQuotaReminderFiresOncePerDrop(t *testing.T) {
 	}
 }
 
+type channelEmailRecorder struct {
+	recipients []string
+}
+
+func (r *channelEmailRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	var message struct{ To []string }
+	if err := common.DecodeJson(req.Body, &message); err != nil {
+		return nil, err
+	}
+	r.recipients = append(r.recipients, message.To...)
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"test"}`))}, nil
+}
+
 // Channel notices go to every enabled administrator whose channel switch is
 // on, in that administrator's saved language. Until an administrator chooses,
 // root receives them and other administrators do not; other users never do.
@@ -198,7 +212,7 @@ func TestChannelNoticesFollowEachAdministratorsSwitch(t *testing.T) {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-	require.NoError(t, database.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.User{}))
+	require.NoError(t, database.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.User{}, &model.SystemTask{}))
 	model.DB = database
 	common.MemoryCacheEnabled, common.RedisEnabled = false, false
 	constant.NotifyLimitCount = 100
@@ -246,8 +260,30 @@ func TestChannelNoticesFollowEachAdministratorsSwitch(t *testing.T) {
 	channel := &model.Channel{Name: "notice-review", Key: "fixture-key", Type: 1, Status: common.ChannelStatusEnabled, Group: "default", Models: "test-model"}
 	require.NoError(t, channel.Insert())
 
-	DisableChannel(types.ChannelError{ChannelId: channel.Id, ChannelName: channel.Name, AutoBan: true}, "upstream failed")
+	mail := &channelEmailRecorder{}
+	previousTransport := http.DefaultTransport
+	http.DefaultTransport = mail
+	common.OptionMapRWMutex.Lock()
+	previousOptions := common.OptionMap
+	common.OptionMap = map[string]string{"EmailProvider": "resend", "ResendApiKey": "test", "ResendFrom": "sender@example.com"}
+	common.OptionMapRWMutex.Unlock()
+	t.Cleanup(func() {
+		http.DefaultTransport = previousTransport
+		common.OptionMapRWMutex.Lock()
+		common.OptionMap = previousOptions
+		common.OptionMapRWMutex.Unlock()
+	})
+	root := model.User{Username: "root-mail", Email: "root@example.com", Role: common.RoleRootUser, Status: common.UserStatusEnabled, AffCode: "root-mail"}
+	admin := model.User{Username: "admin-mail", Email: "admin@example.com", Role: common.RoleAdminUser, Status: common.UserStatusEnabled, AffCode: "admin-mail"}
+	admin.SetSetting(dto.UserSetting{NotifyType: dto.NotifyTypeEmail, ChannelNotifyEnabled: &on})
+	require.NoError(t, database.Create(&[]model.User{root, admin}).Error)
+	recipients := []string{root.Email, admin.Email}
+
+	channelErr := types.ChannelError{ChannelId: channel.Id, ChannelName: channel.Name, AutoBan: true}
+	disableChannel(channelErr, "scheduled test failed", false)
+	assert.Empty(t, mail.recipients)
 	EnableChannel(channel.Id, "", channel.Name)
+	assert.ElementsMatch(t, recipients, mail.recipients)
 	NotifyChannelWatchers(dto.NotifyTypeChannelTest, func(lang string) (string, string) {
 		return i18n.Translate(lang, i18n.MsgChannelTestCompletedSubject), i18n.Translate(lang, i18n.MsgChannelTestCompletedContent)
 	})
@@ -266,4 +302,7 @@ func TestChannelNoticesFollowEachAdministratorsSwitch(t *testing.T) {
 			"channel_test 通道测试完成",
 		},
 	}, received)
+	mail.recipients = nil
+	DisableChannel(channelErr, "upstream failed")
+	assert.ElementsMatch(t, recipients, mail.recipients)
 }

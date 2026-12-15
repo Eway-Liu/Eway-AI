@@ -19,7 +19,14 @@ import (
 // and other administrators do not. render builds the subject and content in
 // the recipient's saved language; an empty language means DEFAULT_LANGUAGE.
 func NotifyChannelWatchers(notifyType string, render func(lang string) (subject string, content string)) {
+	notifyChannelWatchers(notifyType, true, render)
+}
+
+func notifyChannelWatchers(notifyType string, emailEnabled bool, render func(lang string) (subject string, content string)) {
 	notifyAdmins(notifyType, func(role int, setting dto.UserSetting) bool {
+		if !emailEnabled && (setting.NotifyType == "" || setting.NotifyType == dto.NotifyTypeEmail) {
+			return false
+		}
 		if setting.ChannelNotifyEnabled != nil {
 			return *setting.ChannelNotifyEnabled
 		}

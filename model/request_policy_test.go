@@ -53,7 +53,7 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 			common.SetMainDatabaseType(common.DatabaseType(dialect))
 			initCol()
 			t.Cleanup(func() {
-				require.NoError(t, db.Migrator().DropTable(&Option{}))
+				require.NoError(t, db.Migrator().DropTable(&Option{}, &SystemTask{}))
 				for k, v := range previousSnapshot.Options {
 					require.NoError(t, updateOptionMap(k, v))
 				}
@@ -66,7 +66,7 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 				initCol()
 				require.NoError(t, sqlDB.Close())
 			})
-			require.NoError(t, db.AutoMigrate(&Option{}))
+			require.NoError(t, db.AutoMigrate(&Option{}, &SystemTask{}))
 			var version string
 			query := "SELECT version()"
 			if dialect == "sqlite" {
@@ -74,6 +74,14 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 			}
 			require.NoError(t, db.Raw(query).Scan(&version).Error)
 			t.Logf("database version: %s", version)
+			const emailKey = "monitor_setting.auto_test_channel_disable_email_enabled"
+			assert.Equal(t, "true", CurrentRequestPolicy().Options[emailKey])
+			require.NoError(t, UpdateRequestPolicyOptions(map[string]string{emailKey: "false"}))
+			assert.Error(t, UpdateRequestPolicyOptions(map[string]string{emailKey: "invalid"}))
+			operation_setting.GetMonitorSetting().AutoTestChannelDisableEmailEnabled = true
+			require.NoError(t, LoadOptionsFromDatabase())
+			assert.Equal(t, "false", CurrentRequestPolicy().Options[emailKey])
+			assert.False(t, operation_setting.GetMonitorSetting().AutoTestChannelDisableEmailEnabled)
 			rules := `[{"name":"session","model_regex":[".*"],"key_sources":[{"type":"request_header","key":"X-Session"}],"ttl_seconds":0,"skip_retry_on_failure":false,"include_using_group":false,"param_override_template":{"temperature":0},"future_field":{"enabled":false}}]`
 			require.NoError(t, UpdateRequestPolicyOptions(map[string]string{"RetryTimes": "2", "channel_affinity_setting.rules": rules}))
 			assert.Equal(t, 2, CurrentRequestPolicy().RetryTimes)
