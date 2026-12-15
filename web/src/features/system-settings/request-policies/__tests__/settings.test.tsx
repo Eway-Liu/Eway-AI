@@ -279,13 +279,13 @@ describe('request policy settings', () => {
   })
 
   it.each([true, false])(
-    'toggling scheduled disable emails from %s saves only that preference',
+    'toggling scheduled channel status emails from %s saves only that preference',
     async (enabled) => {
       const key = 'monitor_setting.auto_test_channel_disable_email_enabled'
       settings[key] = enabled
       await renderPolicies('/system-settings/request-policies/health')
       const toggle = await screen.findByRole('switch', {
-        name: 'Auto-disable emails for scheduled tests',
+        name: 'Channel status emails for scheduled tests',
       })
       expect(toggle).toHaveAttribute('aria-checked', String(enabled))
       toggle.focus()

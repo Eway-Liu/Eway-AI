@@ -451,11 +451,11 @@ export function ChannelHealthSection({
                   <SettingsSwitchItem>
                     <SettingsSwitchContent>
                       <FormLabel>
-                        {t('Auto-disable emails for scheduled tests')}
+                        {t('Channel status emails for scheduled tests')}
                       </FormLabel>
                       <FormDescription>
                         {t(
-                          'Email subscribed administrators when a failed scheduled test disables a channel. Other notifications are unaffected.'
+                          'Email subscribed administrators when a scheduled test automatically disables or re-enables a channel. Other notifications are unaffected.'
                         )}
                       </FormDescription>
                     </SettingsSwitchContent>

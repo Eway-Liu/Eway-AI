@@ -1034,7 +1034,8 @@ func testChannelForHealthCheck(ctx context.Context, channel *model.Channel, test
 	}
 
 	if result.localErr == nil && !isChannelEnabled && service.ShouldEnableChannel(newAPIError, channel.Status) {
-		service.EnableChannel(channel.Id, common.GetContextKeyString(result.context, constant.ContextKeyChannelKey), channel.Name)
+		emailEnabled := ctx.Value(constant.ContextKeySkipChannelStatusEmail) != true
+		service.EnableChannel(channel.Id, common.GetContextKeyString(result.context, constant.ContextKeyChannelKey), channel.Name, emailEnabled)
 		summary.Enabled++
 	}
 
@@ -1178,8 +1179,8 @@ func runChannelTestTask(ctx context.Context, mode string, notify bool, report fu
 	monitor := operation_setting.GetMonitorSetting()
 	if strings.TrimSpace(mode) == "" {
 		mode = monitor.ChannelTestMode
-		if !monitor.AutoTestChannelDisableEmailEnabled {
-			ctx = context.WithValue(ctx, constant.ContextKeySkipChannelDisableEmail, true)
+		if !monitor.AutoTestChannelStatusEmailEnabled {
+			ctx = context.WithValue(ctx, constant.ContextKeySkipChannelStatusEmail, true)
 		}
 	}
 	selected := selectChannelsForAutomaticTest(channels, mode)

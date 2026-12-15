@@ -72,7 +72,7 @@ describe('channel health layout', () => {
     show()
     for (const name of [
       'Scheduled channel tests',
-      'Auto-disable emails for scheduled tests',
+      'Channel status emails for scheduled tests',
       'Re-enable on success',
       'Disable on failure',
     ]) {

@@ -282,11 +282,12 @@ func TestChannelNoticesFollowEachAdministratorsSwitch(t *testing.T) {
 	channelErr := types.ChannelError{ChannelId: channel.Id, ChannelName: channel.Name, AutoBan: true}
 	disableChannel(channelErr, "scheduled test failed", false)
 	assert.Empty(t, mail.recipients)
-	EnableChannel(channel.Id, "", channel.Name)
-	assert.ElementsMatch(t, recipients, mail.recipients)
+	EnableChannel(channel.Id, "", channel.Name, false)
+	assert.Empty(t, mail.recipients)
 	NotifyChannelWatchers(dto.NotifyTypeChannelTest, func(lang string) (string, string) {
 		return i18n.Translate(lang, i18n.MsgChannelTestCompletedSubject), i18n.Translate(lang, i18n.MsgChannelTestCompletedContent)
 	})
+	assert.ElementsMatch(t, recipients, mail.recipients)
 
 	disabledType := formatNotifyType(channel.Id, common.ChannelStatusAutoDisabled)
 	enabledType := formatNotifyType(channel.Id, common.ChannelStatusEnabled)
@@ -304,5 +305,8 @@ func TestChannelNoticesFollowEachAdministratorsSwitch(t *testing.T) {
 	}, received)
 	mail.recipients = nil
 	DisableChannel(channelErr, "upstream failed")
+	assert.ElementsMatch(t, recipients, mail.recipients)
+	mail.recipients = nil
+	EnableChannel(channel.Id, "", channel.Name, true)
 	assert.ElementsMatch(t, recipients, mail.recipients)
 }
