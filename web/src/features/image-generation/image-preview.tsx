@@ -67,7 +67,7 @@ export function ImagePreview(props: { src: string | null; pending: boolean }) {
   return (
     <section
       aria-labelledby={titleId}
-      className='bg-card min-w-0 rounded-2xl border p-2.5 sm:p-3'
+      className='bg-card flex min-w-0 flex-col rounded-2xl border p-2.5 sm:p-3'
     >
       <header className='flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-2 pb-2.5 sm:px-2.5'>
         <div className='flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1'>
@@ -110,7 +110,7 @@ export function ImagePreview(props: { src: string | null; pending: boolean }) {
       </header>
 
       <div
-        className='bg-muted/50 relative flex min-h-64 min-w-0 items-center justify-center overflow-hidden rounded-xl border bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[18px_18px] p-3 sm:p-5 @3xl/content:min-h-[32rem]'
+        className='bg-muted/50 relative flex min-h-64 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-xl border bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[18px_18px] p-3 sm:p-5 @3xl/content:min-h-[25rem]'
         aria-busy={props.pending}
       >
         {src && !imageError && (

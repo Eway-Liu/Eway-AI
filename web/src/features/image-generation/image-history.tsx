@@ -44,6 +44,7 @@ import {
 } from './history-store'
 import { ImagePreview } from './image-preview'
 import { getImageQualityLabels } from './image-quality'
+import { useImageUrl } from './use-image-url'
 
 export function ImageHistory(props: { userId: number }) {
   const { t } = useTranslation()
@@ -166,6 +167,32 @@ function ImageHistoryContent(props: { userId: number }) {
                 </dd>
               </div>
             )}
+            {selected.complexity && (
+              <div>
+                <dt className='font-medium'>{t('Planning complexity')}</dt>
+                <dd className='text-muted-foreground'>
+                  {qualityLabels[selected.complexity] ?? selected.complexity}
+                </dd>
+              </div>
+            )}
+            {selected.background && (
+              <div>
+                <dt className='font-medium'>{t('Image background')}</dt>
+                <dd className='text-muted-foreground'>
+                  {selected.background === 'transparent'
+                    ? t('Transparent')
+                    : t('Opaque')}
+                </dd>
+              </div>
+            )}
+            {selected.output_format && (
+              <div>
+                <dt className='font-medium'>{t('Output format')}</dt>
+                <dd className='text-muted-foreground'>
+                  {selected.output_format.toUpperCase()}
+                </dd>
+              </div>
+            )}
           </div>
         </dl>
         <ConfirmDialog
@@ -236,17 +263,4 @@ function HistoryThumbnail(props: { image: Blob }) {
       )}
     </span>
   )
-}
-
-function useImageUrl(image: Blob | undefined) {
-  const [preview, setPreview] = useState<{ image: Blob; url: string } | null>(
-    null
-  )
-  useEffect(() => {
-    if (!image) return
-    const url = URL.createObjectURL(image)
-    setPreview({ image, url })
-    return () => URL.revokeObjectURL(url)
-  }, [image])
-  return preview?.image === image ? (preview?.url ?? null) : null
 }

@@ -2326,7 +2326,12 @@ func TestImagePlaygroundUsesDashboardSessionAndImageGroup(t *testing.T) {
 	upstreamStatus.Store(http.StatusOK)
 	const imageModel = "gpt-image-1"
 	const extendedModel = "gpt-image-2.5-flare"
+	const editModel = "gpt-image-2.6-flare"
+	const pngData = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 	const imageGroup = "GPT-Image"
+	previousPrices := ratio_setting.ModelPrice2JSONString()
+	t.Cleanup(func() { require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(previousPrices)) })
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"gpt-image-2.6-flare":0.01}`))
 	const imagePath = "/pg/images/generations"
 	const modelsPath = "/pg/images/models"
 	const requestBody = `{"model":"gpt-image-1","prompt":"A blue circle"}`
@@ -2346,9 +2351,14 @@ func TestImagePlaygroundUsesDashboardSessionAndImageGroup(t *testing.T) {
 		_, _ = io.WriteString(w, `{"data":[{"b64_json":"aW1hZ2U="}],"usage":{"input_tokens":10,"output_tokens":100,"total_tokens":110}}`)
 	}
 	selected := h.newChannel(constant.ChannelTypeAdvancedCustom, "image-group-channel")
-	selected.Group, selected.Models = imageGroup, imageModel+","+extendedModel
+	selected.Group, selected.Models = imageGroup, imageModel+","+extendedModel+","+editModel+",gpt-image-2.6,gpt-image-2.6-sunburst"
 	selected.SetOtherSettings(dto.ChannelOtherSettings{AdvancedCustom: &dto.AdvancedCustomConfig{Routes: []dto.AdvancedCustomRoute{
 		{IncomingPath: "/v1/images/generations", UpstreamPath: "/render-image"},
+	}}})
+	editor := h.newChannel(constant.ChannelTypeAdvancedCustom, "image-editor")
+	editor.Group, editor.Models = imageGroup, editModel
+	editor.SetOtherSettings(dto.ChannelOtherSettings{AdvancedCustom: &dto.AdvancedCustomConfig{Routes: []dto.AdvancedCustomRoute{
+		{IncomingPath: "/v1/images/edits", UpstreamPath: "/edit-image"},
 	}}})
 	competing := h.newChannel(constant.ChannelTypeOpenAI, "other-group-channel")
 	competing.Models = imageModel
@@ -2357,7 +2367,7 @@ func TestImagePlaygroundUsesDashboardSessionAndImageGroup(t *testing.T) {
 	wrongAdaptor := h.newChannel(constant.ChannelTypeCodex, "wrong-adaptor")
 	wrongAdaptor.Group, wrongAdaptor.Models = imageGroup, imageModel
 	wrongAdaptor.Priority = common.GetPointer[int64](10)
-	for _, channel := range []*model.Channel{selected, competing, chatOnly, wrongAdaptor} {
+	for _, channel := range []*model.Channel{selected, editor, competing, chatOnly, wrongAdaptor} {
 		require.NoError(t, channel.Insert())
 	}
 	model.InitChannelCache()
@@ -2426,7 +2436,23 @@ func TestImagePlaygroundUsesDashboardSessionAndImageGroup(t *testing.T) {
 			assert.JSONEq(t, `["auto","low","medium","high","xhigh","max"]`,
 				gjson.Get(body, `parameters.gpt-image-2\.5-flare.qualities`).Raw)
 
+			for _, name := range []string{"gpt-image-2.6", editModel, "gpt-image-2.6-sunburst"} {
+				options := gjson.Get(body, "parameters."+strings.ReplaceAll(name, ".", `\.`))
+				assert.JSONEq(t, `["low","medium","high"]`, options.Get("complexities").Raw)
+				assert.JSONEq(t, `["auto","low","medium","high","xhigh","max"]`, options.Get("qualities").Raw)
+				assert.Equal(t, name == editModel, options.Get("max_references").Exists())
+			}
+			assert.False(t, gjson.Get(body, `parameters.gpt-image-2\.5-flare.complexities`).Exists())
 			for _, input := range []string{
+				`{"model":"gpt-image-2.5-flare","prompt":"p","complexity":"low"}`,
+				`{"model":"gpt-image-2.6-flare","prompt":"p","complexity":"auto"}`,
+				`{"model":"gpt-image-2.6-flare","prompt":"p","output_format":"jpeg","background":"transparent"}`,
+				`{"model":"gpt-image-2.6-flare","prompt":"p","images":[]}`,
+				`{"model":"gpt-image-2.6-flare","prompt":"p","images":[{"image_url":"https://example.org/image.png"}]}`,
+				`{"model":"gpt-image-2.6-flare","prompt":"p","images":[{"image_url":"data:image/png;base64,YWJj"}]}`,
+				`{"model":"gpt-image-2.6-flare","prompt":"p","images":[{"image_url":"` + pngData + `","file_id":"unknown"}]}`,
+				`{"model":"gpt-image-2.6-flare","prompt":"p","images":[` + strings.Repeat(`{"image_url":"`+pngData+`"},`, 16) + `{"image_url":"` + pngData + `"}]}`,
+
 				`{"model":"gpt-image-1","prompt":"A blue circle","group":"default"}`,
 				`{"model":"gpt-image-1","prompt":"A blue circle","n":2}`,
 				`{"model":"gpt-image-1","prompt":"   "}`,
@@ -2491,11 +2517,35 @@ func TestImagePlaygroundUsesDashboardSessionAndImageGroup(t *testing.T) {
 			require.NoError(t, model.LOG_DB.Model(&model.Log{}).Where("user_id = ? AND type = ?", h.userID, model.LogTypeConsume).Count(&successfulCalls).Error)
 			assert.EqualValues(t, 1, successfulCalls)
 
+			upstreamStatus.Store(http.StatusOK)
+			const editRequest = `{"model":"gpt-image-2.6-flare","prompt":"Recolor","complexity":"low","quality":"max","output_format":"webp","background":"transparent","images":[{"image_url":"` + pngData + `"}]}`
+			status, body = send(http.MethodPost, imagePath, strings.Replace(editRequest, editModel, extendedModel, 1), bundle.AccessToken)
+			assert.Equal(t, http.StatusBadRequest, status, body)
+			status, body = send(http.MethodPost, imagePath, strings.Replace(editRequest, editModel, "gpt-image-2.6", 1), bundle.AccessToken)
+			assert.Equal(t, http.StatusServiceUnavailable, status, body)
+			status, body = send(http.MethodPost, imagePath, editRequest, bundle.AccessToken)
+			require.Equal(t, http.StatusOK, status, body)
+			h.waitIdle(t)
+			edits := h.upstream.captured()
+			require.Len(t, edits, 3)
+			assert.Equal(t, "/edit-image", edits[2].URL)
+			assert.Equal(t, pngData, gjson.Get(edits[2].Body, "images.0.image_url").String())
+			assert.Equal(t, "max", gjson.Get(edits[2].Body, "quality").String())
+			assert.Equal(t, "low", gjson.Get(edits[2].Body, "complexity").String())
+			assert.Equal(t, "webp", gjson.Get(edits[2].Body, "output_format").String())
+			assert.Equal(t, "transparent", gjson.Get(edits[2].Body, "background").String())
+			var editLog model.Log
+			require.NoError(t, model.LOG_DB.Where("user_id = ? AND type = ?", h.userID, model.LogTypeConsume).Last(&editLog).Error)
+			assert.Equal(t, editor.Id, editLog.ChannelId)
+			assert.Positive(t, editLog.Quota)
+			assert.Zero(t, editLog.TokenId)
+			assert.Equal(t, imageGroup, editLog.Group)
+
 			_, err := model.RevokeUserSession(h.userID, bundle.Session.SID, "test")
 			require.NoError(t, err)
 			status, _ = send(http.MethodPost, imagePath, requestBody, bundle.AccessToken)
 			assert.Equal(t, http.StatusUnauthorized, status)
-			assert.Len(t, h.upstream.captured(), 2)
+			assert.Len(t, h.upstream.captured(), 3)
 		})
 	}
 }

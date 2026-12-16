@@ -18,7 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ImagePlus, Loader2, WandSparkles } from 'lucide-react'
+import {
+  ImagePlus,
+  Loader2,
+  RotateCcw,
+  SlidersHorizontal,
+  WandSparkles,
+} from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -30,8 +36,12 @@ import { ErrorState } from '@/components/error-state'
 import { LoadingState } from '@/components/loading-state'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
@@ -40,11 +50,15 @@ import {
   generateImage,
   imageGenerationModelsOptions,
   type ImageParameters,
+  type ImageSettings,
+  supportedImageSettings,
 } from './api'
 import { imageHistoryQueryKey, saveImageHistory } from './history-store'
 import { ImageHistory } from './image-history'
 import { ImageParameterFields } from './image-parameters'
 import { ImagePreview } from './image-preview'
+import { ImageModelMenu } from './ImageModelMenu'
+import { ImageReferences, type ImageReference } from './ImageReferences'
 
 const maxPromptLength = 32000
 const promptSchema = z.object({
@@ -79,7 +93,7 @@ export function ImageGeneration() {
     )
   }
   return (
-    <div className='mx-auto w-full max-w-7xl space-y-5 p-4 sm:space-y-6 sm:p-6 lg:p-8'>
+    <div className='mx-auto w-full max-w-7xl space-y-4 p-4 sm:p-5 lg:px-8'>
       <header className='flex flex-wrap items-center justify-between gap-3'>
         <div className='flex items-center gap-3'>
           <span className='bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl'>
@@ -103,22 +117,20 @@ function ImageGenerationForm(props: {
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const modelId = useId()
   const promptId = useId()
   const submitting = useRef(false)
   const [selectedModel, setSelectedModel] = useState('')
-  const [selectedSize, setSelectedSize] = useState('auto')
-  const [selectedQuality, setSelectedQuality] = useState('auto')
+  const [selectedSettings, setSettings] = useState<ImageSettings>({})
+  const [references, setReferences] = useState<ImageReference[]>([])
   const [image, setImage] = useState<string | null>(null)
   const model = props.models.includes(selectedModel)
     ? selectedModel
     : props.models[0]
   const parameters = props.parameters[model]
-  const size = parameters?.sizes.includes(selectedSize) ? selectedSize : 'auto'
-  const quality = parameters?.qualities.includes(selectedQuality)
-    ? selectedQuality
-    : 'auto'
-
+  const settings = supportedImageSettings(parameters, selectedSettings)
+  const canEdit =
+    !!parameters?.max_references && !!parameters.max_reference_bytes
+  const editing = canEdit && references.length > 0
   const form = useForm({
     resolver: zodResolver(promptSchema),
     defaultValues: { prompt: '' },
@@ -127,7 +139,7 @@ function ImageGenerationForm(props: {
     mutationFn: generateImage,
     retry: false,
     meta: { errorToast: false },
-    onSuccess: (src, input) => {
+    onSuccess: (src, { references: _references, ...input }) => {
       if (!src) return
       setImage(src)
       const userId = props.userId
@@ -158,91 +170,128 @@ function ImageGenerationForm(props: {
     error = t('The model returned no image')
   }
 
+  const actionLabel = editing ? t('Edit image') : t('Generate image')
   return (
-    <div className='grid items-start gap-4 sm:gap-5 @3xl/content:grid-cols-[21rem_minmax(0,1fr)]'>
-      <form
-        className='bg-card space-y-5 rounded-2xl border p-4 sm:p-5'
-        onSubmit={form.handleSubmit((values) => {
-          if (submitting.current) return
-          submitting.current = true
-          generation.mutate({
-            model,
-            ...values,
-            size: size === 'auto' ? undefined : size,
-            quality: quality === 'auto' ? undefined : quality,
-          })
-        })}
-      >
-        <div className='space-y-2'>
-          <Label htmlFor={promptId}>{t('Prompt')}</Label>
-          <Textarea
-            {...form.register('prompt')}
-            id={promptId}
-            className='border-border bg-background/50 min-h-36 resize-y rounded-xl px-3 py-3 leading-relaxed sm:min-h-40'
-            placeholder={t('Describe the image you want to generate')}
-            maxLength={maxPromptLength}
-            aria-invalid={!!form.formState.errors.prompt}
-            aria-describedby={
-              form.formState.errors.prompt ? `${promptId}-error` : undefined
-            }
-          />
-          {form.formState.errors.prompt && (
-            <p id={`${promptId}-error`} className='text-destructive text-sm'>
-              {t('Enter an image prompt')}
-            </p>
-          )}
-        </div>
-        <div className='space-y-2'>
-          <Label htmlFor={modelId}>{t('Model')}</Label>
-          <NativeSelect
-            id={modelId}
-            className='w-full [&_select]:h-10'
-            value={model}
-            onChange={(event) => setSelectedModel(event.target.value)}
-            disabled={generation.isPending}
-          >
-            {props.models.map((name) => (
-              <NativeSelectOption key={name} value={name}>
-                {name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-        {parameters && (
-          <ImageParameterFields
-            options={parameters}
-            size={size}
-            quality={quality}
-            onSizeChange={setSelectedSize}
-            onQualityChange={setSelectedQuality}
-            disabled={generation.isPending}
-          />
-        )}
-        <div className='space-y-3'>
-          {error && (
-            <Alert variant='destructive' role='alert'>
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          <Button
-            type='submit'
-            className='h-11 w-full gap-2 rounded-xl'
-            disabled={generation.isPending}
-          >
-            {generation.isPending ? (
-              <Loader2
-                className='motion-safe:animate-spin'
+    <div className='grid min-w-0 gap-4 sm:gap-5'>
+      <ImageModelMenu
+        models={props.models}
+        parameters={props.parameters}
+        model={model}
+        onModelChange={(name) => {
+          setSelectedModel(name)
+          setSettings(supportedImageSettings(props.parameters[name], settings))
+          if (!props.parameters[name]?.max_references) setReferences([])
+        }}
+        disabled={generation.isPending}
+      />
+      <div className='grid min-w-0 gap-4 sm:gap-5 @3xl/content:grid-cols-[minmax(23rem,2fr)_minmax(0,3fr)]'>
+        <form
+          className='bg-card flex min-w-0 flex-col gap-3.5 rounded-2xl border p-4 sm:p-5'
+          onSubmit={form.handleSubmit((values) => {
+            if (submitting.current) return
+            submitting.current = true
+            generation.mutate({
+              model,
+              ...values,
+              ...settings,
+              references: editing ? references.map((item) => item.file) : [],
+            })
+          })}
+        >
+          <header className='flex min-h-7 items-center justify-between gap-2 border-b pb-3'>
+            <h2 className='flex min-w-0 items-center gap-2 text-sm font-semibold'>
+              <SlidersHorizontal
+                className='text-muted-foreground size-4 shrink-0'
                 aria-hidden='true'
               />
-            ) : (
-              <WandSparkles aria-hidden='true' />
+              <span className='[overflow-wrap:anywhere]'>{model}</span>
+            </h2>
+            {parameters && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='text-muted-foreground'
+                disabled={
+                  generation.isPending || Object.keys(settings).length === 0
+                }
+                onClick={() => setSettings({})}
+              >
+                <RotateCcw aria-hidden='true' />
+                {t('Reset')}
+              </Button>
             )}
-            {generation.isPending ? t('Generating...') : t('Generate image')}
-          </Button>
-        </div>
-      </form>
+          </header>
+          <FieldGroup className='gap-3.5'>
+            {canEdit && (
+              <ImageReferences
+                files={references}
+                onChange={setReferences}
+                maxFiles={parameters.max_references ?? 0}
+                maxBytes={parameters.max_reference_bytes ?? 0}
+                disabled={generation.isPending}
+              />
+            )}
+            <Field>
+              <FieldLabel htmlFor={promptId}>{t('Image prompt')}</FieldLabel>
+              <Textarea
+                {...form.register('prompt')}
+                id={promptId}
+                className='border-border bg-background/50 min-h-24 resize-y rounded-xl p-3 leading-relaxed'
+                placeholder={
+                  editing
+                    ? t('Describe what to change and what to keep')
+                    : t('Describe the image you want to generate')
+                }
+                maxLength={maxPromptLength}
+                aria-invalid={!!form.formState.errors.prompt}
+                aria-describedby={
+                  form.formState.errors.prompt ? `${promptId}-error` : undefined
+                }
+              />
+              {form.formState.errors.prompt && (
+                <FieldError id={`${promptId}-error`}>
+                  {t('Enter an image prompt')}
+                </FieldError>
+              )}
+            </Field>
+            {parameters && (
+              <ImageParameterFields
+                options={parameters}
+                settings={settings}
+                onChange={(next) =>
+                  setSettings(supportedImageSettings(parameters, next))
+                }
+                disabled={generation.isPending}
+              />
+            )}
+          </FieldGroup>
+          <div className='mt-auto space-y-3 pt-1'>
+            {error && (
+              <Alert variant='destructive' role='alert'>
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <Button
+              type='submit'
+              className='h-11 w-full gap-2 rounded-xl'
+              disabled={generation.isPending}
+            >
+              {generation.isPending ? (
+                <Loader2
+                  className='motion-safe:animate-spin'
+                  aria-hidden='true'
+                />
+              ) : (
+                <WandSparkles aria-hidden='true' />
+              )}
+              {generation.isPending ? t('Generating...') : actionLabel}
+            </Button>
+          </div>
+        </form>
 
-      <ImagePreview src={image} pending={generation.isPending} />
+        <ImagePreview src={image} pending={generation.isPending} />
+      </div>
     </div>
   )
 }

@@ -24,6 +24,11 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 export type ImageParameters = {
   sizes: string[]
   qualities: string[]
+  complexities?: string[]
+  backgrounds?: string[]
+  output_formats?: string[]
+  max_references?: number
+  max_reference_bytes?: number
 }
 
 export function imageGenerationModelsOptions(userId: number | undefined) {
@@ -49,17 +54,65 @@ export function imageGenerationModelsOptions(userId: number | undefined) {
 
 type ImagePayload = { b64_json?: string; url?: string }
 
-export type ImageGenerationInput = {
-  model: string
-  prompt: string
+export type ImageSettings = {
   size?: string
   quality?: string
+  complexity?: string
+  background?: string
+  output_format?: string
 }
 
-export async function generateImage(input: ImageGenerationInput) {
+export type ImageGenerationInput = ImageSettings & {
+  model: string
+  prompt: string
+}
+
+export function supportedImageSettings(
+  options: ImageParameters | undefined,
+  settings: ImageSettings
+): ImageSettings {
+  const result: ImageSettings = {}
+  if (!options) return result
+  const choices = [
+    ['size', options.sizes],
+    ['quality', options.qualities],
+    ['complexity', options.complexities],
+    ['background', options.backgrounds],
+    ['output_format', options.output_formats],
+  ] as const
+  for (const [field, allowed] of choices) {
+    const value = settings[field]
+    if (value && value !== 'auto' && allowed?.includes(value)) {
+      result[field] = value
+    }
+  }
+  if (result.background === 'transparent' && result.output_format === 'jpeg') {
+    delete result.output_format
+  }
+  return result
+}
+
+function encodeReference(file: File): Promise<{ image_url: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.addEventListener('load', () =>
+      resolve({ image_url: String(reader.result) })
+    )
+    reader.addEventListener('error', () => reject(reader.error))
+    reader.readAsDataURL(file)
+  })
+}
+
+export async function generateImage({
+  references,
+  ...input
+}: ImageGenerationInput & { references: File[] }) {
+  const images = references.length
+    ? await Promise.all(references.map(encodeReference))
+    : undefined
   const response = await api.post<{
     data?: ImagePayload | ImagePayload[]
-  }>('/pg/images/generations', input, {
+  }>('/pg/images/generations', images ? { ...input, images } : input, {
     singleUseAuthorization: true,
     timeout: 180_000,
   })
