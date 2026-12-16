@@ -292,6 +292,11 @@ func CalcOpenRouterCacheCreateTokens(usage dto.Usage, priceData types.PriceData)
 }
 
 func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.Usage, extraContent []*common.Message) {
+	// Estimated usage says nothing about the cache, so it is not a cache sample.
+	if usage != nil && !common.GetContextKeyBool(ctx, constant.ContextKeyLocalCountTokens) {
+		relayInfo.PerformanceInputTokens = int64(usage.PromptTokens)
+		relayInfo.PerformanceCachedTokens = int64(usage.PromptTokensDetails.CachedTokens)
+	}
 	if usage == nil {
 		usage = &dto.Usage{PromptTokens: relayInfo.GetEstimatePromptTokens(), TotalTokens: relayInfo.GetEstimatePromptTokens()}
 	}

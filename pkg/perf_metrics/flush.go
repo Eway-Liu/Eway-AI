@@ -71,6 +71,8 @@ func flushBuckets(ctx context.Context, includeCurrent bool) {
 			TtftCount:      drained.ttftCount,
 			OutputTokens:   drained.outputTokens,
 			GenerationMs:   drained.generationMs,
+			InputTokens:    drained.inputTokens,
+			CachedTokens:   drained.cachedTokens,
 		})
 		if err != nil {
 			bucket.addCounters(drained)

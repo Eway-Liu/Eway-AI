@@ -21,6 +21,8 @@ type PerfMetric struct {
 	TtftCount      int64  `json:"-" gorm:"default:0"`
 	OutputTokens   int64  `json:"-" gorm:"default:0"`
 	GenerationMs   int64  `json:"-" gorm:"default:0"`
+	InputTokens    int64  `json:"-" gorm:"default:0"`
+	CachedTokens   int64  `json:"-" gorm:"default:0"`
 }
 
 func (PerfMetric) TableName() string {
@@ -45,6 +47,8 @@ func UpsertPerfMetric(ctx context.Context, metric *PerfMetric) error {
 			"ttft_count":       gorm.Expr("perf_metrics.ttft_count + ?", metric.TtftCount),
 			"output_tokens":    gorm.Expr("perf_metrics.output_tokens + ?", metric.OutputTokens),
 			"generation_ms":    gorm.Expr("perf_metrics.generation_ms + ?", metric.GenerationMs),
+			"input_tokens":     gorm.Expr("perf_metrics.input_tokens + ?", metric.InputTokens),
+			"cached_tokens":    gorm.Expr("perf_metrics.cached_tokens + ?", metric.CachedTokens),
 		}),
 	}).Create(metric).Error
 }
@@ -125,12 +129,14 @@ type PerfMetricGroupBucket struct {
 	TtftCount    int64  `json:"ttft_count"`
 	OutputTokens int64  `json:"output_tokens"`
 	GenerationMs int64  `json:"generation_ms"`
+	InputTokens  int64  `json:"input_tokens"`
+	CachedTokens int64  `json:"cached_tokens"`
 }
 
 func GetPerfMetricGroupBuckets(startTs int64, endTs int64, groups []string) ([]PerfMetricGroupBucket, error) {
 	var buckets []PerfMetricGroupBucket
 	query := DB.Model(&PerfMetric{}).
-		Select(commonGroupCol+" AS group_name, bucket_ts, SUM(request_count) AS request_count, SUM(success_count) AS success_count, SUM(ttft_sum_ms) AS ttft_sum_ms, SUM(ttft_count) AS ttft_count, SUM(output_tokens) AS output_tokens, SUM(generation_ms) AS generation_ms").
+		Select(commonGroupCol+" AS group_name, bucket_ts, SUM(request_count) AS request_count, SUM(success_count) AS success_count, SUM(ttft_sum_ms) AS ttft_sum_ms, SUM(ttft_count) AS ttft_count, SUM(output_tokens) AS output_tokens, SUM(generation_ms) AS generation_ms, SUM(input_tokens) AS input_tokens, SUM(cached_tokens) AS cached_tokens").
 		Where("bucket_ts >= ? AND bucket_ts <= ?", startTs, endTs)
 	if groups != nil {
 		if len(groups) == 0 {

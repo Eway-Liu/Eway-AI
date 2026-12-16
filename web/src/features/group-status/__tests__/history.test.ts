@@ -13,6 +13,7 @@ describe('group status history', () => {
           success_rate: 100,
           avg_ttft_ms: 800,
           avg_tps: 42.5,
+          cache_rate: 61.25,
         },
         {
           ts: 1_800_003_600,
@@ -21,6 +22,7 @@ describe('group status history', () => {
           success_rate: 0,
           avg_ttft_ms: 0,
           avg_tps: 0,
+          cache_rate: null,
         },
       ],
       1_800_003_600
@@ -33,6 +35,7 @@ describe('group status history', () => {
       successRate: 0,
       avgTtftMs: 0,
       avgTps: 0,
+      cacheRate: null,
     })
     expect(history.at(-2)).toMatchObject({
       ts: 1_800_000_000,
@@ -40,8 +43,10 @@ describe('group status history', () => {
       successRate: 100,
       avgTtftMs: 800,
       avgTps: 42.5,
+      cacheRate: 61.25,
     })
     expect(history[0].requestCount).toBe(0)
     expect(history[0].successRate).toBeNull()
+    expect(history[0].cacheRate).toBeNull()
   })
 })

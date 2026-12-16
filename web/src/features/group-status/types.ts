@@ -5,6 +5,8 @@ export type GroupStatusBucket = {
   success_rate: number
   avg_ttft_ms: number
   avg_tps: number
+  // Share of input tokens read from the cache; null without token samples.
+  cache_rate: number | null
 }
 
 export type GroupStatusGroup = {
@@ -14,6 +16,7 @@ export type GroupStatusGroup = {
   success_rate: number | null
   avg_ttft_ms: number
   avg_tps: number
+  cache_rate: number | null
   series: GroupStatusBucket[]
 }
 
@@ -34,4 +37,5 @@ export type HourlyGroupStatus = {
   successRate: number | null
   avgTtftMs: number
   avgTps: number
+  cacheRate: number | null
 }

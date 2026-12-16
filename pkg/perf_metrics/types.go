@@ -16,6 +16,9 @@ type Sample struct {
 	Success      bool
 	OutputTokens int64
 	GenerationMs int64
+	// InputTokens is zero when the upstream reported no usage.
+	InputTokens  int64
+	CachedTokens int64
 }
 
 type QueryParams struct {
@@ -92,6 +95,9 @@ type GroupStatusPoint struct {
 	SuccessRate  float64 `json:"success_rate"`
 	AvgTtftMs    int64   `json:"avg_ttft_ms"`
 	AvgTps       float64 `json:"avg_tps"`
+	// CacheRate is the percentage of input tokens read from the cache, nil when
+	// no input tokens were sampled.
+	CacheRate *float64 `json:"cache_rate"`
 }
 
 type GroupStatus struct {
@@ -101,6 +107,7 @@ type GroupStatus struct {
 	SuccessRate  *float64           `json:"success_rate"`
 	AvgTtftMs    int64              `json:"avg_ttft_ms"`
 	AvgTps       float64            `json:"avg_tps"`
+	CacheRate    *float64           `json:"cache_rate"`
 	Series       []GroupStatusPoint `json:"series"`
 }
 
@@ -124,6 +131,8 @@ type counters struct {
 	ttftCount      int64
 	outputTokens   int64
 	generationMs   int64
+	inputTokens    int64
+	cachedTokens   int64
 }
 
 type atomicBucket struct {
@@ -134,6 +143,8 @@ type atomicBucket struct {
 	ttftCount      atomic.Int64
 	outputTokens   atomic.Int64
 	generationMs   atomic.Int64
+	inputTokens    atomic.Int64
+	cachedTokens   atomic.Int64
 }
 
 func (b *atomicBucket) add(sample Sample) {
@@ -152,6 +163,11 @@ func (b *atomicBucket) add(sample Sample) {
 		b.outputTokens.Add(sample.OutputTokens)
 		b.generationMs.Add(sample.GenerationMs)
 	}
+	if sample.InputTokens > 0 {
+		b.inputTokens.Add(sample.InputTokens)
+		// Some upstreams report more cached tokens than prompt tokens.
+		b.cachedTokens.Add(min(max(sample.CachedTokens, 0), sample.InputTokens))
+	}
 }
 
 func (b *atomicBucket) snapshot() counters {
@@ -163,6 +179,8 @@ func (b *atomicBucket) snapshot() counters {
 		ttftCount:      b.ttftCount.Load(),
 		outputTokens:   b.outputTokens.Load(),
 		generationMs:   b.generationMs.Load(),
+		inputTokens:    b.inputTokens.Load(),
+		cachedTokens:   b.cachedTokens.Load(),
 	}
 }
 
@@ -175,6 +193,8 @@ func (b *atomicBucket) drain() counters {
 		ttftCount:      b.ttftCount.Swap(0),
 		outputTokens:   b.outputTokens.Swap(0),
 		generationMs:   b.generationMs.Swap(0),
+		inputTokens:    b.inputTokens.Swap(0),
+		cachedTokens:   b.cachedTokens.Swap(0),
 	}
 }
 
@@ -199,5 +219,11 @@ func (b *atomicBucket) addCounters(c counters) {
 	}
 	if c.generationMs != 0 {
 		b.generationMs.Add(c.generationMs)
+	}
+	if c.inputTokens != 0 {
+		b.inputTokens.Add(c.inputTokens)
+	}
+	if c.cachedTokens != 0 {
+		b.cachedTokens.Add(c.cachedTokens)
 	}
 }

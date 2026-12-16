@@ -1676,6 +1676,53 @@ func TestAppendToolSurchargeLogInfoWritesOnlyStructuredFields(t *testing.T) {
 // A request whose upstream returns no usage is logged without a charge. The
 // reason is stored as content_parts, which the web console renders in the
 // viewer's language; content keeps the English text.
+// The performance sample measures cache reads against the whole prompt, which
+// Claude reports in separate parts and OpenAI in one total.
+func TestPostTextConsumeQuotaSamplesCacheTokens(t *testing.T) {
+	truncate(t)
+	const userID, channelID = 64, 64
+	seedUser(t, userID, 1_000_000)
+	seedChannel(t, channelID)
+	gin.SetMode(gin.TestMode)
+	cached := dto.InputTokenDetails{CachedTokens: 600}
+	for _, tc := range []struct {
+		name        string
+		usage       *dto.Usage
+		estimated   bool
+		channelType int
+		input       int64
+		cached      int64
+	}{
+		{"openai total includes the cache", &dto.Usage{PromptTokens: 1000, PromptTokensDetails: cached}, false, 0, 1000, 600},
+		{"claude adds cache reads and writes", &dto.Usage{PromptTokens: 100, UsageSemantic: "anthropic", PromptTokensDetails: dto.InputTokenDetails{CachedTokens: 600, CachedCreationTokens: 300}}, false, 0, 1000, 600},
+		{"untagged claude usage keeps its split", &dto.Usage{PromptTokens: 100, ClaudeCacheCreation5mTokens: 300, PromptTokensDetails: cached}, false, 0, 1000, 600},
+		{"openrouter claude total includes the cache", &dto.Usage{PromptTokens: 1000, UsageSemantic: "anthropic", PromptTokensDetails: cached}, false, constant.ChannelTypeOpenRouter, 1000, 600},
+		{"estimated usage is not a cache sample", &dto.Usage{PromptTokens: 1000}, true, 0, 0, 0},
+		{"missing usage is not a cache sample", nil, false, 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+			common.SetContextKey(ctx, constant.ContextKeyLocalCountTokens, tc.estimated)
+			info := &relaycommon.RelayInfo{
+				UserId:          userID,
+				OriginModelName: "cache-sample-model",
+				UsingGroup:      "default",
+				StartTime:       time.Now(),
+				RelayFormat:     types.RelayFormatOpenAI,
+				ChannelMeta:     &relaycommon.ChannelMeta{ChannelId: channelID, ChannelType: tc.channelType},
+				PriceData:       hosttypes.PriceData{ModelRatio: 1, CompletionRatio: 1, CacheRatio: 0.1, CacheCreationRatio: 1, GroupRatioInfo: hosttypes.GroupRatioInfo{GroupRatio: 1}},
+			}
+			info.SetEstimatePromptTokens(1000)
+
+			PostTextConsumeQuota(ctx, info, tc.usage, nil)
+
+			assert.Equal(t, tc.input, info.PerformanceInputTokens)
+			assert.Equal(t, tc.cached, info.PerformanceCachedTokens)
+		})
+	}
+}
+
 func TestPostTextConsumeQuotaLogsMissingUsageAsStructuredContent(t *testing.T) {
 	truncate(t)
 	const userID, channelID = 62, 62

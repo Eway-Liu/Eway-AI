@@ -21,10 +21,11 @@ import { cn } from '@/lib/utils'
 const MIN_GROUP_REQUEST_COUNT = 2
 const MIN_HOUR_REQUEST_COUNT = 5
 const HISTORY_HOURS = 24
-// Narrow containers put the hourly blocks on their own line under the numbers.
+// Narrow containers stack the group name, the labelled numbers and the hourly
+// blocks, because the column headers only fit in wide ones.
 const GROUP_STATUS_GRID =
-  'grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-4 gap-y-2 @min-[48rem]:grid-cols-[minmax(7rem,1fr)_minmax(16rem,2.6fr)_5.5rem_5.5rem_5.5rem]'
-const BLOCKS_CELL = 'col-span-4 @min-[48rem]:col-span-1 @min-[48rem]:order-none'
+  'grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-2 @min-[54rem]:gap-x-4 @min-[54rem]:grid-cols-[minmax(7rem,1fr)_minmax(16rem,2.6fr)_repeat(4,5.5rem)] @min-[54rem]:items-center'
+const BLOCKS_CELL = 'col-span-4 @min-[54rem]:col-span-1 @min-[54rem]:order-none'
 // Block times are read in China Standard Time (UTC+8) as a 24-hour clock.
 const BLOCK_TIME_FORMAT = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Shanghai',
@@ -104,7 +105,7 @@ export function GroupStatusPanel() {
         <div
           className={cn(
             GROUP_STATUS_GRID,
-            'text-muted-foreground hidden border-b py-2 text-xs @min-[48rem]:grid'
+            'text-muted-foreground hidden border-b py-2 text-xs @min-[54rem]:grid'
           )}
         >
           <span>{t('Group')}</span>
@@ -112,6 +113,7 @@ export function GroupStatusPanel() {
           <span className='text-right'>{t('Success rate')}</span>
           <span className='text-right'>{t('Avg TTFT')}</span>
           <span className='text-right'>{t('Avg TPS')}</span>
+          <span className='text-right'>{t('Cache hit rate')}</span>
         </div>
         {content}
       </div>
@@ -131,7 +133,7 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
 
   return (
     <div className={cn(GROUP_STATUS_GRID, 'border-b py-3 last:border-b-0')}>
-      <span className='min-w-0 text-sm font-medium wrap-anywhere'>
+      <span className='col-span-4 min-w-0 text-sm font-medium wrap-anywhere @min-[54rem]:col-span-1'>
         {props.group.group}
       </span>
       <div
@@ -145,33 +147,46 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
           <StatusBlock key={hour.ts} hour={hour} />
         ))}
       </div>
-      <span
-        className={cn(
-          'text-right text-sm',
-          insufficientSample
-            ? 'text-muted-foreground opacity-90'
-            : 'font-medium tabular-nums'
-        )}
-        title={t('Success rate')}
-      >
-        {insufficientSample
-          ? t('Insufficient sample')
-          : `${successRate.toFixed(2)}%`}
-      </span>
-      <span
-        className='text-muted-foreground text-right text-sm tabular-nums'
-        title={t('Avg TTFT')}
-      >
+      <GroupMetric label={t('Success rate')}>
+        <span
+          className={
+            insufficientSample
+              ? 'text-muted-foreground opacity-90'
+              : 'font-medium tabular-nums'
+          }
+        >
+          {insufficientSample
+            ? t('Insufficient sample')
+            : `${successRate.toFixed(2)}%`}
+        </span>
+      </GroupMetric>
+      <GroupMetric label={t('Avg TTFT')}>
         {insufficientSample ? '—' : formatLatency(props.group.avg_ttft_ms)}
-      </span>
-      <span
-        className='text-muted-foreground text-right text-sm tabular-nums'
-        title={t('Avg TPS')}
-      >
+      </GroupMetric>
+      <GroupMetric label={t('Avg TPS')}>
         {insufficientSample ? '—' : formatThroughput(props.group.avg_tps)}
-      </span>
+      </GroupMetric>
+      <GroupMetric label={t('Cache hit rate')}>
+        {insufficientSample ? '—' : formatCacheRate(props.group.cache_rate)}
+      </GroupMetric>
     </div>
   )
+}
+
+function GroupMetric(props: { label: string; children: ReactNode }) {
+  return (
+    <div
+      className='text-muted-foreground flex min-w-0 flex-col justify-between text-sm tabular-nums @min-[54rem]:text-right'
+      title={props.label}
+    >
+      <span className='text-xs @min-[54rem]:hidden'>{props.label}</span>
+      {props.children}
+    </div>
+  )
+}
+
+function formatCacheRate(rate: number | null): string {
+  return rate === null ? '—' : `${rate.toFixed(2)}%`
 }
 
 function StatusBlock(props: { hour: HourlyGroupStatus }) {
@@ -193,12 +208,13 @@ function StatusBlock(props: { hour: HourlyGroupStatus }) {
   const label = unknown
     ? t('{{time}}: no samples', { time })
     : t(
-        '{{time}}: {{rate}}% success, {{ttft}} average TTFT, {{tps}} average TPS',
+        '{{time}}: {{rate}}% success, {{ttft}} average TTFT, {{tps}} average TPS, {{cache}} cache hit rate',
         {
           time,
           rate: rate.toFixed(2),
           ttft: formatLatency(props.hour.avgTtftMs),
           tps: formatThroughput(props.hour.avgTps),
+          cache: formatCacheRate(props.hour.cacheRate),
         }
       )
 

@@ -96,6 +96,8 @@ func relaySample(ctx context.Context, info *relaycommon.RelayInfo, apiErr *types
 		Success:      outcome == OutcomeSuccess,
 		OutputTokens: info.PerformanceOutputTokens,
 		GenerationMs: generationMs,
+		InputTokens:  info.PerformanceInputTokens,
+		CachedTokens: info.PerformanceCachedTokens,
 	}, true
 }
 
@@ -255,6 +257,8 @@ func QueryGroupStatus(hours int, groups []string) (GroupStatusResult, error) {
 			ttftCount:    row.TtftCount,
 			outputTokens: row.OutputTokens,
 			generationMs: row.GenerationMs,
+			inputTokens:  row.InputTokens,
+			cachedTokens: row.CachedTokens,
 		})
 	}
 	hotBuckets.Range(func(key, value any) bool {
@@ -316,6 +320,7 @@ func buildGroupStatusResult(merged map[bucketKey]counters, groups []string, star
 				SuccessRate: successRate(value),
 				AvgTtftMs:   avg(value.ttftSumMs, value.ttftCount),
 				AvgTps:      math.Round(avgTps(value)*100) / 100,
+				CacheRate:   cacheRate(value),
 			})
 		}
 		var rate *float64
@@ -328,6 +333,7 @@ func buildGroupStatusResult(merged map[bucketKey]counters, groups []string, star
 			SuccessRate: rate,
 			AvgTtftMs:   avg(total.ttftSumMs, total.ttftCount),
 			AvgTps:      math.Round(avgTps(total)*100) / 100,
+			CacheRate:   cacheRate(total),
 			Series:      series,
 		})
 	}
@@ -572,6 +578,8 @@ func (c *counters) add(value counters) {
 	c.ttftCount += value.ttftCount
 	c.outputTokens += value.outputTokens
 	c.generationMs += value.generationMs
+	c.inputTokens += value.inputTokens
+	c.cachedTokens += value.cachedTokens
 }
 
 func buildQueryResult(modelName string, merged map[bucketKey]counters) QueryResult {
@@ -687,6 +695,14 @@ func successRate(value counters) float64 {
 		return 0
 	}
 	return float64(value.successCount) / float64(value.requestCount) * 100
+}
+
+func cacheRate(value counters) *float64 {
+	if value.inputTokens <= 0 {
+		return nil
+	}
+	rate := math.Round(float64(value.cachedTokens)/float64(value.inputTokens)*10000) / 100
+	return &rate
 }
 
 func avgTps(value counters) float64 {

@@ -26,6 +26,7 @@ export function fillHourlyStatus(
           : null,
       avgTtftMs: value?.avg_ttft_ms ?? 0,
       avgTps: value?.avg_tps ?? 0,
+      cacheRate: value?.cache_rate ?? null,
     }
   })
 }

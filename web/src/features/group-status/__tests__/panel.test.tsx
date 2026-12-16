@@ -15,7 +15,8 @@ function bucket(
   requestCount: number,
   successCount: number,
   avgTtftMs = 0,
-  avgTps = 0
+  avgTps = 0,
+  cacheRate: number | null = null
 ): GroupStatusBucket {
   return {
     ts: WINDOW_END - hoursAgo * 3600,
@@ -24,6 +25,7 @@ function bucket(
     success_rate: requestCount ? (successCount / requestCount) * 100 : 0,
     avg_ttft_ms: avgTtftMs,
     avg_tps: avgTps,
+    cache_rate: cacheRate,
   }
 }
 
@@ -31,7 +33,8 @@ function renderPanel(
   groupCount: number,
   series: GroupStatusBucket[] = [],
   avgTtftMs = 0,
-  avgTps = 0
+  avgTps = 0,
+  cacheRate: number | null = null
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -50,6 +53,7 @@ function renderPanel(
         success_rate: requestCount ? (successCount / requestCount) * 100 : null,
         avg_ttft_ms: avgTtftMs,
         avg_tps: avgTps,
+        cache_rate: cacheRate,
         series,
       })),
     },
@@ -64,43 +68,66 @@ function renderPanel(
 afterEach(cleanup)
 
 describe('group status panel', () => {
-  it('shows the success rate, average TTFT and TPS once a group has two requests', () => {
-    renderPanel(1, [bucket(0, 2, 1, 1250, 42.5)], 1250, 42.5)
+  it('shows the success rate, average TTFT, TPS and cache hit rate once a group has two requests', () => {
+    renderPanel(1, [bucket(0, 2, 1, 1250, 42.5, 61.25)], 1250, 42.5, 61.25)
 
     expect(screen.getByText('50.00%')).toHaveClass('tabular-nums')
     expect(screen.getByText('1.25s')).toBeVisible()
     expect(screen.getByText('42.5 t/s')).toBeVisible()
-    expect(screen.getByText('Avg TTFT')).toBeInTheDocument()
-    expect(screen.getByText('Avg TPS')).toBeInTheDocument()
+    expect(screen.getByTitle('Cache hit rate')).toHaveTextContent('61.25%')
+    // Each number is named by its column header and, in narrow containers, by
+    // its own label.
+    for (const label of [
+      'Success rate',
+      'Avg TTFT',
+      'Avg TPS',
+      'Cache hit rate',
+    ]) {
+      expect(screen.getAllByText(label)).toHaveLength(2)
+    }
     expect(screen.queryByText('Average latency')).not.toBeInTheDocument()
     expect(screen.queryByText('Insufficient sample')).not.toBeInTheDocument()
   })
 
-  it('shows a dash for TTFT and TPS when the group has no streamed or token samples', () => {
+  it('shows a dash for TTFT, TPS and cache hit rate when the group has no such samples', () => {
     renderPanel(1, [bucket(0, 5, 5)])
 
     expect(screen.getByText('100.00%')).toBeVisible()
     expect(screen.getByTitle('Avg TTFT')).toHaveTextContent('—')
     expect(screen.getByTitle('Avg TPS')).toHaveTextContent('—')
+    expect(screen.getByTitle('Cache hit rate')).toHaveTextContent('—')
+  })
+
+  it('shows a measured cache hit rate of zero as 0.00%, not as missing', () => {
+    renderPanel(1, [bucket(0, 5, 5, 0, 0, 0)], 0, 0, 0)
+
+    expect(screen.getByTitle('Cache hit rate')).toHaveTextContent('0.00%')
   })
 
   it.each([0, 1])(
-    'dims the rate and hides TTFT and TPS for an insufficient sample of %i requests',
+    'dims the rate and hides the other numbers for an insufficient sample of %i requests',
     (count) => {
-      renderPanel(1, count === 0 ? [] : [bucket(0, 1, 1, 900, 30)], 900, 30)
+      renderPanel(
+        1,
+        count === 0 ? [] : [bucket(0, 1, 1, 900, 30, 40)],
+        900,
+        30,
+        40
+      )
 
       expect(screen.getByText('Insufficient sample')).toHaveClass(
         'text-muted-foreground',
         'opacity-90'
       )
-      expect(screen.getAllByText('—')).toHaveLength(2)
+      expect(screen.getAllByText('—')).toHaveLength(3)
       expect(screen.queryByText('900ms')).not.toBeInTheDocument()
       expect(screen.queryByText('30.0 t/s')).not.toBeInTheDocument()
+      expect(screen.queryByText('40.00%')).not.toBeInTheDocument()
     }
   )
 
-  it('draws 24 hourly blocks per group with TTFT and TPS in each sampled label', () => {
-    renderPanel(2, [bucket(1, 10, 10, 640, 25)], 640, 25)
+  it('draws 24 hourly blocks per group with every number in each sampled label', () => {
+    renderPanel(2, [bucket(1, 10, 10, 640, 25, 72.5)], 640, 25, 72.5)
 
     expect(
       screen.getAllByRole('img', { name: /Hourly history for/ })
@@ -108,7 +135,7 @@ describe('group status panel', () => {
     expect(screen.getAllByLabelText(/^\d{2}:\d{2}: /)).toHaveLength(48)
     expect(
       screen.getAllByLabelText(
-        /: 100\.00% success, 640ms average TTFT, 25\.0 t\/s average TPS/
+        /: 100\.00% success, 640ms average TTFT, 25\.0 t\/s average TPS, 72\.50% cache hit rate/
       )
     ).toHaveLength(2)
   })
@@ -143,7 +170,7 @@ describe('group status panel', () => {
 
     expect(
       screen.getByLabelText(
-        '20:00: 100.00% success, 500ms average TTFT, 8.00 t/s average TPS'
+        '20:00: 100.00% success, 500ms average TTFT, 8.00 t/s average TPS, — cache hit rate'
       )
     ).toHaveClass('bg-emerald-500')
     expect(screen.getByLabelText('06:00: no samples')).toBeInTheDocument()

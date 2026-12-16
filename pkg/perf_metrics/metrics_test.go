@@ -284,7 +284,7 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			hour := now.Unix() - now.Unix()%3600 - 3600
 			// Historical counters remain usable without reclassification or migration.
 			for _, row := range []model.PerfMetric{
-				{ModelName: "test-model", Group: "a", BucketTs: hour, RequestCount: 100, SuccessCount: 100, TotalLatencyMs: 100000, TtftCount: 100, TtftSumMs: 10000, OutputTokens: 200, GenerationMs: 40000},
+				{ModelName: "test-model", Group: "a", BucketTs: hour, RequestCount: 100, SuccessCount: 100, TotalLatencyMs: 100000, TtftCount: 100, TtftSumMs: 10000, OutputTokens: 200, GenerationMs: 40000, InputTokens: 900, CachedTokens: 300},
 				{ModelName: "test-model", Group: "inactive", BucketTs: hour, RequestCount: 100},
 				{ModelName: "test-model", Group: "a", BucketTs: start - 3600, RequestCount: 100},
 			} {
@@ -301,20 +301,29 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			failure := &atomicBucket{}
 			failure.add(Sample{LatencyMs: 2000})
 			hotBuckets.Store(bucketKey{model: "test-model", group: "b", bucketTs: hour}, failure)
+			// A prompt outside the cache weighs on the rate by its tokens, not as one request.
+			uncached := &atomicBucket{}
+			uncached.add(Sample{Success: true, InputTokens: 300})
+			hotBuckets.Store(bucketKey{model: "other-model", group: "a", bucketTs: hour}, uncached)
 			groupStatus, err := QueryGroupStatus(24, groups)
 			require.NoError(t, err)
+			hotBuckets.Delete(bucketKey{model: "other-model", group: "a", bucketTs: hour})
 			require.Len(t, groupStatus.Groups, 2)
 			assert.Equal(t, "a", groupStatus.Groups[0].Group)
-			assert.Equal(t, int64(100), groupStatus.Groups[0].RequestCount)
+			assert.Equal(t, int64(101), groupStatus.Groups[0].RequestCount)
 			assert.Equal(t, 100.0, *groupStatus.Groups[0].SuccessRate)
 			assert.Equal(t, int64(100), groupStatus.Groups[0].AvgTtftMs)
 			assert.Equal(t, 5.0, groupStatus.Groups[0].AvgTps)
 			assert.Equal(t, int64(100), groupStatus.Groups[0].Series[0].AvgTtftMs)
+			assert.Equal(t, lo.ToPtr(25.0), groupStatus.Groups[0].CacheRate)
+			assert.Equal(t, lo.ToPtr(25.0), groupStatus.Groups[0].Series[0].CacheRate)
 			assert.Equal(t, "b", groupStatus.Groups[1].Group)
 			assert.Equal(t, int64(1), groupStatus.Groups[1].RequestCount)
 			assert.Equal(t, 0.0, *groupStatus.Groups[1].SuccessRate)
 			assert.Zero(t, groupStatus.Groups[1].AvgTtftMs)
 			assert.Zero(t, groupStatus.Groups[1].AvgTps)
+			assert.Nil(t, groupStatus.Groups[1].CacheRate)
+			assert.Nil(t, groupStatus.Groups[1].Series[0].CacheRate)
 			before, err := Query(QueryParams{Model: "test-model", Hours: 24, AllowedGroups: groups})
 			require.NoError(t, err)
 			require.NotNil(t, before.Summary)
@@ -448,7 +457,7 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 
 			t.Run("current bucket survives a restart without duplicate samples", func(t *testing.T) {
 				group := "restart-group"
-				Record(Sample{Model: "restart-model", Group: group, Success: true})
+				Record(Sample{Model: "restart-model", Group: group, Success: true, InputTokens: 300, CachedTokens: 100})
 				Record(Sample{Model: "restart-model", Group: group})
 
 				FlushOnShutdown(t.Context())
@@ -463,6 +472,7 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 				assert.Equal(t, int64(1), got.SuccessCount)
 				require.NotNil(t, got.SuccessRate)
 				assert.Equal(t, 50.0, *got.SuccessRate)
+				assert.Equal(t, lo.ToPtr(33.33), got.CacheRate)
 			})
 		})
 	}

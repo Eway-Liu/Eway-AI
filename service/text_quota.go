@@ -557,4 +557,13 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		Other:            other,
 	})
 	relayInfo.PerformanceOutputTokens = int64(summary.CompletionTokens)
+	// Estimated usage says nothing about the cache, so it is not a cache sample.
+	if originUsage != nil && !common.GetContextKeyBool(ctx, constant.ContextKeyLocalCountTokens) {
+		relayInfo.PerformanceInputTokens = int64(summary.PromptTokens)
+		relayInfo.PerformanceCachedTokens = int64(summary.CacheTokens)
+		if summary.IsClaudeUsageSemantic || isLegacyClaudeDerivedOpenAIUsage(relayInfo, billingUsage) {
+			// Claude prompt tokens exclude cache reads and writes.
+			relayInfo.PerformanceInputTokens += int64(summary.CacheTokens) + int64(cacheWriteTokens)
+		}
+	}
 }
