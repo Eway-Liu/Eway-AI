@@ -1,7 +1,10 @@
 package service
 
 import (
+	"context"
 	"encoding/base64"
+	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -134,6 +137,7 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	appendParamOverrideInfo(relayInfo, other)
 	appendRequestPluginRecord(relayInfo, other)
 	appendStreamStatus(relayInfo, other)
+	appendLogOutcome(ctx, relayInfo, nil, other)
 	return other
 }
 
@@ -168,38 +172,191 @@ func appendRequestPluginRecord(relayInfo *relaycommon.RelayInfo, other *model.Lo
 }
 
 func appendStreamStatus(relayInfo *relaycommon.RelayInfo, other *model.LogOther) {
-	if relayInfo == nil || other == nil || !relayInfo.IsStream || relayInfo.StreamStatus == nil {
+	stream := streamStatusInfo(relayInfo)
+	if stream == nil || other == nil {
 		return
 	}
-	ss := relayInfo.StreamStatus
-	status := "ok"
-	emptyFailure := ss.EndedWithoutEvent()
-	if !ss.IsNormalEnd() || ss.HasErrors() || ss.ResponseFailed() || emptyFailure {
-		status = "error"
-	}
-	if emptyFailure {
-		// Charged on a channel that bills streams without output.
+	if relayInfo.StreamStatus.EndedWithoutEvent() {
 		other.SetPublic("empty_failure", true)
 	}
-	streamInfo := map[string]any{
-		"status":     status,
-		"end_reason": string(ss.EndReason),
+	other.SetPublic("stream_status", stream)
+}
+
+// streamStatusInfo is what a usage log keeps of how a stream ended: the
+// transport end, the protocol terminal with the upstream's own error code,
+// type and status, and what the upstream sent instead of events. It is nil
+// for a request without a stream.
+func streamStatusInfo(relayInfo *relaycommon.RelayInfo) map[string]any {
+	if relayInfo == nil || !relayInfo.IsStream || relayInfo.StreamStatus == nil {
+		return nil
 	}
-	if outcome := ss.ResponseOutcome(); outcome != "" {
-		streamInfo["response_status"] = outcome
+	ss := relayInfo.StreamStatus
+	snapshot := ss.OutcomeSnapshot()
+	status := "ok"
+	if verdict, _ := classifyLogOutcome(nil, relayInfo, nil); verdict == logOutcomeFailure {
+		status = "error"
+	}
+	stream := map[string]any{
+		"status":     status,
+		"end_reason": string(snapshot.EndReason),
+		"received":   relayInfo.ReceivedResponseCount,
+	}
+	if snapshot.ExpectsTerminal {
+		stream["expects_terminal"] = true
+	}
+	if snapshot.Response != relaycommon.ResponseOutcomeUnknown {
+		stream["response_status"] = string(snapshot.Response)
+	}
+	if snapshot.ErrorCode != "" {
+		stream["response_error_code"] = snapshot.ErrorCode
+	}
+	if snapshot.ErrorType != "" {
+		stream["response_error_type"] = snapshot.ErrorType
+	}
+	if snapshot.ErrorStatus != 0 {
+		stream["response_error_status"] = snapshot.ErrorStatus
+	}
+	if snapshot.IncompleteReason != "" {
+		stream["incomplete_reason"] = snapshot.IncompleteReason
+	}
+	if ss.EndedWithoutEvent() {
+		stream["no_output"] = true
+		if text := ss.NonEventText(); text != "" {
+			stream["upstream_body"] = text
+		}
 	}
 	if ss.EndError != nil {
-		streamInfo["end_error"] = common.PublicError(ss.EndError).Error()
+		stream["end_error"] = common.PublicError(ss.EndError).Error()
 	}
 	if ss.ErrorCount > 0 {
-		streamInfo["error_count"] = ss.ErrorCount
+		stream["error_count"] = ss.ErrorCount
 		messages := make([]string, 0, len(ss.Errors))
 		for _, e := range ss.Errors {
 			messages = append(messages, common.PublicErrorText(e.Message))
 		}
-		streamInfo["errors"] = messages
+		stream["errors"] = messages
 	}
-	other.SetPublic("stream_status", streamInfo)
+	return stream
+}
+
+const (
+	logOutcomeSuccess = "success"
+	logOutcomeFailure = "failure"
+)
+
+// classifyLogOutcome is the one verdict a usage log row records. A request
+// succeeds only when the upstream finished its output: a non-stream response
+// without error, or a stream that carried events and ended on its protocol
+// terminal. A response cut by its output token limit succeeds with that
+// reason. Everything else fails, charged or not, with one reason.
+func classifyLogOutcome(c *gin.Context, relayInfo *relaycommon.RelayInfo, apiErr *types.NewAPIError) (string, string) {
+	var ss *relaycommon.StreamStatus
+	if relayInfo != nil {
+		ss = relayInfo.StreamStatus
+	}
+	if apiErr != nil {
+		switch {
+		case ss.EndedWithoutEvent() || apiErr.GetErrorCode() == types.ErrorCodeEmptyResponse:
+			return logOutcomeFailure, "stream_no_output"
+		case errors.Is(apiErr, context.Canceled) || ClientRequestContextError(c) != nil:
+			return logOutcomeFailure, "client_cancelled"
+		}
+		return logOutcomeFailure, "request_error"
+	}
+	if ss == nil {
+		return logOutcomeSuccess, ""
+	}
+	stream := ss.OutcomeSnapshot()
+	switch {
+	case ss.EndedWithoutEvent():
+		return logOutcomeFailure, "stream_no_output"
+	case stream.Response == relaycommon.ResponseOutcomeFailed:
+		return logOutcomeFailure, "stream_upstream_error"
+	case stream.EndReason == relaycommon.StreamEndReasonClientGone, stream.EndReason == relaycommon.StreamEndReasonPingFail:
+		return logOutcomeFailure, "client_cancelled"
+	case stream.EndReason == relaycommon.StreamEndReasonTimeout:
+		return logOutcomeFailure, "stream_timeout"
+	case stream.EndReason == relaycommon.StreamEndReasonScannerErr:
+		return logOutcomeFailure, "stream_read_error"
+	case stream.EndReason == relaycommon.StreamEndReasonPanic:
+		return logOutcomeFailure, "gateway_panic"
+	case stream.HasErrors:
+		return logOutcomeFailure, "stream_error"
+	case stream.Response == relaycommon.ResponseOutcomeCancelled:
+		return logOutcomeFailure, "stream_cancelled"
+	case stream.Response == relaycommon.ResponseOutcomeIncomplete:
+		if stream.IncompleteReason == "max_tokens" || stream.IncompleteReason == "max_output_tokens" {
+			return logOutcomeSuccess, stream.IncompleteReason
+		}
+		return logOutcomeFailure, "stream_incomplete"
+	case stream.ExpectsTerminal && stream.Response == relaycommon.ResponseOutcomeUnknown && stream.EndReason != relaycommon.StreamEndReasonDone:
+		return logOutcomeFailure, "stream_truncated"
+	}
+	return logOutcomeSuccess, ""
+}
+
+// appendLogOutcome records the verdict of the request with the facts of its
+// error: the request's own error when it has one, otherwise the error the
+// upstream reported inside the stream.
+func appendLogOutcome(c *gin.Context, relayInfo *relaycommon.RelayInfo, apiErr *types.NewAPIError, other *model.LogOther) {
+	if other == nil {
+		return
+	}
+	status, reason := classifyLogOutcome(c, relayInfo, apiErr)
+	outcome := map[string]any{"status": status}
+	if reason != "" {
+		outcome["reason"] = reason
+	}
+	if apiErr != nil {
+		maps.Copy(outcome, relayErrorFacts(c, apiErr))
+		if len(apiErr.Metadata) > 0 {
+			other.SetAdmin("error_metadata", apiErr.Metadata)
+		}
+	} else if status == logOutcomeFailure {
+		stream := relayInfo.StreamStatus.OutcomeSnapshot()
+		if stream.ErrorCode != "" {
+			outcome["error_code"] = stream.ErrorCode
+		}
+		if stream.ErrorType != "" {
+			outcome["error_type"] = stream.ErrorType
+		}
+		if stream.ErrorStatus != 0 {
+			outcome["status_code"] = stream.ErrorStatus
+		}
+		if errs := relayInfo.StreamStatus.Errors; len(errs) > 0 {
+			outcome["message"] = common.PublicErrorText(errs[len(errs)-1].Message)
+		}
+	}
+	other.SetPublic("outcome", outcome)
+}
+
+// relayErrorFacts is what a usage log keeps of one relay error: the
+// gateway's code, type and status, the upstream's own error type and
+// parameter, the masked message, and the root error a wrapper replaced.
+func relayErrorFacts(c *gin.Context, apiErr *types.NewAPIError) map[string]any {
+	upstreamURLs := common.UpstreamAddresses(c)
+	facts := map[string]any{
+		"error_code":  string(apiErr.GetErrorCode()),
+		"error_type":  string(apiErr.GetErrorType()),
+		"status_code": apiErr.StatusCode,
+		"message":     apiErr.MaskSensitiveError(upstreamURLs...),
+	}
+	upstream := apiErr.ToOpenAIError(upstreamURLs...)
+	if upstream.Type != "" && upstream.Type != string(apiErr.GetErrorType()) {
+		facts["upstream_type"] = upstream.Type
+	}
+	if upstream.Param != "" {
+		facts["error_param"] = upstream.Param
+	}
+	if root := apiErr.Root(); root != apiErr {
+		facts["cause"] = map[string]any{
+			"error_code":  string(root.GetErrorCode()),
+			"error_type":  string(root.GetErrorType()),
+			"status_code": root.StatusCode,
+			"message":     root.MaskSensitiveError(upstreamURLs...),
+		}
+	}
+	return facts
 }
 
 func appendBillingInfo(relayInfo *relaycommon.RelayInfo, other *model.LogOther) {

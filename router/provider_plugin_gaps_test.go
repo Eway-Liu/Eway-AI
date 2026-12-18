@@ -48,7 +48,8 @@ function chatChunk(delta, finish, usage) {
 func consumeLogCount(t *testing.T) int64 {
 	t.Helper()
 	var count int64
-	require.NoError(t, model.LOG_DB.Model(&model.Log{}).Where("type = ?", model.LogTypeConsume).Count(&count).Error)
+	// Failed requests that settled nothing write a "Request failed" row.
+	require.NoError(t, model.LOG_DB.Model(&model.Log{}).Where("type = ? AND content NOT LIKE ?", model.LogTypeConsume, "Request failed:%").Count(&count).Error)
 	return count
 }
 

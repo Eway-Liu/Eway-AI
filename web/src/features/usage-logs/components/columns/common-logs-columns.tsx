@@ -53,7 +53,7 @@ import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-import { LOG_TYPE_ALL_VALUE } from '../../constants'
+import { LOG_TYPE_ALL_VALUE, OUTCOME_REASON_LABELS } from '../../constants'
 import type { UsageLog } from '../../data/schema'
 import {
   formatModelName,
@@ -120,6 +120,20 @@ function buildDetailSegments(
   usageSchema?: BillingUsageSchema
 ): DetailSegment[] {
   const segments = buildTypeDetailSegments(log, other, t, language, usageSchema)
+  // A failed request leads with why it failed: its stored failure text, or
+  // the outcome reason of a failure that was still charged.
+  if (
+    log.type === 2 &&
+    other?.outcome?.status === 'failure' &&
+    !isViolationFeeLog(other)
+  ) {
+    const reason = other.outcome.reason
+    const reasonLabel = reason ? OUTCOME_REASON_LABELS[reason] : undefined
+    segments.unshift({
+      text: renderLogContent(other, t) ?? t(reasonLabel ?? 'Failed'),
+      danger: true,
+    })
+  }
   const adminSegments: DetailSegment[] = []
   // Quota saturation is a rare, admin-only anomaly marker; surface it first
   // and in danger styling so it stands out on the related billing log. The

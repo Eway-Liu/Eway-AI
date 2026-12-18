@@ -32,6 +32,7 @@ import {
   DISPLAYABLE_LOG_TYPES,
   TIMING_LOG_TYPES,
   EMPTY_FAILURE_LOG_DISPLAY,
+  FAILED_LOG_DISPLAY,
 } from '../constants'
 import type {
   LogOtherData,
@@ -64,13 +65,15 @@ export function isTimingLogType(type: number): boolean {
 
 /**
  * Get the label and color a log row shows for its type. A no-output upstream
- * failure gets its own warning label so it stands apart from other errors.
+ * failure gets its own warning label so it stands apart from other errors;
+ * any other failed request shows as failed.
  */
 export function getLogTypeConfig(
   type: number,
   other?: LogOtherData | null
 ): { label: string; color: string } {
   if (other?.empty_failure) return EMPTY_FAILURE_LOG_DISPLAY
+  if (other?.outcome?.status === 'failure') return FAILED_LOG_DISPLAY
   return LOG_TYPES.find((t) => t.value === type) || LOG_TYPES[0]
 }
 

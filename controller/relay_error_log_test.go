@@ -12,6 +12,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
@@ -27,7 +28,7 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 	previousRedisEnabled := common.RedisEnabled
 	previousMainDatabaseType := common.MainDatabaseType()
 	previousLogDatabaseType := common.LogDatabaseType()
-	previousErrorLogEnabled := constant.ErrorLogEnabled
+	previousLogConsume := common.LogConsumeEnabled
 
 	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -38,12 +39,12 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 	model.DB, model.LOG_DB = database, database
 	common.RedisEnabled = false
 	common.SetDatabaseTypes(common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
-	constant.ErrorLogEnabled = true
+	common.LogConsumeEnabled = true
 	t.Cleanup(func() {
 		model.DB, model.LOG_DB = previousDB, previousLogDB
 		common.RedisEnabled = previousRedisEnabled
 		common.SetDatabaseTypes(previousMainDatabaseType, previousLogDatabaseType)
-		constant.ErrorLogEnabled = previousErrorLogEnabled
+		common.LogConsumeEnabled = previousLogConsume
 		require.NoError(t, sqlDB.Close())
 	})
 
@@ -71,22 +72,39 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 	}
 	apiErr := types.NewOpenAIError(errors.New("upstream failed"), types.ErrorCodeBadResponseStatusCode, http.StatusBadGateway)
 
+	// The failed attempt is kept for the request's one usage log row, which
+	// the request writes when it ends.
 	processChannelError(ctx, channelSnapshot, apiErr, nil)
+	var count int64
+	require.NoError(t, database.Model(&model.Log{}).Count(&count).Error)
+	assert.Zero(t, count)
+	service.RecordRelayErrorLog(ctx, channelSnapshot.ChannelId, apiErr, nil)
 
 	var stored model.Log
 	require.NoError(t, database.First(&stored).Error)
+	assert.Equal(t, model.LogTypeConsume, stored.Type)
+	assert.Zero(t, stored.Quota)
 	assert.Equal(t, channelSnapshot.ChannelId, stored.ChannelId)
 	storedOther, err := common.StrToMap(stored.Other)
 	require.NoError(t, err)
-	assert.Equal(t, float64(http.StatusBadGateway), storedOther["status_code"])
+	outcome := storedOther["outcome"].(map[string]any)
+	assert.Equal(t, "failure", outcome["status"])
+	assert.Equal(t, "request_error", outcome["reason"])
+	assert.Equal(t, string(types.ErrorCodeBadResponseStatusCode), outcome["error_code"])
+	assert.Equal(t, float64(http.StatusBadGateway), outcome["status_code"])
 	for _, key := range []string{"channel_id", "channel_name", "channel_type"} {
 		assert.NotContains(t, storedOther, key)
 	}
 	adminInfo, ok := storedOther["admin_info"].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, []any{"101"}, adminInfo["use_channel"])
+	attempts := adminInfo["attempt_errors"].([]any)
+	require.Len(t, attempts, 1)
+	assert.Equal(t, float64(channelSnapshot.ChannelId), attempts[0].(map[string]any)["channel_id"])
 
-	logs, total, err := model.GetUserLogs(7, model.LogFilter{Type: model.LogTypeError}, 0, 10)
+	// A second failure path of the same request writes no second row.
+	service.RecordRelayErrorLog(ctx, channelSnapshot.ChannelId, apiErr, nil)
+	logs, total, err := model.GetUserLogs(7, model.LogFilter{Type: model.LogTypeConsume}, 0, 10)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), total)
 	require.Len(t, logs, 1)
@@ -100,14 +118,14 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 	}
 }
 
-// A channel test the upstream rejects writes an error log under the Model test
-// token, because only a successful test writes a consume log.
+// A channel test the upstream rejects writes a failed usage log row under the
+// Model test token.
 func TestFailedChannelTestRecordsErrorLog(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	previousDB, previousLogDB := model.DB, model.LOG_DB
 	previousRedisEnabled := common.RedisEnabled
 	previousMainDatabaseType, previousLogDatabaseType := common.MainDatabaseType(), common.LogDatabaseType()
-	previousErrorLogEnabled := constant.ErrorLogEnabled
+	previousLogConsume := common.LogConsumeEnabled
 
 	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -118,12 +136,12 @@ func TestFailedChannelTestRecordsErrorLog(t *testing.T) {
 	model.DB, model.LOG_DB = database, database
 	common.RedisEnabled = false
 	common.SetDatabaseTypes(common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
-	constant.ErrorLogEnabled = true
+	common.LogConsumeEnabled = true
 	t.Cleanup(func() {
 		model.DB, model.LOG_DB = previousDB, previousLogDB
 		common.RedisEnabled = previousRedisEnabled
 		common.SetDatabaseTypes(previousMainDatabaseType, previousLogDatabaseType)
-		constant.ErrorLogEnabled = previousErrorLogEnabled
+		common.LogConsumeEnabled = previousLogConsume
 		require.NoError(t, sqlDB.Close())
 	})
 
@@ -150,12 +168,15 @@ func TestFailedChannelTestRecordsErrorLog(t *testing.T) {
 	var logs []model.Log
 	require.NoError(t, database.Find(&logs).Error)
 	require.Len(t, logs, 1)
-	assert.Equal(t, model.LogTypeError, logs[0].Type)
+	assert.Equal(t, model.LogTypeConsume, logs[0].Type)
+	assert.Zero(t, logs[0].Quota)
 	assert.Equal(t, "Model test", logs[0].TokenName)
 	assert.Equal(t, channel.Id, logs[0].ChannelId)
 	assert.Equal(t, testModel, logs[0].ModelName)
 	assert.Contains(t, logs[0].Content, "No available accounts")
 	other, err := common.StrToMap(logs[0].Other)
 	require.NoError(t, err)
-	assert.Equal(t, float64(http.StatusServiceUnavailable), other["status_code"])
+	outcome := other["outcome"].(map[string]any)
+	assert.Equal(t, "failure", outcome["status"])
+	assert.Equal(t, float64(http.StatusServiceUnavailable), outcome["status_code"])
 }

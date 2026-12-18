@@ -509,10 +509,14 @@ func readResponsesWSTestEvent(t *testing.T, client *websocket.Conn) map[string]a
 	return event
 }
 
+// unsettledFailureContent matches the usage log rows of failed requests that
+// settled nothing, which accounting checks leave out.
+const unsettledFailureContent = "Request failed:%"
+
 func assertResponsesWSAccounting(t *testing.T, fixture *responsesWSBillingTest, expectedQuotas []int) {
 	t.Helper()
 	var logs []model.Log
-	require.NoError(t, model.LOG_DB.Where("type = ?", model.LogTypeConsume).Order("id").Find(&logs).Error)
+	require.NoError(t, model.LOG_DB.Where("type = ? AND content NOT LIKE ?", model.LogTypeConsume, unsettledFailureContent).Order("id").Find(&logs).Error)
 	require.Len(t, logs, len(expectedQuotas))
 	var charged int
 	for index, quota := range expectedQuotas {
@@ -606,7 +610,7 @@ func TestResponsesWebSocketReusesConnectionAndSettlesEachRequest(t *testing.T) {
 	assert.Equal(t, int32(1), fixture.connections.Load())
 	assert.Empty(t, received, "exhausted token must be rejected before contacting upstream")
 	var logs []model.Log
-	require.NoError(t, model.LOG_DB.Where("type = ?", model.LogTypeConsume).Order("id").Find(&logs).Error)
+	require.NoError(t, model.LOG_DB.Where("type = ? AND content NOT LIKE ?", model.LogTypeConsume, unsettledFailureContent).Order("id").Find(&logs).Error)
 	require.Len(t, logs, 2)
 	for index, expectedQuota := range []int{1000, 2000} {
 		assert.Equal(t, expectedQuota, logs[index].Quota)
@@ -915,7 +919,7 @@ func TestClaudeResponsesFailureFixedPrice(t *testing.T) {
 			assert.Equal(t, 2, strings.Count(string(body), "Network connection failed or server not responding"))
 			if tc.output {
 				var log model.Log
-				require.NoError(t, model.LOG_DB.Where("token_id = ? AND type = ?", fixture.token.Id, model.LogTypeConsume).Take(&log).Error)
+				require.NoError(t, model.LOG_DB.Where("token_id = ? AND type = ? AND content NOT LIKE ?", fixture.token.Id, model.LogTypeConsume, unsettledFailureContent).Take(&log).Error)
 				assert.NotContains(t, log.Other, "backend.test")
 				assert.Contains(t, log.Other, "Network connection failed or server not responding")
 			} else {
@@ -1026,7 +1030,7 @@ func TestResponsesStreamOutcomesPreserveAccounting(t *testing.T) {
 				fixture.closeAndWait(t)
 				assertResponsesWSAccounting(t, fixture, quotas)
 				var logs []model.Log
-				require.NoError(t, model.LOG_DB.Where("token_id = ? AND type = ?", fixture.token.Id, model.LogTypeConsume).Order("id").Find(&logs).Error)
+				require.NoError(t, model.LOG_DB.Where("token_id = ? AND type = ? AND content NOT LIKE ?", fixture.token.Id, model.LogTypeConsume, unsettledFailureContent).Order("id").Find(&logs).Error)
 				require.Len(t, logs, len(quotas))
 				var other map[string]any
 				require.NoError(t, common.UnmarshalJsonStr(logs[0].Other, &other))
@@ -1435,7 +1439,7 @@ func TestResponsesWebSocketForwardsErrorForOtherResponseWithoutEndingRequest(t *
 	fixture.closeAndWait(t)
 	assertResponsesWSAccounting(t, fixture, []int{1000})
 	var logs []model.Log
-	require.NoError(t, model.LOG_DB.Where("type = ?", model.LogTypeConsume).Find(&logs).Error)
+	require.NoError(t, model.LOG_DB.Where("type = ? AND content NOT LIKE ?", model.LogTypeConsume, unsettledFailureContent).Find(&logs).Error)
 	require.Len(t, logs, 1)
 	var other map[string]any
 	require.NoError(t, common.UnmarshalJsonStr(logs[0].Other, &other))

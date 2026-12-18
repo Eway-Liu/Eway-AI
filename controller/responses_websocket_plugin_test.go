@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
-	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
@@ -51,9 +50,9 @@ func TestResponsesWebSocketRunsRequestPlugins(t *testing.T) {
 	t.Cleanup(func() {
 		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{request_plugin_setting.InstancesOption: "[]"}))
 	})
-	previousErrorLog := constant.ErrorLogEnabled
-	constant.ErrorLogEnabled = true
-	t.Cleanup(func() { constant.ErrorLogEnabled = previousErrorLog })
+	previousLogConsume := common.LogConsumeEnabled
+	common.LogConsumeEnabled = true
+	t.Cleanup(func() { common.LogConsumeEnabled = previousLogConsume })
 
 	usage := `"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}`
 	received := make(chan string, 8)
@@ -157,7 +156,7 @@ func TestResponsesWebSocketRunsRequestPlugins(t *testing.T) {
 	fixture.closeAndWait(t)
 	assertResponsesWSAccounting(t, fixture, []int{1000, 1000, 1000})
 	var logs []model.Log
-	require.NoError(t, model.LOG_DB.Where("type = ?", model.LogTypeConsume).Order("id").Find(&logs).Error)
+	require.NoError(t, model.LOG_DB.Where("type = ? AND content NOT LIKE ?", model.LogTypeConsume, unsettledFailureContent).Order("id").Find(&logs).Error)
 	for index, want := range []string{
 		`[{"plugin":"rp-ws","stage":"ingress","changes":[{"op":"replace","path":"input","value":"my [redacted] plan"}]},{"plugin":"rp-ws","stage":"reply","masked":1,"findings":[{"category":"word","count":1}]}]`,
 		`[{"plugin":"rp-ws","stage":"reply","rejected":{"code":"reply.blocked"}}]`,
@@ -171,7 +170,7 @@ func TestResponsesWebSocketRunsRequestPlugins(t *testing.T) {
 		assert.JSONEq(t, want, stripRecordNames(t, record.Raw), logs[index].Other)
 	}
 	var errorLogs []model.Log
-	require.NoError(t, model.LOG_DB.Where("type = ?", model.LogTypeError).Find(&errorLogs).Error)
+	require.NoError(t, model.LOG_DB.Where("type = ? AND content LIKE ?", model.LogTypeConsume, unsettledFailureContent).Find(&errorLogs).Error)
 	require.Len(t, errorLogs, 1)
 	assert.Contains(t, errorLogs[0].Content, "Blocked")
 	assert.JSONEq(t, `[{"plugin":"rp-ws","stage":"ingress","rejected":{"code":"blocked.ws"}}]`, stripRecordNames(t, gjson.Get(errorLogs[0].Other, "request_plugins").Raw))

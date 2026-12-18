@@ -1,13 +1,16 @@
 package middleware
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/logger"
 	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -32,6 +35,19 @@ func abortWithOpenAiMessage(c *gin.Context, statusCode int, message string, code
 	}
 	c.Abort()
 	logger.LogError(c.Request.Context(), common.LogText("user %d | %s", userId, message))
+	recordRejectedRequest(c, statusCode, message, codeStr)
+}
+
+// recordRejectedRequest writes the usage log row of a request a middleware
+// turned away after its user was known, so rejected requests appear in the
+// usage log like any other failure. A failed token check writes none: its
+// key may belong to no current user.
+func recordRejectedRequest(c *gin.Context, statusCode int, message string, code string) {
+	if c.GetInt("id") == 0 {
+		return
+	}
+	apiErr := types.NewErrorWithStatusCode(errors.New(message), types.ErrorCode(code), statusCode)
+	service.RecordRelayErrorLog(c, common.GetContextKeyInt(c, constant.ContextKeyChannelId), apiErr, nil)
 }
 
 // abortTokenAuthMessage aborts a TokenAuth 401/403 failure first, then lets a

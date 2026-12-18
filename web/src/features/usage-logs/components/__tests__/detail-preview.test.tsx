@@ -501,3 +501,61 @@ test.each(['missing schema', 'unsupported expression', 'unknown tier'])(
     )
   }
 )
+
+test('a failed request opens with its outcome reason, error code and attempts', async () => {
+  const preview = renderPreview({
+    content_parts: [
+      {
+        key: 'Request failed: {{error}}',
+        params: { error: 'status_code=502, upstream down' },
+      },
+    ],
+    outcome: {
+      status: 'failure',
+      reason: 'stream_truncated',
+      error_code: 'bad_response_status_code',
+      status_code: 502,
+      message: 'upstream down',
+    },
+    admin_info: {
+      attempt_errors: [{ channel_id: 3, error_code: 'do_request_failed' }],
+    },
+  })
+  expect(preview.textContent).toBe(
+    'Request failed: status_code=502, upstream down'
+  )
+
+  fireEvent.click(preview)
+  const dialog = await screen.findByRole('dialog')
+
+  expect(within(dialog).getByText('Request Outcome')).toBeVisible()
+  expect(
+    within(dialog).getByText(
+      'Stream ended before completion (stream_truncated)'
+    )
+  ).toBeVisible()
+  expect(within(dialog).getByText('bad_response_status_code')).toBeVisible()
+  expect(within(dialog).getByText('upstream down')).toBeVisible()
+  expect(within(dialog).getByText(/do_request_failed/)).toBeVisible()
+})
+
+test('a success without a reason shows no outcome section', async () => {
+  const preview = renderPreview({
+    model_price: 0.25,
+    outcome: { status: 'success' },
+  })
+
+  fireEvent.click(preview)
+  const dialog = await screen.findByRole('dialog')
+
+  expect(within(dialog).queryByText('Request Outcome')).toBeNull()
+})
+
+test('a charged failure leads its details with the outcome reason', () => {
+  const preview = renderPreview({
+    model_price: 0.25,
+    outcome: { status: 'failure', reason: 'stream_truncated' },
+  })
+
+  expect(preview.textContent).toBe('Stream ended before completion+1')
+})

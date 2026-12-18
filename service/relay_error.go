@@ -86,42 +86,66 @@ func ProcessChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		})
 	}
 
-	RecordRelayErrorLog(c, channelError.ChannelId, err, relayInfo)
+	RecordRelayAttemptError(c, channelError.ChannelId, err, relayInfo)
 }
 
-// RecordRelayErrorLog writes the error log of a failed relay request when
-// error logs are on, and always for a stream the upstream ended without
-// output. channelId is 0 for a request that reached no channel.
-func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
-	// A stream the upstream ended without output leaves no consume log once
-	// it is refunded, so it is logged even with error logs off.
-	emptyFailure := relayInfo != nil && relayInfo.StreamStatus.EndedWithoutEvent()
-	if (!constant.ErrorLogEnabled && !emptyFailure) || !types.IsRecordErrorLog(err) {
+// RecordRelayAttemptError keeps the facts of one failed attempt for the
+// request's usage log row, which shows the admin every attempt, including
+// those a retry recovered from.
+func RecordRelayAttemptError(c *gin.Context, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
+	if c == nil || err == nil || !types.IsRecordErrorLog(err) {
 		return
 	}
-	userId := c.GetInt("id")
-	tokenName := c.GetString("token_name")
-	modelName := c.GetString("original_model")
-	tokenId := c.GetInt("token_id")
-	userGroup := c.GetString("group")
+	facts := relayErrorFacts(c, err)
+	facts["channel_id"] = channelId
+	_, facts["reason"] = classifyLogOutcome(c, relayInfo, err)
+	if relayInfo != nil {
+		facts["retry_index"] = relayInfo.RetryIndex
+	}
+	if stream := streamStatusInfo(relayInfo); stream != nil {
+		facts["stream_status"] = stream
+	}
+	if len(err.Metadata) > 0 {
+		facts["metadata"] = err.Metadata
+	}
+	attempts, _ := common.GetContextKeyType[[]map[string]any](c, constant.ContextKeyRelayAttemptErrors)
+	common.SetContextKey(c, constant.ContextKeyRelayAttemptErrors, append(attempts, facts))
+}
+
+// RecordRelayErrorLog writes the usage log row of a request that failed
+// without settling: a consume row with no quota, its failure outcome and
+// every fact of the error. It writes nothing when the request already has
+// its row, so each path that ends a request in failure may call it.
+// channelId is 0 for a request that reached no channel.
+func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
+	if c == nil || err == nil || !types.IsRecordErrorLog(err) || common.GetContextKeyBool(c, constant.ContextKeyUsageLogged) {
+		return
+	}
 	other := model.NewLogOther()
 	if c.Request != nil && c.Request.URL != nil {
 		other.SetPublic("request_path", c.Request.URL.Path)
-	}
-	other.SetPublic("error_type", err.GetErrorType())
-	other.SetPublic("error_code", err.GetErrorCode())
-	other.SetPublic("status_code", err.StatusCode)
-	if emptyFailure {
-		other.SetPublic("empty_failure", true)
 	}
 	AppendRelayLogAdminInfo(c, relayInfo, other)
 	appendRequestPluginRecord(relayInfo, other)
 	AppendResponseModelLogInfo(relayInfo, other)
 	AppendTaskPluginContextAuditInfo(c, other)
+	appendStreamStatus(relayInfo, other)
+	appendLogOutcome(c, relayInfo, err, other)
 	startTime := common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)
 	if startTime.IsZero() {
 		startTime = time.Now()
 	}
-	useTimeSeconds := int(time.Since(startTime).Seconds())
-	model.RecordErrorLog(c, userId, channelId, modelName, tokenName, err.MaskSensitiveErrorWithStatusCode(common.UpstreamAddresses(c)...), tokenId, useTimeSeconds, common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
+	model.RecordUsageLog(c, c.GetInt("id"), model.RecordConsumeLogParams{
+		ChannelId: channelId,
+		ModelName: c.GetString("original_model"),
+		TokenName: c.GetString("token_name"),
+		Content: []*common.Message{common.NewMessage("Request failed: {{error}}", map[string]any{
+			"error": err.MaskSensitiveErrorWithStatusCode(common.UpstreamAddresses(c)...),
+		})},
+		TokenId:        c.GetInt("token_id"),
+		UseTimeSeconds: int(time.Since(startTime).Seconds()),
+		IsStream:       common.GetContextKeyBool(c, constant.ContextKeyIsStream),
+		Group:          c.GetString("group"),
+		Other:          other,
+	})
 }

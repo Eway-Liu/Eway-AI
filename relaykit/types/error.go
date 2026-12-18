@@ -109,6 +109,19 @@ func (e *NewAPIError) Unwrap() error {
 	return e.Err
 }
 
+// Root follows host wrappers back to the error that describes what actually
+// happened, e.g. an upstream credential error re-wrapped as a local invalid
+// request.
+func (e *NewAPIError) Root() *NewAPIError {
+	for {
+		var inner *NewAPIError
+		if !errors.As(e.Unwrap(), &inner) || inner == e {
+			return e
+		}
+		e = inner
+	}
+}
+
 func (e *NewAPIError) GetErrorCode() ErrorCode {
 	if e == nil {
 		return ""

@@ -21,19 +21,19 @@ import (
 )
 
 // A stream the upstream ends without a single event is refunded only on a
-// channel that does not charge such failures, and it is logged even with
-// error logs off.
+// channel that does not charge such failures; either way its usage log row
+// is a failure that keeps what the upstream sent.
 func TestWaiveEmptyStreamFailure(t *testing.T) {
 	require.NoError(t, i18n.Init())
 	database := setupRelayChannelDB(t)
 	require.NoError(t, database.AutoMigrate(&model.Log{}, &model.User{}))
 	previousLogDB, previousRedis := model.LOG_DB, common.RedisEnabled
-	previousErrorLog, previousTimeout := constant.ErrorLogEnabled, constant.StreamingTimeout
+	previousLogConsume, previousTimeout := common.LogConsumeEnabled, constant.StreamingTimeout
 	model.LOG_DB, common.RedisEnabled = database, false
-	constant.ErrorLogEnabled, constant.StreamingTimeout = false, 30
+	common.LogConsumeEnabled, constant.StreamingTimeout = true, 30
 	t.Cleanup(func() {
 		model.LOG_DB, common.RedisEnabled = previousLogDB, previousRedis
-		constant.ErrorLogEnabled, constant.StreamingTimeout = previousErrorLog, previousTimeout
+		common.LogConsumeEnabled, constant.StreamingTimeout = previousLogConsume, previousTimeout
 	})
 
 	stream := func(body string, noCharge bool) (*gin.Context, *relaycommon.RelayInfo) {
@@ -57,10 +57,16 @@ func TestWaiveEmptyStreamFailure(t *testing.T) {
 		assert.False(t, types.IsSkipRetryError(apiErr), "nothing reached the client, so another channel may answer")
 		service.RecordRelayErrorLog(c, 1, apiErr, info)
 		var log model.Log
-		require.NoError(t, database.Where("type = ?", model.LogTypeError).Last(&log).Error)
+		require.NoError(t, database.Where("type = ?", model.LogTypeConsume).Last(&log).Error)
+		assert.Zero(t, log.Quota)
 		var other map[string]any
 		require.NoError(t, common.UnmarshalJsonStr(log.Other, &other))
 		assert.Equal(t, true, other["empty_failure"])
+		outcome := other["outcome"].(map[string]any)
+		assert.Equal(t, "failure", outcome["status"])
+		assert.Equal(t, "stream_no_output", outcome["reason"])
+		assert.Equal(t, string(types.ErrorCodeEmptyResponse), outcome["error_code"])
+		assert.Contains(t, other["stream_status"].(map[string]any)["upstream_body"], "overloaded_error")
 	})
 
 	t.Run("charging channel settles as before with the log marked", func(t *testing.T) {
@@ -70,6 +76,7 @@ func TestWaiveEmptyStreamFailure(t *testing.T) {
 		other := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1).Snapshot()
 		assert.Equal(t, true, other["empty_failure"])
 		assert.Equal(t, "error", other["stream_status"].(map[string]any)["status"])
+		assert.Equal(t, map[string]any{"status": "failure", "reason": "stream_no_output"}, other["outcome"])
 	})
 
 	t.Run("stream with an event is charged", func(t *testing.T) {

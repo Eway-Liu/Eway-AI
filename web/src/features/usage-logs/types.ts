@@ -201,6 +201,9 @@ export type RequestPluginAdminStep = {
 
 export interface LogOtherData {
   admin_info?: {
+    // Each failed attempt of the request, including those a retry recovered.
+    attempt_errors?: LogAttemptError[]
+    error_metadata?: unknown
     request_policy?: PolicyEvent[]
     request_plugins?: RequestPluginAdminStep[]
     is_multi_key?: boolean
@@ -338,10 +341,22 @@ export interface LogOtherData {
   stream_status?: {
     status?: string
     end_reason?: string
+    received?: number
+    expects_terminal?: boolean
+    response_status?: string
+    response_error_code?: string
+    response_error_type?: string
+    response_error_status?: number
+    incomplete_reason?: string
+    no_output?: boolean
+    upstream_body?: string
     error_count?: number
     end_error?: string
     errors?: string[]
   }
+  // The one verdict of the request: success only when the upstream finished
+  // its output, with the facts of the error otherwise.
+  outcome?: LogOutcome
   // The upstream failed without returning any output. The channel decides
   // whether such a failure is charged, so the cost shows which way it went.
   empty_failure?: boolean
@@ -619,4 +634,27 @@ export interface UserInfo {
   aff_count?: number
   aff_quota?: number
   remark?: string
+}
+
+export type LogErrorFacts = {
+  error_code?: string
+  error_type?: string
+  status_code?: number
+  message?: string
+  upstream_type?: string
+  error_param?: string
+  cause?: LogErrorFacts
+}
+
+export type LogOutcome = LogErrorFacts & {
+  status: 'success' | 'failure'
+  reason?: string
+}
+
+export type LogAttemptError = LogErrorFacts & {
+  channel_id?: number
+  retry_index?: number
+  reason?: string
+  metadata?: unknown
+  stream_status?: LogOtherData['stream_status']
 }

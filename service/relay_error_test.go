@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	kitdto "github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/system_setting"
@@ -60,7 +62,7 @@ func TestShouldRetryRelayErrorHonorsChannelPinOnChannelError(t *testing.T) {
 func TestProcessChannelErrorMasksDisableReasonAndNotification(t *testing.T) {
 	previousDB, previousType := model.DB, common.MainDatabaseType()
 	previousCache, previousRedis := common.MemoryCacheEnabled, common.RedisEnabled
-	previousAutoDisable, previousErrorLog := common.AutomaticDisableChannelEnabled, constant.ErrorLogEnabled
+	previousAutoDisable, previousLogConsume := common.AutomaticDisableChannelEnabled, common.LogConsumeEnabled
 	previousNotifyLimit := constant.NotifyLimitCount
 	previousClient, previousWorker := httpClient, system_setting.WorkerUrl
 	fetch := system_setting.GetFetchSetting()
@@ -69,7 +71,7 @@ func TestProcessChannelErrorMasksDisableReasonAndNotification(t *testing.T) {
 		model.DB = previousDB
 		common.SetMainDatabaseType(previousType)
 		common.MemoryCacheEnabled, common.RedisEnabled = previousCache, previousRedis
-		common.AutomaticDisableChannelEnabled, constant.ErrorLogEnabled = previousAutoDisable, previousErrorLog
+		common.AutomaticDisableChannelEnabled, common.LogConsumeEnabled = previousAutoDisable, previousLogConsume
 		constant.NotifyLimitCount = previousNotifyLimit
 		httpClient, system_setting.WorkerUrl = previousClient, previousWorker
 		*fetch = previousFetch
@@ -84,7 +86,7 @@ func TestProcessChannelErrorMasksDisableReasonAndNotification(t *testing.T) {
 	model.DB = database
 	common.SetMainDatabaseType(common.DatabaseTypeSQLite)
 	common.MemoryCacheEnabled, common.RedisEnabled = false, false
-	common.AutomaticDisableChannelEnabled, constant.ErrorLogEnabled = true, false
+	common.AutomaticDisableChannelEnabled, common.LogConsumeEnabled = true, false
 	constant.NotifyLimitCount = 10
 	channel := &model.Channel{Name: "relay-review", Key: "fixture-key", Type: 1, Status: common.ChannelStatusEnabled, Group: "default", Models: "test-model"}
 	require.NoError(t, channel.Insert())
@@ -323,4 +325,118 @@ func TestShouldDisableChannelIgnoresLocalErrors(t *testing.T) {
 			assert.Equal(t, wantHealth, events[1].Health, "the logged health matches the disable decision")
 		})
 	}
+}
+
+// A usage log row succeeds only when the upstream finished its output; every
+// other end fails with one reason, and the row keeps the error the upstream
+// reported, including one reported inside a stream.
+func TestLogOutcomeVerdicts(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	stream := func(setup func(*relaycommon.StreamStatus)) *relaycommon.RelayInfo {
+		status := relaycommon.NewStreamStatus()
+		setup(status)
+		return &relaycommon.RelayInfo{IsStream: true, StreamStatus: status}
+	}
+	for _, test := range []struct {
+		name       string
+		info       *relaycommon.RelayInfo
+		apiErr     *types.NewAPIError
+		wantStatus string
+		wantReason string
+	}{
+		{name: "non-stream response", info: &relaycommon.RelayInfo{}, wantStatus: "success"},
+		{name: "request error", info: &relaycommon.RelayInfo{}, apiErr: types.NewError(errors.New("boom"), types.ErrorCodeDoRequestFailed), wantStatus: "failure", wantReason: "request_error"},
+		{name: "waived empty stream", info: &relaycommon.RelayInfo{}, apiErr: types.NewError(errors.New("no output"), types.ErrorCodeEmptyResponse), wantStatus: "failure", wantReason: "stream_no_output"},
+		{name: "cancelled request", info: &relaycommon.RelayInfo{}, apiErr: types.NewError(context.Canceled, types.ErrorCodeBadResponse), wantStatus: "failure", wantReason: "client_cancelled"},
+		{name: "stream ended on done", info: stream(func(s *relaycommon.StreamStatus) {
+			s.RequireTerminal()
+			s.SetEndReason(relaycommon.StreamEndReasonDone, nil)
+		}), wantStatus: "success"},
+		{name: "eof after finish reason", info: stream(func(s *relaycommon.StreamStatus) {
+			s.RequireTerminal()
+			s.MarkCompleted()
+			s.SetEndReason(relaycommon.StreamEndReasonEOF, nil)
+		}), wantStatus: "success"},
+		{name: "eof without terminal is truncated", info: stream(func(s *relaycommon.StreamStatus) {
+			s.RequireTerminal()
+			s.SetEndReason(relaycommon.StreamEndReasonEOF, nil)
+		}), wantStatus: "failure", wantReason: "stream_truncated"},
+		{name: "eof of a protocol without terminal", info: stream(func(s *relaycommon.StreamStatus) {
+			s.SetEndReason(relaycommon.StreamEndReasonEOF, nil)
+		}), wantStatus: "success"},
+		{name: "stream without events", info: stream(func(s *relaycommon.StreamStatus) {
+			s.SetEndReason(relaycommon.StreamEndReasonEOF, nil)
+			s.MarkNoEvent("", 0)
+		}), wantStatus: "failure", wantReason: "stream_no_output"},
+		{name: "output token limit", info: stream(func(s *relaycommon.StreamStatus) {
+			s.RequireTerminal()
+			s.MarkIncomplete("max_output_tokens")
+			s.SetEndReason(relaycommon.StreamEndReasonEOF, nil)
+		}), wantStatus: "success", wantReason: "max_output_tokens"},
+		{name: "content filter", info: stream(func(s *relaycommon.StreamStatus) {
+			s.RequireTerminal()
+			s.MarkIncomplete("content_filter")
+			s.SetEndReason(relaycommon.StreamEndReasonEOF, nil)
+		}), wantStatus: "failure", wantReason: "stream_incomplete"},
+		{name: "timeout", info: stream(func(s *relaycommon.StreamStatus) {
+			s.SetEndReason(relaycommon.StreamEndReasonTimeout, nil)
+		}), wantStatus: "failure", wantReason: "stream_timeout"},
+		{name: "client left", info: stream(func(s *relaycommon.StreamStatus) {
+			s.SetEndReason(relaycommon.StreamEndReasonClientGone, context.Canceled)
+		}), wantStatus: "failure", wantReason: "client_cancelled"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			other := model.NewLogOther()
+			appendLogOutcome(c, test.info, test.apiErr, other)
+			outcome := other.Snapshot()["outcome"].(map[string]any)
+			assert.Equal(t, test.wantStatus, outcome["status"])
+			if test.wantReason == "" {
+				assert.NotContains(t, outcome, "reason")
+			} else {
+				assert.Equal(t, test.wantReason, outcome["reason"])
+			}
+		})
+	}
+
+	t.Run("upstream error inside a stream keeps its code and type", func(t *testing.T) {
+		info := stream(func(s *relaycommon.StreamStatus) {
+			s.RequireTerminal()
+			s.RecordError("upstream overloaded")
+			s.MarkFailed("overloaded", "server_error", http.StatusServiceUnavailable)
+			s.SetEndReason(relaycommon.StreamEndReasonEOF, nil)
+		})
+		other := model.NewLogOther()
+		appendStreamStatus(info, other)
+		appendLogOutcome(c, info, nil, other)
+		snapshot := other.Snapshot()
+		assert.Equal(t, map[string]any{
+			"status": "failure", "reason": "stream_upstream_error", "error_code": "overloaded",
+			"error_type": "server_error", "status_code": http.StatusServiceUnavailable, "message": "upstream overloaded",
+		}, snapshot["outcome"])
+		streamStatus := snapshot["stream_status"].(map[string]any)
+		assert.Equal(t, "overloaded", streamStatus["response_error_code"])
+		assert.Equal(t, "server_error", streamStatus["response_error_type"])
+		assert.Equal(t, http.StatusServiceUnavailable, streamStatus["response_error_status"])
+	})
+
+	t.Run("relay error keeps the upstream type, parameter and root cause", func(t *testing.T) {
+		root := types.WithOpenAIError(types.OpenAIError{Message: "bad key", Type: "invalid_request_error", Code: "invalid_api_key", Param: "api_key"}, http.StatusUnauthorized)
+		wrapped := types.NewErrorWithStatusCode(root, types.ErrorCodeInvalidRequest, http.StatusBadRequest)
+		other := model.NewLogOther()
+		appendLogOutcome(c, &relaycommon.RelayInfo{}, wrapped, other)
+		outcome := other.Snapshot()["outcome"].(map[string]any)
+		assert.Equal(t, string(types.ErrorCodeInvalidRequest), outcome["error_code"])
+		assert.Equal(t, http.StatusBadRequest, outcome["status_code"])
+		assert.Equal(t, map[string]any{
+			"error_code": "invalid_api_key", "error_type": string(types.ErrorTypeOpenAIError),
+			"status_code": http.StatusUnauthorized, "message": "bad key",
+		}, outcome["cause"])
+
+		other = model.NewLogOther()
+		appendLogOutcome(c, &relaycommon.RelayInfo{}, root, other)
+		outcome = other.Snapshot()["outcome"].(map[string]any)
+		assert.Equal(t, "invalid_request_error", outcome["upstream_type"])
+		assert.Equal(t, "api_key", outcome["error_param"])
+	})
 }

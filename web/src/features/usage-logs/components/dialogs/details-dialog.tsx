@@ -104,6 +104,7 @@ import {
   RequestPluginRecord,
 } from '../request-plugin-record'
 import { DetailRow, DetailSection } from './log-detail-layout'
+import { OutcomeSection } from './outcome-section'
 
 // Maps a channel-update changed-field token (as recorded by the backend audit)
 // to its i18n label key for display in the audit details.
@@ -1287,6 +1288,11 @@ export function DetailsDialog(props: DetailsDialogProps) {
             />
           )}
 
+        <OutcomeSection
+          outcome={other?.outcome}
+          attempts={other?.admin_info?.attempt_errors}
+        />
+
         {/* Stream status details */}
         {other?.stream_status && other.stream_status.status !== 'ok' && (
           <DetailSection label={t('Stream Status')}>
@@ -1307,6 +1313,38 @@ export function DetailsDialog(props: DetailsDialogProps) {
                 value={other.stream_status.end_reason}
               />
             )}
+            {other.stream_status.response_status && (
+              <DetailRow
+                label={t('Response Status')}
+                value={other.stream_status.response_status}
+              />
+            )}
+            {other.stream_status.response_error_code && (
+              <DetailRow
+                label={t('Error Code')}
+                value={other.stream_status.response_error_code}
+                mono
+              />
+            )}
+            {other.stream_status.response_error_type && (
+              <DetailRow
+                label={t('Error Type')}
+                value={other.stream_status.response_error_type}
+                mono
+              />
+            )}
+            {other.stream_status.incomplete_reason && (
+              <DetailRow
+                label={t('Incomplete Reason')}
+                value={other.stream_status.incomplete_reason}
+              />
+            )}
+            {other.stream_status.received !== undefined && (
+              <DetailRow
+                label={t('Received Events')}
+                value={String(other.stream_status.received)}
+              />
+            )}
             {(other.stream_status.error_count ?? 0) > 0 && (
               <DetailRow
                 label={t('Soft Errors')}
@@ -1317,6 +1355,13 @@ export function DetailsDialog(props: DetailsDialogProps) {
               <DetailRow
                 label={t('End Error')}
                 value={other.stream_status.end_error}
+              />
+            )}
+            {other.stream_status.upstream_body && (
+              <DetailRow
+                label={t('Upstream Body')}
+                value={other.stream_status.upstream_body}
+                mono
               />
             )}
             {Array.isArray(other.stream_status.errors) &&

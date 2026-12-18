@@ -2036,9 +2036,9 @@ export function outbound(ctx, req) {
 
 	// An outbound rejection answers 400, sends nothing and shows on the
 	// error log.
-	previousErrorLog := constant.ErrorLogEnabled
-	constant.ErrorLogEnabled = true
-	t.Cleanup(func() { constant.ErrorLogEnabled = previousErrorLog })
+	previousLogConsume := common.LogConsumeEnabled
+	common.LogConsumeEnabled = true
+	t.Cleanup(func() { common.LogConsumeEnabled = previousLogConsume })
 	harness.upstream.reset()
 	channel.SetSetting(dto.ChannelSettings{RequestPlugins: []string{"block"}})
 	harness.install(t, channel)
@@ -2049,11 +2049,11 @@ export function outbound(ctx, req) {
 	assert.Empty(t, harness.upstream.captured())
 	assert.Zero(t, outcome.quota)
 	var errorLog model.Log
-	require.NoError(t, model.LOG_DB.Where("type = ?", model.LogTypeError).Order("id DESC").First(&errorLog).Error)
+	require.NoError(t, model.LOG_DB.Where("type = ? AND content LIKE ?", model.LogTypeConsume, "Request failed:%").Order("id DESC").First(&errorLog).Error)
 	assert.JSONEq(t, `{"plugin":"rp-relay","name":{"en":"Redact"},"stage":"outbound","rejected":{"code":"blocked.upstream"}}`,
 		gjson.Get(errorLog.Other, `request_plugins.#(rejected.code=="blocked.upstream")`).Raw)
 	assert.Equal(t, "reject", gjson.Get(errorLog.Other, `admin_info.request_plugins.#(instance=="block")#.action|@reverse|0`).Str)
-	assert.NotContains(t, errorLog.Other, "Not for this channel")
+	assert.NotContains(t, gjson.Get(errorLog.Other, "request_plugins").Raw, "Not for this channel")
 
 	// An ingress rejection, before any channel, has its error log too.
 	harness.upstream.reset()
@@ -2063,7 +2063,7 @@ export function outbound(ctx, req) {
 	assert.Contains(t, outcome.body, "Not at the door (code: blocked.door)")
 	assert.Empty(t, harness.upstream.captured())
 	errorLog = model.Log{}
-	require.NoError(t, model.LOG_DB.Where("type = ?", model.LogTypeError).Order("id DESC").First(&errorLog).Error)
+	require.NoError(t, model.LOG_DB.Where("type = ? AND content LIKE ?", model.LogTypeConsume, "Request failed:%").Order("id DESC").First(&errorLog).Error)
 	assert.Zero(t, errorLog.ChannelId)
 	assert.Equal(t, relayTestModel, errorLog.ModelName)
 	assert.Contains(t, errorLog.Content, "Not at the door (code: blocked.door)")
@@ -2274,9 +2274,9 @@ export function ingress(ctx, req) {
 		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{request_plugin_setting.InstancesOption: instances}))
 	}
 	t.Cleanup(func() { setInstances("[]") })
-	previousErrorLog := constant.ErrorLogEnabled
-	constant.ErrorLogEnabled = true
-	t.Cleanup(func() { constant.ErrorLogEnabled = previousErrorLog })
+	previousLogConsume := common.LogConsumeEnabled
+	common.LogConsumeEnabled = true
+	t.Cleanup(func() { common.LogConsumeEnabled = previousLogConsume })
 	channel := harness.newChannel(constant.ChannelTypeMidjourney, "mj-secret")
 	channel.Models = "mj_imagine"
 	harness.install(t, channel)
@@ -2291,7 +2291,7 @@ export function ingress(ctx, req) {
 	assert.Empty(t, harness.upstream.captured())
 	assert.Zero(t, outcome.quota)
 	var errorLog model.Log
-	require.NoError(t, model.LOG_DB.Where("type = ?", model.LogTypeError).Order("id DESC").First(&errorLog).Error)
+	require.NoError(t, model.LOG_DB.Where("type = ? AND content LIKE ?", model.LogTypeConsume, "Request failed:%").Order("id DESC").First(&errorLog).Error)
 	assert.Equal(t, "mj_imagine", errorLog.ModelName)
 	assert.JSONEq(t, `[{"plugin":"rp-mj","name":{"en":"Redact"},"stage":"ingress","rejected":{"code":"blocked.mj"}}]`,
 		gjson.Get(errorLog.Other, "request_plugins").Raw)
@@ -2514,7 +2514,7 @@ func TestImagePlaygroundUsesDashboardSessionAndImageGroup(t *testing.T) {
 			require.NoError(t, model.DB.First(&afterFailure, h.userID).Error)
 			assert.Equal(t, after.Quota, afterFailure.Quota)
 			var successfulCalls int64
-			require.NoError(t, model.LOG_DB.Model(&model.Log{}).Where("user_id = ? AND type = ?", h.userID, model.LogTypeConsume).Count(&successfulCalls).Error)
+			require.NoError(t, model.LOG_DB.Model(&model.Log{}).Where("user_id = ? AND type = ? AND content NOT LIKE ?", h.userID, model.LogTypeConsume, "Request failed:%").Count(&successfulCalls).Error)
 			assert.EqualValues(t, 1, successfulCalls)
 
 			upstreamStatus.Store(http.StatusOK)

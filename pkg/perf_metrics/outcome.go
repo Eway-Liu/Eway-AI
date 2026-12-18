@@ -45,7 +45,7 @@ func ClassifyRelayOutcome(ctx context.Context, info *relaycommon.RelayInfo, apiE
 		return classifyFailure(false, stream.ErrorCode, stream.ErrorType, stream.ErrorStatus)
 	}
 	if apiErr != nil {
-		root := rootAPIError(apiErr)
+		root := apiErr.Root()
 		local := root.GetErrorType() == types.ErrorTypeNewAPIError
 		return classifyFailure(local, string(root.GetErrorCode()), root.ToOpenAIError().Type, root.StatusCode)
 	}
@@ -77,19 +77,6 @@ func ClassifyRelayOutcome(ctx context.Context, info *relaycommon.RelayInfo, apiE
 		return OutcomeFailure
 	}
 	return OutcomeSuccess
-}
-
-// rootAPIError follows host wrappers back to the error that describes what
-// actually happened, e.g. an upstream credential error re-wrapped as a local
-// invalid request.
-func rootAPIError(apiErr *types.NewAPIError) *types.NewAPIError {
-	for {
-		var inner *types.NewAPIError
-		if !errors.As(apiErr.Unwrap(), &inner) || inner == apiErr {
-			return apiErr
-		}
-		apiErr = inner
-	}
 }
 
 func classifyFailure(local bool, code, errorType string, status int) Outcome {

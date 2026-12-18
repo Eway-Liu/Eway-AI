@@ -81,6 +81,12 @@ const (
 	// ContextKeyConsumeLog holds the *model.RecordConsumeLogParams of the
 	// request's last consume log, which request plugin report hooks read.
 	ContextKeyConsumeLog ContextKey = "consume_log"
+	// ContextKeyUsageLogged marks that the request already wrote its one usage
+	// log row, whether it succeeded or failed.
+	ContextKeyUsageLogged ContextKey = "usage_logged"
+	// ContextKeyRelayAttemptErrors holds the facts of each failed attempt of
+	// the request, which its usage log row keeps for the admin.
+	ContextKeyRelayAttemptErrors ContextKey = "relay_attempt_errors"
 
 	// ContextKeyAuditLogged marks that the current request has already recorded
 	// a manage/operation audit log inside the handler. When set, the admin-audit

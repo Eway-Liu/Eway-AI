@@ -269,6 +269,8 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 		if info != nil && billingPrepared {
 			apiErr = RefundFailedRequestBilling(c, info, apiErr)
 		}
+		// A failed response still gets its one usage log row.
+		service.RecordRelayErrorLog(c, common.GetContextKeyInt(c, appconstant.ContextKeyChannelId), apiErr, info)
 		// The request plugins' report hooks get the response once it settled.
 		requestplugin.Report(c, types.RelayFormatOpenAIResponses, info, ingressRecord, cmp.Or(apiErr, stopErr))
 	}()

@@ -109,6 +109,26 @@ export const EMPTY_FAILURE_LOG_DISPLAY = {
   color: 'warning',
 } as const
 
+// A request whose outcome is a failure, settled or not.
+export const FAILED_LOG_DISPLAY = { label: 'Failed', color: 'red' } as const
+
+// Labels of the outcome reasons the gateway records.
+export const OUTCOME_REASON_LABELS: Record<string, string> = {
+  request_error: 'Request error',
+  stream_no_output: 'No output from upstream',
+  stream_truncated: 'Stream ended before completion',
+  stream_upstream_error: 'Upstream error during stream',
+  stream_timeout: 'Stream timed out',
+  stream_read_error: 'Stream read error',
+  stream_error: 'Stream processing error',
+  stream_cancelled: 'Upstream cancelled the response',
+  stream_incomplete: 'Response incomplete',
+  client_cancelled: 'Client cancelled',
+  gateway_panic: 'Gateway internal error',
+  max_tokens: 'Output token limit reached',
+  max_output_tokens: 'Output token limit reached',
+}
+
 /**
  * Log types for DataTableToolbar filters (single select mode)
  * Backend treats type=0 as "all logs" in list/stat endpoints, so the filter

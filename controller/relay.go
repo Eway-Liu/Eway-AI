@@ -101,6 +101,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 	defer func() {
 		if newAPIError != nil {
+			// A request every attempt of which failed, or that never reached
+			// a channel, still gets its one usage log row.
+			service.RecordRelayErrorLog(c, common.GetContextKeyInt(c, constant.ContextKeyChannelId), newAPIError, relayInfo)
 			service.RecordRequestPolicyTermination(c, newAPIError)
 			logger.LogError(c, common.LogText("relay error: %s", common.LocalLogPreview(newAPIError.Error())))
 			newAPIError.SetMessage(common.MessageWithRequestId(newAPIError.Error(), requestId))
@@ -542,7 +545,7 @@ func RelayTask(c *gin.Context) {
 	}()
 	relayInfo, err := relaycommon.GenRelayInfo(c, types.RelayFormatTask, nil, nil)
 	if err != nil {
-		respondTaskSubmissionError(c, &taskdto.TaskError{
+		respondTaskSubmissionError(c, nil, &taskdto.TaskError{
 			Code:       "gen_relay_info_failed",
 			Message:    err.Error(),
 			StatusCode: http.StatusInternalServerError,
@@ -554,18 +557,18 @@ func RelayTask(c *gin.Context) {
 	}
 
 	if taskErr = relay.ResolveOriginTask(c, relayInfo); taskErr != nil {
-		respondTaskSubmissionError(c, taskErr)
+		respondTaskSubmissionError(c, relayInfo, taskErr)
 		return
 	}
 	if taskErr = relay.ApplyOriginTaskAffinity(c, relayInfo); taskErr != nil {
-		respondTaskSubmissionError(c, taskErr)
+		respondTaskSubmissionError(c, relayInfo, taskErr)
 		return
 	}
 
 	var outcome *taskSubmissionOutcome
 	outcome, taskErr = executeTaskSubmission(c, relayInfo)
 	if taskErr != nil {
-		respondTaskSubmissionError(c, taskErr)
+		respondTaskSubmissionError(c, relayInfo, taskErr)
 		return
 	}
 	presentTaskSubmission(c, outcome)
@@ -729,9 +732,9 @@ func executeTaskSubmissionWith(
 				taskAPIError,
 				relayInfo)
 		} else if requestplugin.Stopped(taskErr) {
-			// A request plugin stopped the attempt; its error log shows what
-			// the plugins did.
-			service.RecordRelayErrorLog(c, channel.Id, taskReportError(taskErr), relayInfo)
+			// A request plugin stopped the attempt; the request's usage log
+			// row shows what the plugins did.
+			service.RecordRelayAttemptError(c, channel.Id, taskReportError(taskErr), relayInfo)
 		}
 
 		willRetry := decision.Action == "retry"
@@ -943,8 +946,11 @@ func presentTaskSubmission(c *gin.Context, outcome *taskSubmissionOutcome) {
 	})
 }
 
-func respondTaskSubmissionError(c *gin.Context, taskErr *taskdto.TaskError) {
-	service.RecordRequestPolicyTermination(c, taskSubmissionAPIError(taskErr))
+func respondTaskSubmissionError(c *gin.Context, relayInfo *relaycommon.RelayInfo, taskErr *taskdto.TaskError) {
+	apiErr := taskSubmissionAPIError(taskErr)
+	// A failed submission still gets its one usage log row.
+	service.RecordRelayErrorLog(c, common.GetContextKeyInt(c, constant.ContextKeyChannelId), apiErr, relayInfo)
+	service.RecordRequestPolicyTermination(c, apiErr)
 	newTaskPluginSubmitDiagnostics(c).presentError(taskErr)
 	// The client of a relayed event stream already has the vendor's events,
 	// including any error event; nothing can follow them.

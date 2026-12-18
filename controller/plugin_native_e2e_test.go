@@ -418,7 +418,7 @@ func TestDoubaoRelayedImageStreamSettlement(t *testing.T) {
 			if tc.prompt == "insert_fails" {
 				require.NotNil(t, taskErr)
 				assert.Equal(t, "task_insert_failed", taskErr.Code)
-				respondTaskSubmissionError(c, taskErr)
+				respondTaskSubmissionError(c, relayInfo, taskErr)
 			} else {
 				require.Nil(t, taskErr)
 				assert.Equal(t, tc.wantQuota, outcome.Task.Quota)
@@ -453,15 +453,15 @@ func TestTaskSubmissionRunsRequestPlugins(t *testing.T) {
 	require.NoError(t, i18n.Init())
 
 	previousDB, previousLogDB := model.DB, model.LOG_DB
-	previousMemoryCache, previousBatchUpdate, previousLogConsume, previousRedis, previousErrorLog := common.MemoryCacheEnabled, common.BatchUpdateEnabled, common.LogConsumeEnabled, common.RedisEnabled, constant.ErrorLogEnabled
+	previousMemoryCache, previousBatchUpdate, previousLogConsume, previousRedis := common.MemoryCacheEnabled, common.BatchUpdateEnabled, common.LogConsumeEnabled, common.RedisEnabled
 	database := openNativeRouteTestDB(t)
 	model.DB, model.LOG_DB = database, database
-	common.MemoryCacheEnabled, common.BatchUpdateEnabled, common.LogConsumeEnabled, common.RedisEnabled, constant.ErrorLogEnabled = false, false, true, false, true
+	common.MemoryCacheEnabled, common.BatchUpdateEnabled, common.LogConsumeEnabled, common.RedisEnabled = false, false, true, false
 	previousPrices := ratio_setting.ModelPrice2JSONString()
 	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"rp-video-1":0.01}`))
 	t.Cleanup(func() {
 		model.DB, model.LOG_DB = previousDB, previousLogDB
-		common.MemoryCacheEnabled, common.BatchUpdateEnabled, common.LogConsumeEnabled, common.RedisEnabled, constant.ErrorLogEnabled = previousMemoryCache, previousBatchUpdate, previousLogConsume, previousRedis, previousErrorLog
+		common.MemoryCacheEnabled, common.BatchUpdateEnabled, common.LogConsumeEnabled, common.RedisEnabled = previousMemoryCache, previousBatchUpdate, previousLogConsume, previousRedis
 		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(previousPrices))
 		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{request_plugin_setting.InstancesOption: "[]"}))
 	})
@@ -522,7 +522,7 @@ export function egress(ctx, req) {
 		}
 		outcome, taskErr := executeTaskSubmissionWith(c, relayInfo, relay.RelayTaskSubmit)
 		if taskErr != nil {
-			respondTaskSubmissionError(c, taskErr)
+			respondTaskSubmissionError(c, relayInfo, taskErr)
 		} else {
 			presentTaskSubmission(c, outcome)
 		}
@@ -548,7 +548,8 @@ export function egress(ctx, req) {
 	assert.NotContains(t, billing.events, "reserve")
 	assert.Empty(t, sent)
 	assert.Equal(t, 1_000_000, quota())
-	errorLog := lastLog(model.LogTypeError)
+	errorLog := lastLog(model.LogTypeConsume)
+	assert.Equal(t, "failure", gjson.Get(errorLog.Other, "outcome.status").Str)
 	assert.Zero(t, errorLog.ChannelId)
 	assert.JSONEq(t, `[{"plugin":"rp-task","name":{"en":"Task"},"stage":"ingress","rejected":{"code":"blocked.task"}}]`, gjson.Get(errorLog.Other, "request_plugins").Raw)
 	assert.Equal(t, "reject", gjson.Get(errorLog.Other, "admin_info.request_plugins.0.action").Str)
@@ -584,7 +585,8 @@ export function egress(ctx, req) {
 	assert.Equal(t, []string{"reserve", "refund"}, billing.events)
 	assert.Empty(t, sent)
 	assert.Equal(t, before, quota())
-	errorLog = lastLog(model.LogTypeError)
+	errorLog = lastLog(model.LogTypeConsume)
+	assert.Equal(t, "failure", gjson.Get(errorLog.Other, "outcome.status").Str)
 	assert.Equal(t, channel.Id, errorLog.ChannelId)
 	assert.JSONEq(t, `{"plugin":"rp-task","name":{"en":"Task"},"stage":"egress","rejected":{"code":"blocked.egress"}}`, gjson.Get(errorLog.Other, `request_plugins.#(stage=="egress")`).Raw)
 }

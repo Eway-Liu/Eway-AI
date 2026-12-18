@@ -686,10 +686,10 @@ export function buildQueryRequest(){throw new Error("completed submissions must 
 // deterministic here.
 func TestStructuredTaskRetryDatabase(t *testing.T) {
 	db := setupTaskBillingDatabase(t)
-	previousRetries, previousDisable, previousLog := common.RetryTimes, common.AutomaticDisableChannelEnabled, constant.ErrorLogEnabled
-	common.RetryTimes, common.AutomaticDisableChannelEnabled, constant.ErrorLogEnabled = 1, false, false
+	previousRetries, previousDisable, previousLog := common.RetryTimes, common.AutomaticDisableChannelEnabled, common.LogConsumeEnabled
+	common.RetryTimes, common.AutomaticDisableChannelEnabled, common.LogConsumeEnabled = 1, false, false
 	t.Cleanup(func() {
-		common.RetryTimes, common.AutomaticDisableChannelEnabled, constant.ErrorLogEnabled = previousRetries, previousDisable, previousLog
+		common.RetryTimes, common.AutomaticDisableChannelEnabled, common.LogConsumeEnabled = previousRetries, previousDisable, previousLog
 	})
 	service.InitHttpClient()
 	withTieredBillingConfig(t, map[string]string{"document-model": "tiered_expr"}, map[string]string{"document-model": `tier("fixed",0.01)`})
@@ -856,7 +856,7 @@ export function parseTaskResult(){return {status:"SUCCESS"};}
 				require.NotNil(t, taskErr)
 				assert.Nil(t, outcome)
 				assert.Zero(t, tasks)
-				respondTaskSubmissionError(c, taskErr)
+				respondTaskSubmissionError(c, info, taskErr)
 				assert.Equal(t, taskErr.StatusCode, rec.Code)
 				assert.JSONEq(t, tc.want, rec.Body.String())
 				charge = 0
@@ -912,12 +912,12 @@ func TestAcceptedSubmitStreamNeverRetries(t *testing.T) {
 // Local task rejections carry a message but no cause; the response and the
 // decision record must still be produced.
 func TestRespondTaskSubmissionErrorWithoutCause(t *testing.T) {
-	previousErrorLog := constant.ErrorLogEnabled
-	constant.ErrorLogEnabled = false
-	t.Cleanup(func() { constant.ErrorLogEnabled = previousErrorLog })
+	previousLogConsume := common.LogConsumeEnabled
+	common.LogConsumeEnabled = false
+	t.Cleanup(func() { common.LogConsumeEnabled = previousLogConsume })
 	c := taskSubmissionTestContext()
 	taskErr := &dto.TaskError{Code: "get_channel_failed", Message: "no channel", StatusCode: http.StatusServiceUnavailable, LocalError: true}
-	require.NotPanics(t, func() { respondTaskSubmissionError(c, taskErr) })
+	require.NotPanics(t, func() { respondTaskSubmissionError(c, nil, taskErr) })
 	assert.Equal(t, http.StatusServiceUnavailable, c.Writer.Status())
 	events := service.RequestPolicy(c).Events()
 	require.Len(t, events, 1)
