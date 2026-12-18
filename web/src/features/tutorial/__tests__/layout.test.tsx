@@ -26,7 +26,8 @@ describe('tutorial page', () => {
     render(<Tutorial />)
 
     expect(screen.getByRole('heading', { name: 'Tutorial' })).toBeDefined()
-    expect(screen.getByRole('main')).toBeDefined()
+    // The console shell owns the single main landmark.
+    expect(screen.queryByRole('main')).toBeNull()
     expect(screen.queryByRole('banner')).toBeNull()
   })
 })

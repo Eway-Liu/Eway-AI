@@ -57,6 +57,7 @@ var reservedRouteNamespaces = []string{
 	"/subscriptions",
 	"/system-info",
 	"/task-plugins",
+	"/tutorial",
 	"/usage-logs",
 	"/users",
 	"/wallet",
@@ -67,6 +68,9 @@ var reservedRouteNamespaces = []string{
 func init() {
 	pluginkit.Configure(pluginkit.Host{
 		MemoryLimit:             func() int64 { return int64(max(constant.PluginMemoryLimitMB, 0)) << 20 },
+		Concurrency:             func() int { return constant.PluginConcurrency },
+		MaxParked:               func() int { return constant.PluginMaxParked },
+		IdlePoolSize:            func() int { return constant.PluginIdlePoolSize },
 		MaxRequestBodyBytes:     func() int { return constant.MaxRequestBodyMB << 20 },
 		MaxStreamEventBytes:     func() int { return constant.StreamScannerMaxBufferMB << 20 },
 		ReservedRouteNamespaces: reservedRouteNamespaces,

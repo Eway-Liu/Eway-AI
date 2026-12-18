@@ -50,15 +50,15 @@ export function ThemeSwitch() {
             }
           }}
         >
-          <DropdownMenuRadioItem value='light'>
+          <DropdownMenuRadioItem value='light' closeOnClick>
             <Sun />
             {t('Light')}
           </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value='dark'>
+          <DropdownMenuRadioItem value='dark' closeOnClick>
             <Moon />
             {t('Dark')}
           </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value='system'>
+          <DropdownMenuRadioItem value='system' closeOnClick>
             <Monitor />
             {t('Follow system')}
           </DropdownMenuRadioItem>
