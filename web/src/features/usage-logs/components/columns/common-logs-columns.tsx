@@ -120,8 +120,8 @@ function buildDetailSegments(
   usageSchema?: BillingUsageSchema
 ): DetailSegment[] {
   const segments = buildTypeDetailSegments(log, other, t, language, usageSchema)
-  // A failed request leads with why it failed: its stored failure text, or
-  // the outcome reason of a failure that was still charged.
+  // A failed request leads with its outcome reason, so failures of one kind
+  // read alike; any stored text follows it.
   if (
     log.type === 2 &&
     other?.outcome?.status === 'failure' &&
@@ -129,10 +129,11 @@ function buildDetailSegments(
   ) {
     const reason = other.outcome.reason
     const reasonLabel = reason ? OUTCOME_REASON_LABELS[reason] : undefined
-    segments.unshift({
-      text: renderLogContent(other, t) ?? t(reasonLabel ?? 'Failed'),
-      danger: true,
-    })
+    const content = renderLogContent(other, t)
+    segments.unshift(
+      { text: t(reasonLabel ?? 'Failed'), danger: true },
+      ...(content ? [{ text: content }] : [])
+    )
   }
   const adminSegments: DetailSegment[] = []
   // Quota saturation is a rare, admin-only anomaly marker; surface it first

@@ -521,9 +521,7 @@ test('a failed request opens with its outcome reason, error code and attempts', 
       attempt_errors: [{ channel_id: 3, error_code: 'do_request_failed' }],
     },
   })
-  expect(preview.textContent).toBe(
-    'Request failed: status_code=502, upstream down'
-  )
+  expect(preview.textContent).toBe('Stream ended before completion+1')
 
   fireEvent.click(preview)
   const dialog = await screen.findByRole('dialog')
