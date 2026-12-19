@@ -305,6 +305,7 @@ func TestGetModelRequestAssignsDeepSeekToolRoutingNames(t *testing.T) {
 		{"/v1/tools/fetch", `{"url":"https://example.com/"}`, constant.DeepSeekFetchModel},
 		{"/v1/tools/search", `{"query":"deepseek","model":"deepseek-flash"}`, constant.DeepSeekSearchModel},
 		{"/v1/tools/fetch", `{"url":"https://example.com/","model":"deepseek-v4-pro"}`, constant.DeepSeekFetchModel},
+		{"/v1/tools/tts", `{"text":"hello","model":"deepseek-flash"}`, constant.DeepSeekTTSModel},
 	} {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
@@ -313,6 +314,20 @@ func TestGetModelRequestAssignsDeepSeekToolRoutingNames(t *testing.T) {
 		require.NoError(t, err, tc.body)
 		assert.True(t, shouldSelectChannel, tc.body)
 		assert.Equal(t, tc.want, modelRequest.Model, tc.body)
+	}
+}
+
+// ASR and OCR are multipart forms: the routing name comes from the path alone.
+func TestGetModelRequestAssignsDeepSeekFormRoutingNames(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for path, want := range map[string]string{"/v1/tools/asr": constant.DeepSeekASRModel, "/v1/tools/ocr": constant.DeepSeekOCRModel} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, path, strings.NewReader("--b\r\n\r\n--b--\r\n"))
+		c.Request.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+		modelRequest, shouldSelectChannel, err := getModelRequest(c)
+		require.NoError(t, err, path)
+		assert.True(t, shouldSelectChannel, path)
+		assert.Equal(t, want, modelRequest.Model, path)
 	}
 }
 

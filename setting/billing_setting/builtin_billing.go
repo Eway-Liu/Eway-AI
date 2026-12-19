@@ -36,4 +36,14 @@ var builtinBillingExpr = map[string]string{
 	// requests each, the same pricing page. The calls carry no tokens.
 	constant.DeepSeekSearchModel: `tier("request", fixed(0.00075))`,
 	constant.DeepSeekFetchModel:  `tier("request", fixed(0.00075))`,
+	// The speech and OCR APIs count their unit as prompt tokens, so the price
+	// is USD per million units, at the pricing page's list prices (not the
+	// limited-time TTS and ASR discount): TTS $0.45 per 10,000 characters (a
+	// Chinese character counts 2), ASR $0.116 per hour of audio (billed in
+	// seconds, 116/3.6 = 32.2222 per million seconds), OCR $0.225 per 1,000
+	// pages. Plain `p * price` keeps them editable in the visual price editor;
+	// an administrator's saved expression replaces them.
+	constant.DeepSeekTTSModel: `tier("characters", p * 45)`,
+	constant.DeepSeekASRModel: `tier("seconds", p * 32.2222)`,
+	constant.DeepSeekOCRModel: `tier("pages", p * 225)`,
 }

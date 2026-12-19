@@ -210,3 +210,69 @@ func TestDeepSeekBuiltinBilling(t *testing.T) {
 		assert.Equal(t, 375, result.ActualQuotaAfterGroup, model)
 	}
 }
+
+// The speech and OCR routing names price their unit as prompt tokens at the
+// pricing page's list prices: 10,000 characters $0.45, an hour of audio
+// $0.116, 1,000 pages $0.225.
+func TestDeepSeekMediaBuiltinBilling(t *testing.T) {
+	settings := config.GlobalConfig.Get("billing_setting").(*billing_setting.BillingSetting)
+	saved := *settings
+	savedRatios, savedPrices := ratio_setting.ModelRatio2JSONString(), ratio_setting.ModelPrice2JSONString()
+	t.Cleanup(func() {
+		*settings = saved
+		require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(savedRatios))
+		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(savedPrices))
+	})
+	*settings = billing_setting.BillingSetting{BillingMode: map[string]string{}, BillingExpr: map[string]string{}}
+	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{}`))
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{}`))
+
+	for _, tc := range []struct {
+		model string
+		units int
+		quota int
+	}{
+		{"deepseek-tts", 10000, 225000},
+		{"deepseek-asr", 3600, 58000}, // 3600 * 32.2222 / 1e6 * 5e5 = 57999.96
+		{"deepseek-ocr", 1000, 112500},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			expression, ok := billing_setting.GetBillingExpr(tc.model)
+			require.True(t, ok)
+			result, err := billingexpr.ComputeTieredQuota(&billingexpr.BillingSnapshot{
+				ExprString: expression, ExprHash: billingexpr.ExprHashString(expression), GroupRatio: 1, QuotaPerUnit: 500000,
+			}, service.BuildTieredTokenParams(&dto.Usage{PromptTokens: tc.units}, false, billingexpr.UsedVars(expression)))
+			require.NoError(t, err)
+			assert.Equal(t, tc.quota, result.ActualQuotaAfterGroup)
+		})
+	}
+}
+
+// An administrator's saved expression replaces the built-in price of a speech
+// or OCR routing name, like any other model.
+func TestDeepSeekMediaPriceIsAdjustable(t *testing.T) {
+	settings := config.GlobalConfig.Get("billing_setting").(*billing_setting.BillingSetting)
+	saved := *settings
+	savedRatios, savedPrices := ratio_setting.ModelRatio2JSONString(), ratio_setting.ModelPrice2JSONString()
+	t.Cleanup(func() {
+		*settings = saved
+		require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(savedRatios))
+		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(savedPrices))
+	})
+	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{}`))
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{}`))
+	override := `tier("characters", p * 90)`
+	*settings = billing_setting.BillingSetting{
+		BillingMode: map[string]string{}, BillingExpr: map[string]string{"deepseek-tts": override},
+	}
+
+	assert.Equal(t, billing_setting.BillingModeTieredExpr, billing_setting.GetBillingMode("deepseek-tts"))
+	expression, ok := billing_setting.GetBillingExpr("deepseek-tts")
+	require.True(t, ok)
+	assert.Equal(t, override, expression)
+	builtin, _ := billing_setting.GetBuiltinBillingExpr("deepseek-tts")
+	assert.NotEqual(t, override, builtin)
+	other, ok := billing_setting.GetBillingExpr("deepseek-ocr")
+	require.True(t, ok)
+	assert.Equal(t, `tier("pages", p * 225)`, other)
+}

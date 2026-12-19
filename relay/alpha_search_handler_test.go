@@ -1,7 +1,9 @@
 package relay
 
 import (
+	"bytes"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -184,4 +186,116 @@ func TestDeepSeekToolsHelper(t *testing.T) {
 			assert.Equal(t, tc.response, recorder.Body.String())
 		})
 	}
+}
+
+// TTS, ASR and OCR relay like Search and Fetch but bill their unit as prompt
+// tokens: TTS the characters it reserved (a Chinese character counts 2) once
+// the audio arrived, ASR the response's duration_ms rounded up to seconds, OCR
+// the response's page_count capped at the limit. An error body after a 200, a
+// zero quantity or an upstream error releases or never takes the charge, and
+// multipart forms reach DeepSeek byte for byte.
+func TestDeepSeekMediaHelper(t *testing.T) {
+	service.InitHttpClient()
+	gin.SetMode(gin.TestMode)
+	batch, logConsume := common.BatchUpdateEnabled, common.LogConsumeEnabled
+	common.BatchUpdateEnabled, common.LogConsumeEnabled = true, false
+	t.Cleanup(func() { common.BatchUpdateEnabled, common.LogConsumeEnabled = batch, logConsume })
+
+	var form bytes.Buffer
+	writer := multipart.NewWriter(&form)
+	part, err := writer.CreateFormFile("file", "a.wav")
+	require.NoError(t, err)
+	_, _ = part.Write([]byte("RIFF-audio"))
+	require.NoError(t, writer.Close())
+	formType := writer.FormDataContentType()
+
+	const tts, asr, ocr = "/v1/tools/tts", "/v1/tools/asr", "/v1/tools/ocr"
+	ttsBody := `{"text":"你好abcdef","voice_id":"tide"}`
+	tests := []struct {
+		name, path, body, contentType, response string
+		status                                  int
+		settled                                 []int
+		refunded                                bool
+	}{
+		// 4 + 6 = 10 billed characters.
+		{name: "tts", path: tts, body: ttsBody, contentType: "application/json", response: "RIFFwav", status: 200, settled: []int{225}},
+		{name: "tts without audio", path: tts, body: ttsBody, contentType: "application/json", status: 200, refunded: true},
+		{name: "tts upstream busy", path: tts, body: ttsBody, contentType: "application/json",
+			response: `{"error":{"message":"busy","type":"server_error"}}`, status: 503},
+		{name: "asr rounds up to seconds", path: asr, body: form.String(), contentType: formType,
+			response: `{"request_id":"r","text":"hi","duration_ms":17001}`, status: 200, settled: []int{290}},
+		{name: "asr without duration", path: asr, body: form.String(), contentType: formType,
+			response: `{"request_id":"r","text":"","duration_ms":0}`, status: 200, refunded: true},
+		{name: "ocr behind keepalive lines", path: ocr, body: form.String(), contentType: formType,
+			response: "\n\n" + `{"object":"ocr.result","page_count":8,"pages":[]}`, status: 200, settled: []int{900}},
+		{name: "ocr error after the 200", path: ocr, body: form.String(), contentType: formType,
+			response: "\n" + `{"error":{"message":"timeout","type":"gateway_timeout_error"}}`, status: 200, refunded: true},
+		{name: "ocr pages are capped", path: ocr, body: form.String(), contentType: formType,
+			response: `{"object":"ocr.result","page_count":5000}`, status: 200, settled: []int{112500}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotPath, gotType string
+			var gotBody []byte
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath, gotType = r.URL.Path, r.Header.Get("Content-Type")
+				gotBody, _ = io.ReadAll(r.Body)
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.response)
+			}))
+			t.Cleanup(upstream.Close)
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+			c.Request.Header.Set("Content-Type", tc.contentType)
+			routingName := map[string]string{tts: constant.DeepSeekTTSModel, asr: constant.DeepSeekASRModel, ocr: constant.DeepSeekOCRModel}[tc.path]
+			common.SetContextKey(c, constant.ContextKeyOriginalModel, routingName)
+			common.SetContextKey(c, constant.ContextKeyUsingGroup, "default")
+			common.SetContextKey(c, constant.ContextKeyUserGroup, "default")
+			common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeDeepSeek)
+			common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, upstream.URL)
+			common.SetContextKey(c, constant.ContextKeyChannelKey, "sk-test")
+
+			request, err := helper.GetAndValidateRequest(c, types.RelayFormatDeepSeekTools)
+			require.NoError(t, err)
+			info, err := relaycommon.GenRelayInfo(c, types.RelayFormatDeepSeekTools, request, nil)
+			require.NoError(t, err)
+			info.BillingRequestInput = &billingexpr.RequestInput{Body: []byte(tc.body)}
+			tokens, err := service.EstimateRequestToken(c, request.GetTokenCountMeta(), info)
+			require.NoError(t, err)
+			_, err = helper.ModelPriceHelper(c, info, tokens, request.GetTokenCountMeta())
+			require.NoError(t, err, "the routing name is priced out of the box")
+			settlement := &recordedSettlement{}
+			info.Billing = settlement
+
+			apiErr := DeepSeekToolsHelper(c, info)
+			assert.Equal(t, tc.path, gotPath)
+			assert.Equal(t, tc.body, string(gotBody))
+			assert.Equal(t, tc.contentType, gotType)
+			assert.Equal(t, tc.settled, settlement.settled)
+			assert.Equal(t, tc.refunded, settlement.refunded)
+			if tc.status != http.StatusOK {
+				require.NotNil(t, apiErr)
+				assert.Equal(t, tc.status, apiErr.StatusCode)
+				return
+			}
+			require.Nil(t, apiErr)
+			assert.Equal(t, tc.response, recorder.Body.String())
+		})
+	}
+
+	t.Run("tts text is bounded and required", func(t *testing.T) {
+		for _, body := range []string{`{"text":""}`, `{"voice_id":"tide"}`, `{"text":"` + strings.Repeat("你", 5001) + `"}`} {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, tts, strings.NewReader(body))
+			c.Request.Header.Set("Content-Type", "application/json")
+			_, err := helper.GetAndValidateRequest(c, types.RelayFormatDeepSeekTools)
+			assert.Error(t, err, len(body))
+		}
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, tts, strings.NewReader(`{"text":"`+strings.Repeat("你", 5000)+`"}`))
+		c.Request.Header.Set("Content-Type", "application/json")
+		_, err := helper.GetAndValidateRequest(c, types.RelayFormatDeepSeekTools)
+		assert.NoError(t, err, "10,000 billed characters is the limit itself")
+	})
 }

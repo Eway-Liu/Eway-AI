@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
@@ -173,11 +174,19 @@ func GetAndValidateAlphaSearchRequest(c *gin.Context) (*dto.AlphaSearchRequest, 
 }
 
 // GetAndValidateDeepSeekToolsRequest keeps the raw body for forwarding. The
-// upstream validates query/url itself, and no field changes the per-call price.
+// upstream validates query/url itself, and no field changes the per-call price
+// of Search and Fetch. TTS reserves its billed characters (a Chinese character
+// counts as 2, any other as 1), checked here because the count is the price.
+// ASR and OCR bodies are multipart forms the host forwards untouched; they
+// reserve their per-call maximum and settle on what the response reports.
 func GetAndValidateDeepSeekToolsRequest(c *gin.Context) (*dto.DeepSeekToolsRequest, error) {
 	request := &dto.DeepSeekToolsRequest{}
-	if err := common.UnmarshalBodyReusableNoCopy(c, request); err != nil {
-		return nil, err
+	relayMode := relayconstant.Path2RelayMode(c.Request.URL.Path)
+	isForm := relayMode == relayconstant.RelayModeToolsASR || relayMode == relayconstant.RelayModeToolsOCR
+	if !isForm {
+		if err := common.UnmarshalBodyReusableNoCopy(c, request); err != nil {
+			return nil, err
+		}
 	}
 	storage, err := common.GetBodyStorage(c)
 	if err != nil {
@@ -191,6 +200,31 @@ func GetAndValidateDeepSeekToolsRequest(c *gin.Context) (*dto.DeepSeekToolsReque
 		return nil, errors.New("request body is empty")
 	}
 	request.RawBody = rawBody
+	switch relayMode {
+	case relayconstant.RelayModeToolsTTS:
+		var body struct {
+			Text string `json:"text"`
+		}
+		if err := common.Unmarshal(rawBody, &body); err != nil {
+			return nil, err
+		}
+		for _, r := range body.Text {
+			request.BillableQuantity++
+			if unicode.Is(unicode.Han, r) {
+				request.BillableQuantity++
+			}
+			if request.BillableQuantity > dto.DeepSeekTTSMaxChars {
+				return nil, fmt.Errorf("text must not exceed %d billed characters", dto.DeepSeekTTSMaxChars)
+			}
+		}
+		if request.BillableQuantity == 0 {
+			return nil, errors.New("text is required")
+		}
+	case relayconstant.RelayModeToolsASR:
+		request.BillableQuantity = dto.DeepSeekASRMaxSeconds
+	case relayconstant.RelayModeToolsOCR:
+		request.BillableQuantity = dto.DeepSeekOCRMaxPages
+	}
 	return request, nil
 }
 

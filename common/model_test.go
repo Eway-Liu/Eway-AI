@@ -34,6 +34,9 @@ func TestDeepSeekToolRoutingNamesReportTheirEndpoint(t *testing.T) {
 	for _, channelType := range []int{constant.ChannelTypeDeepSeek, constant.ChannelTypeNewAPI} {
 		assert.Equal(t, []constant.EndpointType{constant.EndpointTypeDeepSeekToolsSearch}, common.GetEndpointTypesByChannelType(channelType, constant.DeepSeekSearchModel))
 		assert.Equal(t, []constant.EndpointType{constant.EndpointTypeDeepSeekToolsFetch}, common.GetEndpointTypesByChannelType(channelType, constant.DeepSeekFetchModel))
+		assert.Equal(t, []constant.EndpointType{constant.EndpointTypeDeepSeekToolsTTS}, common.GetEndpointTypesByChannelType(channelType, constant.DeepSeekTTSModel))
+		assert.Equal(t, []constant.EndpointType{constant.EndpointTypeDeepSeekToolsASR}, common.GetEndpointTypesByChannelType(channelType, constant.DeepSeekASRModel))
+		assert.Equal(t, []constant.EndpointType{constant.EndpointTypeDeepSeekToolsOCR}, common.GetEndpointTypesByChannelType(channelType, constant.DeepSeekOCRModel))
 	}
 	assert.Equal(t, []constant.EndpointType{
 		constant.EndpointTypeOpenAI,

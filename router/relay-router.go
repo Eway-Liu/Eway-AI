@@ -126,6 +126,12 @@ func SetRelayRouter(router *gin.Engine) {
 		httpRouter.POST("/tools/fetch", func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatDeepSeekTools)
 		})
+		// DeepSeek speech and document APIs
+		for _, path := range []string{"/tools/tts", "/tools/asr", "/tools/ocr"} {
+			httpRouter.POST(path, func(c *gin.Context) {
+				controller.Relay(c, types.RelayFormatDeepSeekTools)
+			})
+		}
 
 		// image related routes. /images/generations and /images/edits are
 		// host protocol endpoints (openai_image) registered by

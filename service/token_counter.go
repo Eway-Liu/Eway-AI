@@ -46,6 +46,13 @@ func getImageToken(c *gin.Context, fileMeta *types.FileMeta, model string, strea
 }
 
 func EstimateRequestToken(c *gin.Context, meta *types.TokenCountMeta, info *relaycommon.RelayInfo) (int, error) {
+	// DeepSeek TTS, ASR and OCR price a reserved quantity (characters,
+	// seconds, pages), not text tokens, so the estimate switch does not apply.
+	if info != nil {
+		if request, ok := info.Request.(*dto.DeepSeekToolsRequest); ok && request.BillableQuantity > 0 {
+			return request.BillableQuantity, nil
+		}
+	}
 	// 是否统计token
 	if !constant.CountToken {
 		return 0, nil
