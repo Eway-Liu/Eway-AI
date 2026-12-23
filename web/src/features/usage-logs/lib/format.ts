@@ -346,6 +346,33 @@ export function hasAnyCacheTokens(
   )
 }
 
+/**
+ * Percentage of input tokens read from the cache, by the same rule as the group
+ * status page. Null when the log has no input or did not record cache usage.
+ */
+export function getLogCacheRate(log: UsageLog): number | null {
+  const other = parseLogOther(log.other)
+  // Audio and realtime logs always store zero cache tokens, whatever was used.
+  if (other?.cache_tokens === undefined || other.audio || other.ws) return null
+
+  const splitCacheWrite =
+    (other.cache_creation_tokens_5m || 0) +
+    (other.cache_creation_tokens_1h || 0)
+  // Claude prompt tokens exclude cache reads and writes. An upstream that
+  // forwards Claude usage untagged shows only by its 5m/1h split.
+  const promptExcludesCache =
+    other.usage_semantic === 'anthropic' ||
+    (splitCacheWrite > 0 && other.input_tokens_total === undefined)
+  let inputTokens = log.prompt_tokens || 0
+  if (promptExcludesCache) {
+    inputTokens +=
+      other.cache_tokens +
+      Math.max(splitCacheWrite, other.cache_creation_tokens || 0)
+  }
+  if (inputTokens <= 0) return null
+  return (Math.min(other.cache_tokens, inputTokens) / inputTokens) * 100
+}
+
 export function getTieredBillingSummary(
   other: LogOtherData | null,
   modelName?: string

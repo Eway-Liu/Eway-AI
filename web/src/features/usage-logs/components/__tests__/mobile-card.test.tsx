@@ -226,6 +226,15 @@ it('keeps input, output and cache quantities readable without empty metric cells
   expect(screen.getByText('Cache ↑ 200')).toBeVisible()
 })
 
+it('shows the cache hit rate beside the token counts until its column is hidden', () => {
+  const view = renderLogs()
+  expect(screen.getByText('17.65%')).toBeVisible()
+  view.unmount()
+  renderLogs({ visibility: { cache_rate: false } })
+  expect(screen.queryByText('Cache hit rate')).not.toBeInTheDocument()
+  expect(screen.getByText('Cache ↑ 200')).toBeVisible()
+})
+
 it('shows the established empty state when no logs exist', () => {
   renderLogs({ logs: [] })
   expect(screen.getByText('No Logs Found')).toBeVisible()

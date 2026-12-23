@@ -59,6 +59,7 @@ import {
   formatModelName,
   decodeBillingExprB64,
   getTieredBillingSummary,
+  getLogCacheRate,
   hasAnyCacheTokens,
   parseLogOther,
   isViolationFeeLog,
@@ -788,6 +789,24 @@ export function useCommonLogsColumns(
                 </div>
               )}
             </div>
+          )
+        },
+      },
+      {
+        id: 'cache_rate',
+        accessorFn: getLogCacheRate,
+        header: t('Cache hit rate'),
+        cell: ({ row }) => {
+          if (!isDisplayableLogType(row.original.type)) return null
+
+          const cacheRate = row.getValue<number | null>('cache_rate')
+          if (cacheRate === null) {
+            return <span className='text-muted-foreground text-xs'>-</span>
+          }
+          return (
+            <span className='font-mono text-xs font-medium tabular-nums'>
+              {cacheRate.toFixed(2)}%
+            </span>
           )
         },
       },

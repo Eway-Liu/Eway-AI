@@ -133,6 +133,10 @@ export function CommonLogMobileCard<TData>(props: {
       (other?.cache_creation_tokens_1h || 0) ||
     other?.cache_creation_tokens ||
     0
+  const cacheRate = props.cells.get('cache_rate')?.getValue() as
+    | number
+    | null
+    | undefined
   const showTokens =
     displayable &&
     props.cells.has('prompt_tokens') &&
@@ -310,6 +314,14 @@ export function CommonLogMobileCard<TData>(props: {
           {cacheWrite > 0 && (
             <span>
               {t('Cache')} ↑ {cacheWrite.toLocaleString()}
+            </span>
+          )}
+          {cacheRate != null && (
+            <span>
+              {t('Cache hit rate')}{' '}
+              <span className='text-foreground tabular-nums'>
+                {cacheRate.toFixed(2)}%
+              </span>
             </span>
           )}
         </div>
