@@ -24,15 +24,25 @@ import { useTranslation } from 'react-i18next'
 import { CopyButton } from '@/components/copy-button'
 import { Dialog } from '@/components/dialog'
 import { GroupBadge } from '@/components/group-badge'
-import { StatusBadge, type StatusVariant } from '@/components/status-badge'
+import {
+  StatusBadge,
+  textColorMap,
+  type StatusVariant,
+} from '@/components/status-badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
 import dayjs from '@/lib/dayjs'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 import type { UsageLog } from '../data/schema'
-import { formatModelName, logTokenName, parseLogOther } from '../lib/format'
+import {
+  formatModelName,
+  getCacheRateColor,
+  logTokenName,
+  parseLogOther,
+} from '../lib/format'
 import {
   getLogTypeConfig,
   isDisplayableLogType,
@@ -137,6 +147,7 @@ export function CommonLogMobileCard<TData>(props: {
     | number
     | null
     | undefined
+  const cacheRateColor = cacheRate == null ? null : getCacheRateColor(cacheRate)
   const showTokens =
     displayable &&
     props.cells.has('prompt_tokens') &&
@@ -319,7 +330,14 @@ export function CommonLogMobileCard<TData>(props: {
           {cacheRate != null && (
             <span>
               {t('Cache hit rate')}{' '}
-              <span className='text-foreground tabular-nums'>
+              <span
+                className={cn(
+                  'tabular-nums',
+                  cacheRateColor
+                    ? textColorMap[cacheRateColor]
+                    : 'text-foreground'
+                )}
+              >
                 {cacheRate.toFixed(2)}%
               </span>
             </span>

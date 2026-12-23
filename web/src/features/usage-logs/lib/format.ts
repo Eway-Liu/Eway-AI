@@ -227,6 +227,15 @@ export function getThroughputColor(
 }
 
 /**
+ * Get cache hit rate color, or null for a rate that takes no color
+ */
+export function getCacheRateColor(rate: number): 'success' | 'warning' | null {
+  if (rate >= 90) return 'success'
+  if (rate >= 70) return 'warning'
+  return null
+}
+
+/**
  * Get response color using throughput only when enough output tokens exist.
  */
 export function getResponseTimeColor(

@@ -20,7 +20,7 @@ import { describe, expect, test } from 'vitest'
 
 import { usageLogSchema } from '../../data/schema'
 import type { LogOtherData } from '../../types'
-import { getLogCacheRate } from '../format'
+import { getCacheRateColor, getLogCacheRate } from '../format'
 
 function cacheRate(promptTokens: number, other: LogOtherData): number | null {
   return getLogCacheRate(
@@ -87,5 +87,16 @@ describe('usage log cache hit rate', () => {
     ['realtime usage', 1000, { cache_tokens: 0, ws: true }],
   ])('%s has no cache hit rate', (_name, promptTokens, other) => {
     expect(cacheRate(promptTokens, other)).toBeNull()
+  })
+
+  test.each([
+    [100, 'success'],
+    [90, 'success'],
+    [89.99, 'warning'],
+    [70, 'warning'],
+    [69.99, null],
+    [0, null],
+  ])('a rate of %s has the color %s', (rate, color) => {
+    expect(getCacheRateColor(rate)).toBe(color)
   })
 })

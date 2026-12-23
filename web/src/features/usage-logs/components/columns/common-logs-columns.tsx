@@ -22,7 +22,11 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { GroupBadge } from '@/components/group-badge'
-import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
+import {
+  StatusBadge,
+  textColorMap,
+  type StatusBadgeProps,
+} from '@/components/status-badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   Popover,
@@ -59,6 +63,7 @@ import {
   formatModelName,
   decodeBillingExprB64,
   getTieredBillingSummary,
+  getCacheRateColor,
   getLogCacheRate,
   hasAnyCacheTokens,
   parseLogOther,
@@ -803,8 +808,14 @@ export function useCommonLogsColumns(
           if (cacheRate === null) {
             return <span className='text-muted-foreground text-xs'>-</span>
           }
+          const color = getCacheRateColor(cacheRate)
           return (
-            <span className='font-mono text-xs font-medium tabular-nums'>
+            <span
+              className={cn(
+                'font-mono text-xs font-medium tabular-nums',
+                color && textColorMap[color]
+              )}
+            >
               {cacheRate.toFixed(2)}%
             </span>
           )
