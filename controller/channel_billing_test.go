@@ -181,3 +181,145 @@ func TestUpdateChannelNewAPIBalanceUsesTheSmallerRemainingQuota(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateChannelBalanceDiscoversTheEndpointOfACustomBaseURL(t *testing.T) {
+	const (
+		sub2API      = "/v1/usage"
+		newAPI       = "/api/usage/token/"
+		newAPIStatus = "/api/status"
+		subscription = "/v1/dashboard/billing/subscription"
+		openAIUsage  = "/v1/dashboard/billing/usage"
+	)
+	tests := []struct {
+		name        string
+		channelType int
+		responses   map[string]string
+		statuses    map[string]int
+		want        float64
+		wantErr     string
+		wantPaths   []string
+	}{
+		{
+			name:        "Sub2API behind a DeepSeek channel",
+			channelType: constant.ChannelTypeDeepSeek,
+			responses:   map[string]string{sub2API: `{"remaining":12.5,"isValid":true}`},
+			want:        12.5,
+			wantPaths:   []string{sub2API},
+		},
+		{
+			name:        "Sub2API behind an Anthropic channel",
+			channelType: constant.ChannelTypeAnthropic,
+			responses:   map[string]string{sub2API: `{"balance":3,"isValid":true}`},
+			want:        3,
+			wantPaths:   []string{sub2API},
+		},
+		{
+			name:        "New API behind a Gemini channel",
+			channelType: constant.ChannelTypeGemini,
+			responses: map[string]string{
+				newAPI:       `{"code":true,"data":{"total_available":1000000}}`,
+				newAPIStatus: `{"data":{"quota_per_unit":500000}}`,
+			},
+			want:      2,
+			wantPaths: []string{sub2API, newAPI, newAPIStatus},
+		},
+		{
+			name:        "OpenAI billing after answers that are not a balance",
+			channelType: constant.ChannelTypeOpenAI,
+			responses: map[string]string{
+				sub2API:      `<!doctype html>`,
+				newAPI:       `{"error":{"message":"not found"}}`,
+				subscription: `{"hard_limit_usd":10,"has_payment_method":true}`,
+				openAIUsage:  `{"total_usage":250}`,
+			},
+			want:      7.5,
+			wantPaths: []string{sub2API, newAPI, subscription, openAIUsage},
+		},
+		{
+			name:        "unlimited New API key does not fall through to its placeholder limit",
+			channelType: constant.ChannelTypeOpenAI,
+			responses: map[string]string{
+				newAPI:       `{"code":true,"data":{"unlimited_quota":true}}`,
+				subscription: `{"hard_limit_usd":100000000}`,
+				openAIUsage:  `{"total_usage":0}`,
+			},
+			wantErr:   "unlimited quota",
+			wantPaths: []string{sub2API, newAPI},
+		},
+		{
+			name:        "rejected key is reported instead of a missing endpoint",
+			channelType: constant.ChannelTypeOpenAI,
+			statuses:    map[string]int{sub2API: http.StatusUnauthorized},
+			wantErr:     "status code: 401",
+			wantPaths:   []string{sub2API, newAPI, subscription},
+		},
+		{
+			name:        "JSON errors with status 200 are not a zero balance",
+			channelType: constant.ChannelTypeOpenAI,
+			responses: map[string]string{
+				sub2API:      `{"error":"not found"}`,
+				newAPI:       `{"error":"not found"}`,
+				subscription: `{"error":"not found"}`,
+				openAIUsage:  `{"error":"not found"}`,
+			},
+			wantErr:   "No supported balance endpoint",
+			wantPaths: []string{sub2API, newAPI, subscription},
+		},
+		{
+			name:        "types whose key is not a bearer token are not probed",
+			channelType: constant.ChannelTypeVertexAi,
+			responses:   map[string]string{sub2API: `{"balance":3}`},
+			wantErr:     "Not implemented yet",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupSub2APIBalanceTest(t)
+			var paths []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				paths = append(paths, r.URL.Path)
+				if status, ok := tt.statuses[r.URL.Path]; ok {
+					w.WriteHeader(status)
+					return
+				}
+				body, ok := tt.responses[r.URL.Path]
+				if !ok {
+					http.NotFound(w, r)
+					return
+				}
+				_, _ = w.Write([]byte(body))
+			}))
+			defer server.Close()
+			channel := &model.Channel{Type: tt.channelType, BaseURL: &server.URL, Key: "sk-test", Name: "discovery"}
+			require.NoError(t, model.DB.Create(channel).Error)
+			require.NoError(t, model.DB.Model(channel).Update("balance", 1.25).Error)
+
+			result, err := updateChannelBalance(channel)
+
+			assert.Equal(t, tt.wantPaths, paths)
+			want := tt.want
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				want = 1.25 // a failed query keeps the last balance
+			} else {
+				require.NoError(t, err)
+				assert.InDelta(t, tt.want, result.Balance, 1e-9)
+			}
+			var stored model.Channel
+			require.NoError(t, model.DB.First(&stored, channel.Id).Error)
+			assert.InDelta(t, want, stored.Balance, 1e-9)
+		})
+	}
+}
+
+func TestDiscoversBalanceEndpointOnlyOffTheOfficialHost(t *testing.T) {
+	for baseURL, want := range map[string]bool{
+		"":                                   false,
+		"https://api.deepseek.com":           false,
+		"https://API.deepseek.com/anthropic": false,
+		"https://relay.example.com":          true,
+	} {
+		channel := &model.Channel{Type: constant.ChannelTypeDeepSeek, BaseURL: &baseURL}
+		assert.Equal(t, want, discoversBalanceEndpoint(channel), baseURL)
+	}
+}

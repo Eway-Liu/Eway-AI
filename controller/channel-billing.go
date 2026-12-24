@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -152,6 +153,17 @@ func GetClaudeAuthHeader(token string) http.Header {
 	return h
 }
 
+// upstreamStatusError is a balance query answered with a status other than 200.
+type upstreamStatusError int
+
+func (e upstreamStatusError) Error() string {
+	return fmt.Sprintf("status code: %d", int(e))
+}
+
+// errNotBalanceResponse marks an answer that does not follow the queried
+// balance API, as from a gateway that does not have it.
+var errNotBalanceResponse = errors.New("the upstream response is not a balance")
+
 func GetResponseBody(method, url string, channel *model.Channel, headers http.Header) ([]byte, error) {
 	req, err := http.NewRequest(method, url, nil)
 	if err != nil {
@@ -169,18 +181,11 @@ func GetResponseBody(method, url string, channel *model.Channel, headers http.He
 	if err != nil {
 		return nil, err
 	}
+	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("status code: %d", res.StatusCode)
+		return nil, upstreamStatusError(res.StatusCode)
 	}
-	body, err := io.ReadAll(res.Body)
-	if err != nil {
-		return nil, err
-	}
-	err = res.Body.Close()
-	if err != nil {
-		return nil, err
-	}
-	return body, nil
+	return io.ReadAll(res.Body)
 }
 
 func updateChannelCloseAIBalance(channel *model.Channel) (float64, error) {
@@ -454,7 +459,10 @@ func updateChannelSub2APIBalance(channel *model.Channel) (float64, error) {
 	}
 	usage := sub2apiUsageResponse{}
 	if err := common.Unmarshal(body, &usage); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("%w: %w", errNotBalanceResponse, err)
+	}
+	if usage.IsValid == nil && usage.Remaining == nil && usage.Balance == nil {
+		return 0, errNotBalanceResponse
 	}
 	if usage.IsValid != nil && !*usage.IsValid {
 		return 0, errors.New("Sub2API key is invalid (isValid=false)")
@@ -502,10 +510,10 @@ func updateChannelNewAPIBalance(channel *model.Channel) (float64, error) {
 		} `json:"data"`
 	}
 	if err := common.Unmarshal(body, &usage); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("%w: %w", errNotBalanceResponse, err)
 	}
 	if !usage.Code {
-		return 0, fmt.Errorf("New API usage query failed: %s", usage.Message)
+		return 0, fmt.Errorf("%w: New API usage query failed: %s", errNotBalanceResponse, usage.Message)
 	}
 	remaining := usage.Data.TotalAvailable
 	if usage.Data.UnlimitedQuota {
@@ -640,20 +648,68 @@ func updateChannelBalance(channel *model.Channel) (channelBalanceResult, error) 
 	return result, err
 }
 
+// discoversBalanceEndpoint reports a channel whose base URL is not the host of
+// its provider, so the gateway behind it, not the channel type, decides which
+// balance API answers. It covers only types that send their key to the base URL
+// as it is: others, such as Vertex AI, sign with it and must not expose it.
+func discoversBalanceEndpoint(channel *model.Channel) bool {
+	switch channel.Type {
+	case constant.ChannelTypeOpenAI, constant.ChannelTypeCustom, constant.ChannelTypeAnthropic,
+		constant.ChannelTypeGemini, constant.ChannelTypeDeepSeek, constant.ChannelTypeMoonshot,
+		constant.ChannelTypeOpenRouter, constant.ChannelTypeSiliconFlow, constant.ChannelTypeXai:
+	default:
+		return false
+	}
+	base, err := url.Parse(channel.GetBaseURL())
+	if err != nil || base.Host == "" {
+		return false
+	}
+	official, err := url.Parse(constant.GetChannelBaseURL(channel.Type))
+	return err == nil && !strings.EqualFold(base.Host, official.Host)
+}
+
+// discoverChannelBalance tries the balance APIs gateways offer on the channel's
+// own base URL until one answers. New API goes before the OpenAI billing API,
+// which it also serves but with a placeholder limit for unlimited keys.
+func discoverChannelBalance(channel *model.Channel) (float64, error) {
+	var failure error
+	for _, query := range []func(*model.Channel) (float64, error){
+		updateChannelSub2APIBalance,
+		updateChannelNewAPIBalance,
+		updateChannelOpenAIBillingBalance,
+	} {
+		balance, err := query(channel)
+		if err == nil {
+			return balance, nil
+		}
+		var status upstreamStatusError
+		if errors.As(err, &status) {
+			if failure == nil && status != http.StatusNotFound {
+				failure = err
+			}
+			continue
+		}
+		if !errors.Is(err, errNotBalanceResponse) {
+			return 0, err
+		}
+	}
+	if failure != nil {
+		return 0, failure
+	}
+	return 0, common.NewMessage("No supported balance endpoint was found at the base URL of this channel")
+}
+
 func updateStandardChannelBalance(channel *model.Channel) (float64, error) {
+	if discoversBalanceEndpoint(channel) {
+		return discoverChannelBalance(channel)
+	}
 	baseURL := constant.GetChannelBaseURL(channel.Type)
 	if channel.GetBaseURL() == "" {
 		channel.BaseURL = &baseURL
 	}
 	switch channel.Type {
-	case constant.ChannelTypeOpenAI:
-		if channel.GetBaseURL() != "" {
-			baseURL = channel.GetBaseURL()
-		}
-	case constant.ChannelTypeAzure:
-		return 0, common.NewMessage("Not implemented yet")
-	case constant.ChannelTypeCustom:
-		baseURL = channel.GetBaseURL()
+	case constant.ChannelTypeOpenAI, constant.ChannelTypeCustom:
+		return updateChannelOpenAIBillingBalance(channel)
 	//case common.ChannelTypeOpenAISB:
 	//	return updateChannelOpenAISBBalance(channel)
 	case constant.ChannelTypeAIProxy:
@@ -677,16 +733,26 @@ func updateStandardChannelBalance(channel *model.Channel) (float64, error) {
 	default:
 		return 0, common.NewMessage("Not implemented yet")
 	}
+}
+
+func updateChannelOpenAIBillingBalance(channel *model.Channel) (float64, error) {
+	baseURL := strings.TrimRight(channel.GetBaseURL(), "/")
 	url := fmt.Sprintf("%s/v1/dashboard/billing/subscription", baseURL)
 
 	body, err := GetResponseBody("GET", url, channel, GetAuthHeader(channel.Key))
 	if err != nil {
 		return 0, err
 	}
-	subscription := OpenAISubscriptionResponse{}
+	var subscription struct {
+		HasPaymentMethod bool     `json:"has_payment_method"`
+		HardLimitUSD     *float64 `json:"hard_limit_usd"`
+	}
 	err = common.Unmarshal(body, &subscription)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("%w: %w", errNotBalanceResponse, err)
+	}
+	if subscription.HardLimitUSD == nil {
+		return 0, errNotBalanceResponse
 	}
 	now := time.Now()
 	startDate := fmt.Sprintf("%s-01", now.Format("2006-01"))
@@ -704,7 +770,7 @@ func updateStandardChannelBalance(channel *model.Channel) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	balance := subscription.HardLimitUSD - usage.TotalUsage/100
+	balance := *subscription.HardLimitUSD - usage.TotalUsage/100
 	channel.UpdateBalance(balance)
 	return balance, nil
 }

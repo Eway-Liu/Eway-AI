@@ -4534,6 +4534,7 @@
     "No subscription plans yet": "暂无订阅套餐",
     "No subscription records": "暂无订阅记录",
     "No Sync": "不同步",
+    "No supported balance endpoint was found at the base URL of this channel": "在此渠道的 API 地址上没有找到可用的余额接口",
     "No syncable models": "暂无可同步模型",
     "No system announcements": "暂无系统公告",
     "No system tasks yet.": "暂无系统任务。",
