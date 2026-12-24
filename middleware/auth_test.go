@@ -100,7 +100,7 @@ func TestTokenAuthReadOnlyTranslatesErrors(t *testing.T) {
 		acceptLanguage string
 		want           string
 	}{
-		{"zh-CN", "未提供令牌"},
+		{"zh-CN", "未提供 API 密钥"},
 		{"en-US", "Token not provided"},
 	} {
 		recorder := httptest.NewRecorder()
@@ -410,7 +410,7 @@ func TestTokenAuthRejectsKeysOfDeletedUser(t *testing.T) {
 			for _, path := range []string{"/v1/chat/completions", "/api/usage/token"} {
 				response := request(path, key)
 				assert.Equal(t, http.StatusUnauthorized, response.Code, path)
-				assert.Contains(t, response.Body.String(), `"message":"无效的令牌`, path)
+				assert.Contains(t, response.Body.String(), `"message":"无效的 API 密钥`, path)
 			}
 		})
 	}

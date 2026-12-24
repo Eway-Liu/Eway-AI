@@ -712,19 +712,19 @@ func TestSecurityAccountMailsFollowTheOwnersLanguage(t *testing.T) {
 	require.NoError(t, err)
 	response := securityEnrollmentRequest("POST", "/api/oauth/email/bind", string(request), "", identity, EmailBind)
 	require.Contains(t, response.Body.String(), `"success":true`)
-	assert.Contains(t, mails("new@example.com"), "请使用下方验证码，确认将此邮箱绑定至您的账户。")
+	assert.Contains(t, mails("new@example.com"), "请使用下方验证码，确认将此邮箱绑定至你的账号。")
 	assert.Contains(t, mails("new@example.com"), "新邮箱已确认")
-	assert.Contains(t, mails("previous@example.com"), "您的账户申请了更换邮箱。请使用下方验证码确认更换当前邮箱。")
-	assert.Contains(t, mails("previous@example.com"), "账户邮箱已更换")
+	assert.Contains(t, mails("previous@example.com"), "你的账号申请了更换邮箱。请使用下方验证码确认更换当前邮箱。")
+	assert.Contains(t, mails("previous@example.com"), "账号邮箱已更换")
 	assert.Contains(t, mails("new@example.com"), `class="mail-card"`)
 	assert.Contains(t, mails("previous@example.com"), `class="mail-card"`)
 	for _, tc := range []struct {
 		name, saved, siteDefault, acceptLanguage, receiver, want string
 	}{
-		{"site default over browser language", "", "zh-CN", "zh-TW", "site@example.com", "已绑定登录账户：&lt;b&gt;Corp&lt;/b&gt;"},
+		{"site default over browser language", "", "zh-CN", "zh-TW", "site@example.com", "已绑定登录账号：&lt;b&gt;Corp&lt;/b&gt;"},
 		{"saved language over site and browser", "en", "zh-CN", "zh-TW", "en@example.com", "Login account linked: &lt;b&gt;Corp&lt;/b&gt;"},
-		{"saved traditional Chinese", "zhTW", "zh-CN", "en", "tw@example.com", "已綁定登入帳戶：&lt;b&gt;Corp&lt;/b&gt;"},
-		{"empty saved language uses site default", "", "zh-CN", "", "default@example.com", "已绑定登录账户：&lt;b&gt;Corp&lt;/b&gt;"},
+		{"saved traditional Chinese", "zhTW", "zh-CN", "en", "tw@example.com", "已綁定登入帳號：&lt;b&gt;Corp&lt;/b&gt;"},
+		{"empty saved language uses site default", "", "zh-CN", "", "default@example.com", "已绑定登录账号：&lt;b&gt;Corp&lt;/b&gt;"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			saveLanguage(tc.saved)
