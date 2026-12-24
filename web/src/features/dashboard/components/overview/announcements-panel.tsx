@@ -16,13 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Megaphone } from 'lucide-react'
+import { ChevronRight, Megaphone } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { useAnnouncements } from '@/features/dashboard/hooks/use-status-data'
-import { getPreviewText } from '@/features/dashboard/lib'
+import { getPreviewLines } from '@/features/dashboard/lib'
 import type { AnnouncementItem } from '@/features/dashboard/types'
 import { getAnnouncementColorClass } from '@/lib/colors'
 import { formatDateTimeObject } from '@/lib/time'
@@ -42,6 +42,7 @@ export function AnnouncementsPanel() {
   if (items.length === 0) return null
 
   const latest = items[0]
+  const [headline, ...body] = getPreviewLines(latest.content)
   const older = items.slice(1)
   const visibleOlder = expanded ? older : older.slice(0, COLLAPSED_OLDER_COUNT)
 
@@ -63,7 +64,7 @@ export function AnnouncementsPanel() {
         <span className='bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-xl'>
           <Megaphone className='size-5' aria-hidden='true' />
         </span>
-        <span className='flex min-w-0 flex-1 flex-col gap-1'>
+        <span className='flex min-w-0 flex-1 flex-col gap-1.5'>
           <span className='text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs'>
             <span
               id='announcements-title'
@@ -80,13 +81,19 @@ export function AnnouncementsPanel() {
             {latest.publishDate && (
               <time>{formatDateTimeObject(new Date(latest.publishDate))}</time>
             )}
+            <span className='ml-auto flex items-center gap-0.5'>
+              <span className='max-sm:sr-only'>{t('View details')}</span>
+              <ChevronRight className='size-3.5' aria-hidden='true' />
+            </span>
           </span>
-          <span className='line-clamp-2 text-base font-medium wrap-anywhere sm:text-lg'>
-            {getPreviewText(latest.content, 200)}
+          <span className='line-clamp-3 text-base font-semibold wrap-anywhere'>
+            {headline}
           </span>
-        </span>
-        <span className='text-muted-foreground hidden shrink-0 self-center text-sm sm:block'>
-          {t('View details')}
+          {body.length > 0 && (
+            <span className='text-foreground/80 line-clamp-5 text-sm leading-relaxed wrap-anywhere whitespace-pre-line'>
+              {body.join('\n')}
+            </span>
+          )}
         </span>
       </button>
 
@@ -106,7 +113,7 @@ export function AnnouncementsPanel() {
                   )}
                 />
                 <span className='min-w-0 flex-1 truncate'>
-                  {getPreviewText(item.content, 200)}
+                  {getPreviewLines(item.content).join(' ')}
                 </span>
                 {item.publishDate && (
                   <time className='text-muted-foreground hidden shrink-0 text-xs sm:block'>

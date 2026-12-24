@@ -17,18 +17,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 /**
- * Get plain text preview (strip HTML tags and Markdown formatting)
+ * The non-empty lines of an announcement as plain text, without its HTML tags
+ * and Markdown marks, for a preview that breaks where the author did.
  */
-export function getPreviewText(
-  content: string,
-  maxLength: number = 60
-): string {
-  if (!content) return ''
-  const plainText = content
-    .replaceAll(/<[^>]*>/g, '') // Remove HTML tags
-    .replaceAll(/[#*_]/g, '') // Remove Markdown formatting symbols
-    .trim()
-  return plainText.length > maxLength
-    ? plainText.substring(0, maxLength) + '...'
-    : plainText
+export function getPreviewLines(content: string): string[] {
+  return content
+    .replaceAll(/<br\s*\/?>|<\/(?:p|div|li|h[1-6])>/gi, '\n')
+    .replaceAll(/<[^>]*>/g, '')
+    .replaceAll(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // Links and images
+    .split('\n')
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^(?:[-*_]\s*){3,}$/, '') // Horizontal rules
+        .replace(/^(?:#{1,6}|>)\s+/, '')
+        .replace(/^[-*+]\s+/, '• ')
+        .replaceAll(/[*`]|__/g, '')
+        .trim()
+    )
+    .filter(Boolean)
 }

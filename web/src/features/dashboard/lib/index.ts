@@ -28,4 +28,4 @@ export {
   getDefaultPingStatus,
 } from './api-info'
 export { safeDivide, calculateDashboardStats } from './stats'
-export { getPreviewText } from './text'
+export { getPreviewLines } from './text'

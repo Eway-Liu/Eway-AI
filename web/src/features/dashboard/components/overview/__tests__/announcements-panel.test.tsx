@@ -49,3 +49,21 @@ it('keeps announcements beyond the first three hidden until View all is pressed'
     'true'
   )
 })
+
+it('leads with the first line and keeps the line breaks of the rest', () => {
+  vi.spyOn(statusData, 'useAnnouncements').mockReturnValue({
+    loading: false,
+    items: [
+      {
+        id: 1,
+        content: '**Holiday offer**\n\nInvite friends\n- 1 friend\n- 3 friends',
+      },
+    ],
+  })
+  render(<AnnouncementsPanel />)
+
+  expect(screen.getByText('Holiday offer')).toBeVisible()
+  const body = screen.getByText(/Invite friends/)
+  expect(body.textContent).toBe('Invite friends\n• 1 friend\n• 3 friends')
+  expect(body).toHaveClass('whitespace-pre-line')
+})
