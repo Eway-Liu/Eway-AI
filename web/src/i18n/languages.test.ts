@@ -18,7 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, test } from 'vitest'
 
-import { convertDetectedLanguage } from './languages'
+import {
+  convertDetectedLanguage,
+  normalizeInterfaceLanguage,
+} from './languages'
 
 describe('convertDetectedLanguage', () => {
   test('maps browser BCP-47 Chinese tags onto interface codes', () => {
@@ -44,6 +47,18 @@ describe('convertDetectedLanguage', () => {
   test('passes non-Chinese values through unchanged', () => {
     expect(convertDetectedLanguage('en')).toBe('en')
     expect(convertDetectedLanguage('fr-FR')).toBe('fr-FR')
-    expect(convertDetectedLanguage('ja')).toBe('ja')
+  })
+})
+
+describe('normalizeInterfaceLanguage', () => {
+  test('keeps supported languages', () => {
+    expect(normalizeInterfaceLanguage('en')).toBe('en')
+    expect(normalizeInterfaceLanguage('zh-CN')).toBe('zhCN')
+    expect(normalizeInterfaceLanguage('zhTW')).toBe('zhTW')
+  })
+
+  test('shows a removed or missing language as Simplified Chinese, like the interface', () => {
+    expect(normalizeInterfaceLanguage('fr')).toBe('zhCN')
+    expect(normalizeInterfaceLanguage(undefined)).toBe('zhCN')
   })
 })

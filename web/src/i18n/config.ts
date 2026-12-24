@@ -23,17 +23,13 @@ import { initReactI18next } from 'react-i18next'
 import { convertDetectedLanguage } from './languages'
 
 // Each locale is its own async chunk: a visitor downloads only the language
-// in use instead of all seven (several MB) inside the main bundle.
+// in use instead of all of them (over 1 MB) inside the main bundle.
 const LOCALE_LOADERS: Record<
   string,
   () => Promise<{ default: { translation: ResourceLanguage } }>
 > = {
   en: () => import('./locales/en.json'),
   zhCN: () => import('./locales/zh.json'),
-  fr: () => import('./locales/fr.json'),
-  ru: () => import('./locales/ru.json'),
-  ja: () => import('./locales/ja.json'),
-  vi: () => import('./locales/vi.json'),
   zhTW: () => import('./locales/zh-TW.json'),
 }
 

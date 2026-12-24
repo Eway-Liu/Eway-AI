@@ -55,7 +55,13 @@ export function CommandMenu() {
   )
 
   return (
-    <CommandDialog modal open={open} onOpenChange={setOpen}>
+    <CommandDialog
+      modal
+      open={open}
+      onOpenChange={setOpen}
+      title={t('Search')}
+      description={t('Type a command or search...')}
+    >
       <Command>
         <CommandInput placeholder={t('Type a command or search...')} />
         <CommandList>

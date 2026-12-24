@@ -178,6 +178,14 @@ describe('group status panel', () => {
     expect(screen.queryByText('Last 24 hours')).not.toBeInTheDocument()
   })
 
+  it('explains what each block color means above the groups', () => {
+    renderPanel(1, [bucket(0, 5, 5)])
+
+    for (const label of ['≥ 90%', '70–90%', '< 70%', 'No samples']) {
+      expect(screen.getByText(label)).toBeVisible()
+    }
+  })
+
   it('shows a one-line empty message when no groups are available', () => {
     renderPanel(0)
 

@@ -245,7 +245,6 @@ it('updates count unit labels across cards, table cells and breakdowns with loca
     ['en', 'image'],
     ['zhTW', '張'],
     ['zhCN', '张'],
-    ['fr', 'image'],
   ]) {
     await act(() => i18next.changeLanguage(language))
     for (const surface of ['card', 'cell', 'breakdown']) {

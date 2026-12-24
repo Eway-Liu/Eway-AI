@@ -16,26 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useTranslation } from 'react-i18next'
+import { createFileRoute } from '@tanstack/react-router'
+import z from 'zod'
 
-import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
-import { RichContent } from '@/components/rich-content'
+import { Documentation } from '@/features/documentation'
 
-import content from './使用教程.md?raw'
+export const Route = createFileRoute('/_authenticated/docs')({
+  validateSearch: z.object({ doc: z.string().optional().catch(undefined) }),
+  component: DocsPage,
+})
 
-export function Tutorial() {
-  const { t } = useTranslation()
-
-  return (
-    <SectionPageLayout>
-      <SectionPageLayout.Title>{t('Tutorial')}</SectionPageLayout.Title>
-      <SectionPageLayout.Content>
-        <RichContent
-          mode='markdown'
-          content={content}
-          className='prose-neutral dark:prose-invert mx-auto max-w-4xl'
-        />
-      </SectionPageLayout.Content>
-    </SectionPageLayout>
-  )
+function DocsPage() {
+  const { doc } = Route.useSearch()
+  return <Documentation slug={doc} />
 }

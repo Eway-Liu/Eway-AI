@@ -16,129 +16,87 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  ArrowDownRight,
-  ArrowUpRight,
-  TrendingDown,
-  TrendingUp,
-} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-
-import { getLobeIcon } from '@/lib/lobe-icon'
-import { cn } from '@/lib/utils'
 
 import type { RankingMover } from '../types'
 import { ModelLink, VendorLink } from './entity-links'
+import { RankingTable } from './ranking-table'
+import { SectionHeader } from './section-header'
 
 type PulseSectionProps = {
   movers: RankingMover[]
   droppers: RankingMover[]
 }
 
-/**
- * Rank movement panel: gainers and losers calculated from the previous period.
- */
+/** Models that gained or lost the most places since the previous period. */
 export function PulseSection(props: PulseSectionProps) {
   const { t } = useTranslation()
 
   return (
-    <section className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
-      <PulseCard
-        title={t('Trending up')}
-        description={t('Models climbing the leaderboard')}
-        icon={<TrendingUp className='text-success size-4' />}
-      >
-        {props.movers.length === 0 ? (
-          <PulseEmpty label={t('No notable climbers right now')} />
-        ) : (
-          <ul>
-            {props.movers.map((row) => (
-              <MoverRow key={row.model_name} row={row} intent='up' />
-            ))}
-          </ul>
-        )}
-      </PulseCard>
-
-      <PulseCard
-        title={t('Trending down')}
-        description={t('Models losing positions')}
-        icon={<TrendingDown className='text-destructive size-4' />}
-      >
-        {props.droppers.length === 0 ? (
-          <PulseEmpty label={t('No notable drops right now')} />
-        ) : (
-          <ul>
-            {props.droppers.map((row) => (
-              <MoverRow key={row.model_name} row={row} intent='down' />
-            ))}
-          </ul>
-        )}
-      </PulseCard>
-    </section>
-  )
-}
-
-function PulseCard(props: {
-  title: string
-  description: string
-  icon: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <div className='bg-card overflow-hidden rounded-lg border'>
-      <header className='border-b px-4 py-3'>
-        <h3 className='text-foreground inline-flex items-center gap-2 text-sm font-semibold'>
-          {props.icon}
-          {props.title}
-        </h3>
-        <p className='text-muted-foreground/80 mt-0.5 text-xs'>
-          {props.description}
-        </p>
-      </header>
-      <div className='py-1'>{props.children}</div>
+    <div className='grid gap-10 lg:grid-cols-2'>
+      <section>
+        <SectionHeader
+          title={t('Trending up')}
+          description={t('Models climbing the leaderboard')}
+        />
+        <MoversTable
+          rows={props.movers}
+          emptyText={t('No notable climbers right now')}
+        />
+      </section>
+      <section>
+        <SectionHeader
+          title={t('Trending down')}
+          description={t('Models losing positions')}
+        />
+        <MoversTable
+          rows={props.droppers}
+          emptyText={t('No notable drops right now')}
+        />
+      </section>
     </div>
   )
 }
 
-function PulseEmpty(props: { label: string }) {
+function MoversTable(props: { rows: RankingMover[]; emptyText: string }) {
+  const { t } = useTranslation()
   return (
-    <div className='text-muted-foreground/80 px-4 py-6 text-center text-xs'>
-      {props.label}
-    </div>
-  )
-}
-
-function MoverRow(props: { row: RankingMover; intent: 'up' | 'down' }) {
-  return (
-    <li className='flex items-center gap-3 px-4 py-2'>
-      <span className='shrink-0'>{getLobeIcon(props.row.vendor_icon, 20)}</span>
-      <div className='min-w-0 flex-1'>
-        <ModelLink
-          modelName={props.row.model_name}
-          className='text-foreground block truncate font-mono text-xs font-medium'
-        >
-          {props.row.model_name}
-        </ModelLink>
-        <p className='text-muted-foreground/80 truncate text-xs'>
-          #{props.row.current_rank} ·{' '}
-          <VendorLink vendor={props.row.vendor}>
-            {props.row.vendor.toLowerCase()}
-          </VendorLink>
-        </p>
-      </div>
-      <span
-        className={cn(
-          'inline-flex shrink-0 items-center gap-0.5 font-mono text-xs font-semibold tabular-nums',
-          props.intent === 'up' ? 'text-success' : 'text-destructive'
-        )}
-      >
-        {props.intent === 'up' ? (
-          <ArrowUpRight className='size-3' />
-        ) : (
-          <ArrowDownRight className='size-3' />
-        )}
-        {Math.abs(props.row.rank_delta)}
-      </span>
-    </li>
+    <RankingTable
+      data={props.rows}
+      getRowKey={(row) => row.model_name}
+      emptyText={props.emptyText}
+      columns={[
+        {
+          id: 'rank',
+          header: '#',
+          className: 'w-14',
+          cellClassName: 'text-muted-foreground tabular-nums',
+          cell: (row) => row.current_rank,
+        },
+        {
+          id: 'model',
+          header: t('Model'),
+          cellClassName: 'whitespace-normal',
+          cell: (row) => (
+            <ModelLink modelName={row.model_name} className='font-medium' />
+          ),
+        },
+        {
+          id: 'vendor',
+          header: t('Provider'),
+          className: 'max-sm:hidden',
+          cellClassName: 'max-sm:hidden',
+          cell: (row) => <VendorLink vendor={row.vendor} />,
+        },
+        {
+          id: 'delta',
+          header: t('Rank change'),
+          className: 'text-right',
+          cellClassName: 'text-right font-medium tabular-nums',
+          cell: (row) =>
+            `${row.rank_delta > 0 ? '↑' : '↓'}${Math.abs(row.rank_delta)}`,
+        },
+      ]}
+    />
   )
 }

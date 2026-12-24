@@ -16,18 +16,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-
-import { Tutorial } from '..'
-
-describe('tutorial page', () => {
-  it('renders as a console section without its own public site header', () => {
-    render(<Tutorial />)
-
-    expect(screen.getByRole('heading', { name: 'Tutorial' })).toBeDefined()
-    // The console shell owns the single main landmark.
-    expect(screen.queryByRole('main')).toBeNull()
-    expect(screen.queryByRole('banner')).toBeNull()
-  })
-})
+/** Title, one line of context and an optional figure on the right. */
+export function SectionHeader(props: {
+  title: string
+  description: string
+  children?: React.ReactNode
+}) {
+  return (
+    <header className='mb-4 flex items-end justify-between gap-6'>
+      <div className='min-w-0'>
+        <h2 className='text-base font-semibold'>{props.title}</h2>
+        <p className='text-muted-foreground mt-0.5 text-sm'>
+          {props.description}
+        </p>
+      </div>
+      {props.children}
+    </header>
+  )
+}

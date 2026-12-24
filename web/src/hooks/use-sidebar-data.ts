@@ -98,8 +98,8 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             icon: Key,
           },
           {
-            title: t('Tutorial'),
-            url: '/tutorial',
+            title: t('User guide'),
+            url: '/docs',
             icon: BookOpen,
           },
           {

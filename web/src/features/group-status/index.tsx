@@ -97,11 +97,9 @@ export function GroupStatusPanel() {
   }
 
   return (
-    <section
-      className='bg-card @container rounded-2xl border shadow-xs'
-      aria-label={t('Performance Monitor')}
-    >
-      <div className='px-4 pb-2 sm:px-6'>
+    <section aria-label={t('Performance Monitor')}>
+      {groups.length > 0 && <StatusLegend />}
+      <div className='bg-card @container rounded-2xl border px-4 pb-2 shadow-xs sm:px-6'>
         <div
           className={cn(
             GROUP_STATUS_GRID,
@@ -118,6 +116,30 @@ export function GroupStatusPanel() {
         {content}
       </div>
     </section>
+  )
+}
+
+/** What the block colors mean. */
+function StatusLegend() {
+  const { t } = useTranslation()
+  const items = [
+    { className: 'bg-emerald-500', label: '≥ 90%' },
+    { className: 'bg-amber-500', label: '70–90%' },
+    { className: 'bg-rose-500', label: '< 70%' },
+    { className: 'bg-muted ring-border ring-1', label: t('No samples') },
+  ]
+  return (
+    <ul className='text-muted-foreground mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums'>
+      {items.map((item) => (
+        <li key={item.label} className='flex items-center gap-1.5'>
+          <span
+            aria-hidden
+            className={cn('h-3 w-1.5 rounded-[2px]', item.className)}
+          />
+          {item.label}
+        </li>
+      ))}
+    </ul>
   )
 }
 

@@ -840,7 +840,7 @@ it('shows complete translated 2FA step descriptions and updates every step on la
   )
   const descriptions = [
     ['第 1 步，共 3 步：扫描二维码', 'Step 1 of 3: Scan QR Code'],
-    ['第 2 步，共 3 步：保存备份代码', 'Step 2 of 3: Save Backup Codes'],
+    ['第 2 步，共 3 步：保存备用码', 'Step 2 of 3: Save Backup Codes'],
     ['第 3 步，共 3 步：验证设置', 'Step 3 of 3: Verify Setup'],
   ]
   for (const [chinese, english] of descriptions) {

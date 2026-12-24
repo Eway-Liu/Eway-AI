@@ -354,7 +354,7 @@ it('shows zero rewards and the requested Chinese column title', async () => {
   try {
     await renderUsersList(true)
     expect(
-      screen.getByRole('columnheader', { name: '推荐计划已获奖励' })
+      screen.getByRole('columnheader', { name: '已获得的邀请奖励' })
     ).toBeInTheDocument()
     const row = screen.getByRole('row', {
       name: /long-user-name-for-table-layout/,

@@ -190,10 +190,6 @@ test('switching languages updates capability counts and preserves the selected m
   const languages = [
     ['zhCN', 'zh', '5 档画质'],
     ['zhTW', 'zh-TW', '5 段畫質'],
-    ['fr', 'fr', 'Niveaux de qualité (5)'],
-    ['ja', 'ja', '画質 5 段階'],
-    ['ru', 'ru', 'Уровни качества (5)'],
-    ['vi', 'vi', 'Mức chất lượng (5)'],
     ['en', 'en', 'Quality levels (5)'],
   ] as const
   const i18n = createInstance()

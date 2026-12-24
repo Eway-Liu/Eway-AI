@@ -16,43 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { cn } from '@/lib/utils'
-
 type GrowthTextProps = {
   value: number
-  className?: string
 }
 
-/**
- * Render a period-over-period growth percent as `↑303%`, `↓12.4%`, or
- * `0%` (when no change). The arrow is encoded in the text so the value
- * still aligns inside a tabular column.
- */
+/** Period-over-period growth percent as `↑303%`, `↓12.4%`, or `0%`. */
 export function GrowthText(props: GrowthTextProps) {
   const v = props.value
-  if (!Number.isFinite(v) || v === 0) {
-    return (
-      <span
-        className={cn(
-          'text-muted-foreground/80 font-mono tabular-nums',
-          props.className
-        )}
-      >
-        0%
-      </span>
-    )
+  let text = '0%'
+  if (Number.isFinite(v) && v !== 0) {
+    text = `${v > 0 ? '↑' : '↓'}${Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 1)}%`
   }
-  const isUp = v > 0
-  return (
-    <span
-      className={cn(
-        'font-mono tabular-nums',
-        isUp ? 'text-success' : 'text-destructive',
-        props.className
-      )}
-    >
-      {isUp ? '↑' : '↓'}
-      {Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 1)}%
-    </span>
-  )
+  return <span className='text-muted-foreground tabular-nums'>{text}</span>
 }

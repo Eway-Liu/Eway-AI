@@ -27,6 +27,7 @@ import { Route as errors404RouteImport } from './routes/(errors)/404'
 import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as AuthenticatedChat2linkRouteImport } from './routes/_authenticated/chat2link'
+import { Route as AuthenticatedDocsRouteImport } from './routes/_authenticated/docs'
 import { Route as AuthenticatedGroupStatusRouteImport } from './routes/_authenticated/group-status'
 import { Route as AuthenticatedSystemSettingsRouteRouteImport } from './routes/_authenticated/system-settings/route'
 import { Route as AuthenticatedTutorialRouteImport } from './routes/_authenticated/tutorial'
@@ -166,6 +167,11 @@ const errors503Route = errors503RouteImport.update({
 const AuthenticatedChat2linkRoute = AuthenticatedChat2linkRouteImport.update({
   id: '/chat2link',
   path: '/chat2link',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedDocsRoute = AuthenticatedDocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedGroupStatusRoute =
@@ -488,6 +494,7 @@ export interface FileRoutesByFullPath {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
+  '/docs': typeof AuthenticatedDocsRoute
   '/group-status': typeof AuthenticatedGroupStatusRoute
   '/tutorial': typeof AuthenticatedTutorialRoute
   '/oauth/$provider': typeof OauthProviderRoute
@@ -557,6 +564,7 @@ export interface FileRoutesByTo {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
+  '/docs': typeof AuthenticatedDocsRoute
   '/group-status': typeof AuthenticatedGroupStatusRoute
   '/tutorial': typeof AuthenticatedTutorialRoute
   '/oauth/$provider': typeof OauthProviderRoute
@@ -630,6 +638,7 @@ export interface FileRoutesById {
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
   '/_authenticated/chat2link': typeof AuthenticatedChat2linkRoute
+  '/_authenticated/docs': typeof AuthenticatedDocsRoute
   '/_authenticated/group-status': typeof AuthenticatedGroupStatusRoute
   '/_authenticated/tutorial': typeof AuthenticatedTutorialRoute
   '/oauth/$provider': typeof OauthProviderRoute
@@ -702,6 +711,7 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/chat2link'
+    | '/docs'
     | '/group-status'
     | '/tutorial'
     | '/oauth/$provider'
@@ -771,6 +781,7 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/chat2link'
+    | '/docs'
     | '/group-status'
     | '/tutorial'
     | '/oauth/$provider'
@@ -843,6 +854,7 @@ export interface FileRouteTypes {
     | '/(errors)/500'
     | '/(errors)/503'
     | '/_authenticated/chat2link'
+    | '/_authenticated/docs'
     | '/_authenticated/group-status'
     | '/_authenticated/tutorial'
     | '/oauth/$provider'
@@ -1041,6 +1053,13 @@ declare module '@tanstack/react-router' {
       path: '/chat2link'
       fullPath: '/chat2link'
       preLoaderRoute: typeof AuthenticatedChat2linkRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/docs': {
+      id: '/_authenticated/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof AuthenticatedDocsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/group-status': {
@@ -1502,6 +1521,7 @@ const AuthenticatedSystemSettingsRouteRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemSettingsRouteRoute: typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
+  AuthenticatedDocsRoute: typeof AuthenticatedDocsRoute
   AuthenticatedGroupStatusRoute: typeof AuthenticatedGroupStatusRoute
   AuthenticatedTutorialRoute: typeof AuthenticatedTutorialRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
@@ -1535,6 +1555,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSystemSettingsRouteRoute:
     AuthenticatedSystemSettingsRouteRouteWithChildren,
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
+  AuthenticatedDocsRoute: AuthenticatedDocsRoute,
   AuthenticatedGroupStatusRoute: AuthenticatedGroupStatusRoute,
   AuthenticatedTutorialRoute: AuthenticatedTutorialRoute,
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,

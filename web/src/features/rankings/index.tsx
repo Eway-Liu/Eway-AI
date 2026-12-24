@@ -19,8 +19,8 @@ For commercial licensing, please contact support@quantumnous.com
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { PublicLayout } from '@/components/layout'
-import { PageTransition } from '@/components/page-transition'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import {
@@ -60,12 +60,14 @@ export function Rankings() {
     content = <RankingsLoading />
   } else if (!snapshot) {
     content = (
-      <RankingsError
-        message={
+      <ErrorState
+        title={t('Unable to load rankings')}
+        description={
           rankingsQuery.error instanceof Error
             ? rankingsQuery.error.message
             : t('Unable to load rankings data')
         }
+        onRetry={() => void rankingsQuery.refetch()}
       />
     )
   } else {
@@ -93,27 +95,9 @@ export function Rankings() {
 
   return (
     <PublicLayout showMainContainer={false}>
-      <div className='relative'>
-        <div
-          aria-hidden
-          className='pointer-events-none absolute inset-x-0 top-0 h-[600px] opacity-20 dark:opacity-[0.10]'
-          style={{
-            background: [
-              'radial-gradient(ellipse 60% 50% at 20% 20%, oklch(0.72 0.18 250 / 80%) 0%, transparent 70%)',
-              'radial-gradient(ellipse 50% 40% at 80% 15%, oklch(0.65 0.15 200 / 60%) 0%, transparent 70%)',
-              'radial-gradient(ellipse 40% 35% at 50% 70%, oklch(0.70 0.12 280 / 40%) 0%, transparent 70%)',
-            ].join(', '),
-            maskImage:
-              'linear-gradient(to bottom, black 40%, transparent 100%)',
-            WebkitMaskImage:
-              'linear-gradient(to bottom, black 40%, transparent 100%)',
-          }}
-        />
-        <PageTransition className='relative mx-auto w-full max-w-[1280px] space-y-8 px-3 pt-16 pb-10 sm:px-6 sm:pt-20 sm:pb-12 xl:px-8'>
-          <RankingsHero period={period} onPeriodChange={handlePeriodChange} />
-
-          {content}
-        </PageTransition>
+      <div className='mx-auto w-full max-w-[1200px] space-y-10 px-4 pt-20 pb-10 sm:px-6 sm:pt-24'>
+        <RankingsHero period={period} onPeriodChange={handlePeriodChange} />
+        {content}
       </div>
     </PublicLayout>
   )
@@ -121,24 +105,12 @@ export function Rankings() {
 
 function RankingsLoading() {
   return (
-    <div className='space-y-6'>
-      <Skeleton className='h-[420px] w-full rounded-xl' />
-      <Skeleton className='h-[360px] w-full rounded-xl' />
-      <Skeleton className='h-[180px] w-full rounded-xl' />
-    </div>
-  )
-}
-
-function RankingsError(props: { message: string }) {
-  const { t } = useTranslation()
-  return (
-    <div className='bg-card rounded-xl border border-dashed px-6 py-12 text-center'>
-      <h2 className='text-foreground text-base font-semibold'>
-        {t('Unable to load rankings')}
-      </h2>
-      <p className='text-muted-foreground mx-auto mt-2 max-w-md text-sm'>
-        {props.message}
-      </p>
+    <div className='space-y-4' aria-busy='true'>
+      <Skeleton className='h-6 w-40' />
+      <Skeleton className='h-60 w-full sm:h-72' />
+      {Array.from({ length: 6 }, (_, index) => (
+        <Skeleton key={index} className='h-8 w-full' />
+      ))}
     </div>
   )
 }

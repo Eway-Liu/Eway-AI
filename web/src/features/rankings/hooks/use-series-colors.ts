@@ -16,22 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { existsSync, readFileSync } from 'node:fs'
-import path from 'node:path'
+import { useMemo } from 'react'
 
-import { describe, expect, it } from 'vitest'
+import { useDashboardChartTheme } from '@/features/dashboard/hooks/use-dashboard-chart-theme'
 
-describe('tutorial document', () => {
-  it('references only screenshots that ship in public/', () => {
-    const images = [
-      ...readFileSync('src/features/tutorial/使用教程.md', 'utf8').matchAll(
-        /!\[.*?\]\((.*?)\)/g
-      ),
-    ].map((match) => match[1])
-
-    expect(images).toHaveLength(10)
-    expect(
-      images.filter((image) => !existsSync(path.resolve(`public${image}`)))
-    ).toEqual([])
-  })
-})
+/** Chart colour of each series name; names past the palette share one grey. */
+export function useSeriesColors(names: string[]): (name: string) => string {
+  const { palette, other } = useDashboardChartTheme()
+  return useMemo(() => {
+    const colors = new Map(
+      names.map((name, index) => [name, palette[index] ?? other])
+    )
+    return (name) => colors.get(name) ?? other
+  }, [names, palette, other])
+}

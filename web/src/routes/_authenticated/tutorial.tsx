@@ -16,10 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { Tutorial } from '@/features/tutorial'
-
+// The tutorial is now one of the documents; keep shared links working.
 export const Route = createFileRoute('/_authenticated/tutorial')({
-  component: Tutorial,
+  beforeLoad: () => {
+    throw redirect({ to: '/docs', search: { doc: 'tutorial' }, replace: true })
+  },
 })
