@@ -16,13 +16,20 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { VChart } from '@visactor/react-vchart'
-import { useMemo } from 'react'
+import { lazy, Suspense, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Skeleton } from '@/components/ui/skeleton'
 import { useDashboardChartTheme } from '@/features/dashboard/hooks/use-dashboard-chart-theme'
-import { useChartTheme } from '@/lib/use-chart-theme'
 import { VCHART_OPTION } from '@/lib/vchart'
+
+// The chart library is over 500 KB on the wire, so the page shows its tables
+// first and draws the charts once it has arrived.
+const VChart = lazy(() =>
+  import('@visactor/react-vchart').then((module) => ({
+    default: module.VChart,
+  }))
+)
 
 const TOOLTIP_MAX_ROWS = 10
 
@@ -44,7 +51,6 @@ type StackedUsageChartProps = {
 /** Stacked bars over time. Its colours match `useSeriesColors(names)`. */
 export function StackedUsageChart(props: StackedUsageChartProps) {
   const { t } = useTranslation()
-  const { themeReady } = useChartTheme()
   const { mode, palette, other, label, grid, panel } = useDashboardChartTheme()
   const { points, names, formatValue, formatAxis, max, showTotal } = props
 
@@ -173,7 +179,9 @@ export function StackedUsageChart(props: StackedUsageChartProps) {
 
   return (
     <div className='h-60 sm:h-72' role='img' aria-label={props.title}>
-      {themeReady && <VChart key={mode} spec={spec} option={VCHART_OPTION} />}
+      <Suspense fallback={<Skeleton className='size-full' />}>
+        <VChart key={mode} spec={spec} option={VCHART_OPTION} />
+      </Suspense>
     </div>
   )
 }
