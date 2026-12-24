@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { RankingMover } from '../types'
 import { ModelLink, VendorLink } from './entity-links'
+import { ChangeText } from './growth-text'
 import { RankingTable } from './ranking-table'
 import { SectionHeader } from './section-header'
 
@@ -67,13 +68,6 @@ function MoversTable(props: { rows: RankingMover[]; emptyText: string }) {
       emptyText={props.emptyText}
       columns={[
         {
-          id: 'rank',
-          header: '#',
-          className: 'w-14',
-          cellClassName: 'text-muted-foreground tabular-nums',
-          cell: (row) => row.current_rank,
-        },
-        {
           id: 'model',
           header: t('Model'),
           cellClassName: 'whitespace-normal',
@@ -92,9 +86,13 @@ function MoversTable(props: { rows: RankingMover[]; emptyText: string }) {
           id: 'delta',
           header: t('Rank change'),
           className: 'text-right',
-          cellClassName: 'text-right font-medium tabular-nums',
-          cell: (row) =>
-            `${row.rank_delta > 0 ? '↑' : '↓'}${Math.abs(row.rank_delta)}`,
+          cellClassName: 'text-right font-medium',
+          cell: (row) => (
+            <ChangeText
+              value={row.rank_delta}
+              amount={String(Math.abs(row.rank_delta))}
+            />
+          ),
         },
       ]}
     />

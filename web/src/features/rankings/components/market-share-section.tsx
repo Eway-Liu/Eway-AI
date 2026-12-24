@@ -120,10 +120,12 @@ export function MarketShareSection(props: MarketShareSectionProps) {
             },
             {
               id: 'growth',
-              header: t('Growth'),
+              header: t('Usage change'),
               className: 'text-right max-sm:hidden',
               cellClassName: 'text-right max-sm:hidden',
-              cell: (row) => <GrowthText value={row.growth_pct} />,
+              cell: (row) => (
+                <GrowthText value={row.growth_pct} isNew={row.is_new} />
+              ),
             },
           ]}
         />

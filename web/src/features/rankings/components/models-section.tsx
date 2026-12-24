@@ -141,10 +141,15 @@ export function ModelsSection(props: ModelsSectionProps) {
             },
             {
               id: 'growth',
-              header: t('Growth'),
+              header: t('Usage change'),
               className: 'text-right max-sm:hidden',
               cellClassName: 'text-right max-sm:hidden',
-              cell: (row) => <GrowthText value={row.growth_pct} />,
+              cell: (row) => (
+                <GrowthText
+                  value={row.growth_pct}
+                  isNew={row.previous_rank === undefined}
+                />
+              ),
             },
           ]}
         />

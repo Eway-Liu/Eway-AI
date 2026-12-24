@@ -49,6 +49,7 @@ type RankedVendor struct {
 	TotalTokens int64   `json:"total_tokens"`
 	Share       float64 `json:"share"`
 	GrowthPct   float64 `json:"growth_pct"`
+	IsNew       bool    `json:"is_new"` // no usage in the previous period
 	ModelsCount int     `json:"models_count"`
 	TopModel    string  `json:"top_model"`
 }
@@ -322,6 +323,7 @@ func buildRankedVendors(currentTotals []model.RankingQuotaTotal, previousTotals 
 			TotalTokens: agg.totalTokens,
 			Share:       rankingShare(agg.totalTokens, totalTokens),
 			GrowthPct:   growth,
+			IsNew:       showGrowth && agg.previousTokens <= 0,
 			ModelsCount: len(agg.models),
 			TopModel:    agg.topModel,
 		})

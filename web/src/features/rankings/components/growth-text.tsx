@@ -16,16 +16,40 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-type GrowthTextProps = {
-  value: number
+import { useTranslation } from 'react-i18next'
+
+import { cn } from '@/lib/utils'
+
+/** An arrow and an amount: red for up, green for down, grey for no change. */
+export function ChangeText(props: { value: number; amount: string }) {
+  const up = props.value > 0
+  const down = props.value < 0
+  return (
+    <span
+      className={cn(
+        'text-muted-foreground tabular-nums',
+        up && 'text-destructive',
+        down && 'text-success'
+      )}
+    >
+      {up && '↑'}
+      {down && '↓'}
+      {props.amount}
+    </span>
+  )
 }
 
-/** Period-over-period growth percent as `↑303%`, `↓12.4%`, or `0%`. */
-export function GrowthText(props: GrowthTextProps) {
-  const v = props.value
-  let text = '0%'
-  if (Number.isFinite(v) && v !== 0) {
-    text = `${v > 0 ? '↑' : '↓'}${Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 1)}%`
+/**
+ * Period-over-period change in percent as `↑303%`, `↓12.4%`, or `0%`. An entry
+ * with no usage in the previous period has no percent, so it reads as new.
+ */
+export function GrowthText(props: { value: number; isNew: boolean }) {
+  const { t } = useTranslation()
+  if (props.isNew) {
+    return <span className='text-destructive'>{t('New entry')}</span>
   }
-  return <span className='text-muted-foreground tabular-nums'>{text}</span>
+  const value = Number.isFinite(props.value) ? props.value : 0
+  const size = Math.abs(value)
+  const digits = size === 0 || size >= 100 ? 0 : 1
+  return <ChangeText value={value} amount={`${size.toFixed(digits)}%`} />
 }

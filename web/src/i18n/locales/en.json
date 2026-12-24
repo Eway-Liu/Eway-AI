@@ -3267,7 +3267,6 @@
     "Groups": "Groups",
     "Groups *": "Groups *",
     "Groups that users can select when creating API keys.": "Groups that users can select when creating API keys.",
-    "Growth": "Growth",
     "Guardrails": "Guardrails",
     "Guest": "Guest",
     "h": "h",
@@ -8100,6 +8099,8 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Usage change": "Usage change",
+    "New entry": "New entry"
   }
 }

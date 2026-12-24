@@ -61,6 +61,8 @@ export type VendorRanking = {
   total_tokens: number
   share: number
   growth_pct: number
+  /** True when the vendor had no usage in the previous period. */
+  is_new: boolean
   /** Number of distinct models from this vendor with traffic. */
   models_count: number
   /** Top model from this vendor in the period. */

@@ -3267,7 +3267,6 @@
     "Groups": "分组",
     "Groups *": "分组 *",
     "Groups that users can select when creating API keys.": "用户在创建 API 密钥时可以选择的分组。",
-    "Growth": "增长",
     "Guardrails": "安全护栏",
     "Guest": "访客",
     "h": "小时",
@@ -8100,6 +8099,8 @@
     "Zhipu": "智谱",
     "Zhipu GLM": "智谱GLM",
     "Zhipu V4": "智谱 V4",
-    "Zoom": "缩放"
+    "Zoom": "缩放",
+    "Usage change": "用量变化",
+    "New entry": "新上榜"
   }
 }
