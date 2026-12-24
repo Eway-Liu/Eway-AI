@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { AxiosError, type AxiosAdapter } from 'axios'
+import { AxiosError, CanceledError, type AxiosAdapter } from 'axios'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { api, getNotice } from '../api'
@@ -75,4 +75,31 @@ it('public notices keep their existing ETag revalidation policy', async () => {
   api.defaults.adapter = adapter
   await getNotice()
   expect(adapter.mock.calls[0][0].headers.get('Cache-Control')).toBeNull()
+})
+
+it('a request made after another caller cancelled the same one gets its own response', async () => {
+  api.defaults.adapter = (config) =>
+    new Promise((resolve, reject) => {
+      const respond = () =>
+        resolve({
+          data: { success: true },
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        })
+      if (config.signal?.aborted) reject(new CanceledError())
+      else respond()
+    })
+  const closedPage = new AbortController()
+  const first = api.get('/api/user/wallet/logs', { signal: closedPage.signal })
+  closedPage.abort()
+  const second = api.get('/api/user/wallet/logs', {
+    signal: new AbortController().signal,
+  })
+
+  const [cancelled, reopened] = await Promise.allSettled([first, second])
+
+  expect(cancelled.status).toBe('rejected')
+  expect(reopened.status).toBe('fulfilled')
 })
