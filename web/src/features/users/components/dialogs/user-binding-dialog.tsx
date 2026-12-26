@@ -32,7 +32,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { IconGithub, IconDiscord } from '@/assets/brand-icons'
+import { IconGithub, IconDiscord, IconQQ } from '@/assets/brand-icons'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Dialog } from '@/components/dialog'
 import { StatusBadge } from '@/components/status-badge'
@@ -147,6 +147,13 @@ const BUILTIN_BINDINGS: ReadonlyArray<{
     label: 'LinuxDO',
     icon: <Globe className='h-4 w-4' />,
     statusKey: 'linuxdo_oauth',
+  },
+  {
+    key: 'qq',
+    field: 'qq_id',
+    label: 'QQ',
+    icon: <IconQQ className='h-4 w-4' />,
+    statusKey: null,
   },
 ]
 
@@ -460,12 +467,18 @@ export function UserBindingDialog(props: Props) {
         open={!!unbindTarget && !verificationActive}
         onOpenChange={(open) => !open && setUnbindTarget(null)}
         title={t('Confirm Unbind')}
-        desc={t(
-          'Are you sure you want to unbind {{provider}} for this user? The user will no longer be able to log in via this method.',
-          {
-            provider: unbindTarget?.label || '',
-          }
-        )}
+        desc={
+          unbindTarget?.key === 'qq'
+            ? t(
+                'Unbind QQ from this user? They can no longer check their balance and usage in QQ or get low-balance reminders there.'
+              )
+            : t(
+                'Are you sure you want to unbind {{provider}} for this user? The user will no longer be able to log in via this method.',
+                {
+                  provider: unbindTarget?.label || '',
+                }
+              )
+        }
         confirmText={t('Confirm Unbind')}
         destructive
         handleConfirm={handleUnbind}

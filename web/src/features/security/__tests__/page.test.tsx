@@ -211,7 +211,7 @@ describe('security page migration', () => {
     const bindings = await screen.findByRole('list', {
       name: 'Account Bindings',
     })
-    expect(within(bindings).getAllByRole('listitem')).toHaveLength(5)
+    expect(within(bindings).getAllByRole('listitem')).toHaveLength(6)
     expect(within(bindings).getByText('Gitea')).toBeVisible()
     expect(bindings).toHaveClass(
       'grid-cols-1',

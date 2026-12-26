@@ -26,6 +26,7 @@ import {
   IconWeChat,
   IconLinuxDo,
   IconDiscord,
+  IconQQ,
 } from '@/assets/brand-icons'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { StatusBadge } from '@/components/status-badge'
@@ -37,7 +38,11 @@ import {
 } from '@/features/auth/lib/oauth-popup'
 import { SecureVerificationDialog } from '@/features/auth/secure-verification'
 import type { CustomOAuthProviderInfo } from '@/features/auth/types'
-import { getSelfOAuthBindings, unbindCustomOAuth } from '@/features/profile/api'
+import {
+  getSelfOAuthBindings,
+  unbindCustomOAuth,
+  unbindQQ,
+} from '@/features/profile/api'
 import type {
   UserProfile,
   BindingItem,
@@ -59,6 +64,7 @@ import {
 
 import { useAccountSecurity } from '../hooks/use-account-security'
 import { EmailBindDialog } from './dialogs/email-bind-dialog'
+import { QQBindDialog } from './dialogs/qq-bind-dialog'
 import { WeChatBindDialog } from './dialogs/wechat-bind-dialog'
 
 // ============================================================================
@@ -70,7 +76,7 @@ interface AccountBindingsProps {
   onUpdate: () => void
 }
 
-type DialogKey = 'email' | 'wechat'
+type DialogKey = 'email' | 'wechat' | 'qq' | 'qq-unbind'
 
 type PreparedOAuthBinding = AccountSecurityResult & {
   provider: string
@@ -136,6 +142,21 @@ export function AccountBindings({ profile, onUpdate }: AccountBindingsProps) {
         t('Unbound {{provider}}', { provider: target.provider_name })
       )
       await fetchCustomBindings()
+      onUpdate()
+    }
+  }
+
+  const handleUnbindQQ = async () => {
+    dialogs.close('qq-unbind')
+    const result = await security.run(async (signal) => {
+      const proof = await security.verify(
+        { scope: 'account.binding.unbind', context: { provider: 'qq' } },
+        signal
+      )
+      return unbindQQ(proof, signal)
+    })
+    if (result) {
+      toast.success(t('Unbound {{provider}}', { provider: t('QQ') }))
       onUpdate()
     }
   }
@@ -313,6 +334,16 @@ export function AccountBindings({ profile, onUpdate }: AccountBindingsProps) {
       isEnabled: status?.linuxdo_oauth || false,
       onBind: () => void startOAuthBinding('linuxdo'),
     },
+    {
+      id: 'qq',
+      label: t('QQ'),
+      icon: IconQQ,
+      value: profile.qq_id,
+      isBound: Boolean(profile.qq_id),
+      isEnabled: true,
+      onBind: () => dialogs.open('qq'),
+      onUnbind: () => dialogs.open('qq-unbind'),
+    },
   ].filter((binding) => binding.isEnabled)
 
   return (
@@ -359,17 +390,31 @@ export function AccountBindings({ profile, onUpdate }: AccountBindingsProps) {
                   </p>
                 </div>
               </div>
-              <Button
-                variant='outline'
-                size='sm'
-                className='h-7 shrink-0 px-2.5 text-xs'
-                onClick={binding.onBind}
-                disabled={
-                  bindingsLocked || (binding.isBound && binding.id !== 'email')
-                }
-              >
-                {actionLabel}
-              </Button>
+              {binding.isBound && binding.onUnbind ? (
+                <Button
+                  variant='ghost'
+                  size='sm'
+                  className='text-destructive h-7 shrink-0 px-2.5 text-xs'
+                  onClick={binding.onUnbind}
+                  disabled={bindingsLocked}
+                >
+                  <Unlink className='mr-1 h-3 w-3' />
+                  {t('Unbind')}
+                </Button>
+              ) : (
+                <Button
+                  variant='outline'
+                  size='sm'
+                  className='h-7 shrink-0 px-2.5 text-xs'
+                  onClick={binding.onBind}
+                  disabled={
+                    bindingsLocked ||
+                    (binding.isBound && binding.id !== 'email')
+                  }
+                >
+                  {actionLabel}
+                </Button>
+              )}
             </li>
           )
         })}
@@ -467,6 +512,20 @@ export function AccountBindings({ profile, onUpdate }: AccountBindingsProps) {
         isLoading={unbinding}
       />
 
+      {/* QQ Unbind Confirmation */}
+      <ConfirmDialog
+        open={dialogs.isOpen('qq-unbind')}
+        onOpenChange={(open) => !open && dialogs.close('qq-unbind')}
+        title={t('Confirm Unbind')}
+        desc={t(
+          'After unbinding, you can no longer check your balance and usage in QQ or get low-balance reminders there.'
+        )}
+        confirmText={t('Confirm Unbind')}
+        destructive
+        handleConfirm={handleUnbindQQ}
+        isLoading={unbinding}
+      />
+
       {/* Email Bind Dialog */}
       <EmailBindDialog
         open={dialogs.isOpen('email')}
@@ -474,6 +533,15 @@ export function AccountBindings({ profile, onUpdate }: AccountBindingsProps) {
           open ? dialogs.open('email') : dialogs.close('email')
         }
         currentEmail={profile.email}
+        onSuccess={onUpdate}
+      />
+
+      {/* QQ Bind Dialog */}
+      <QQBindDialog
+        open={dialogs.isOpen('qq')}
+        onOpenChange={(open) =>
+          open ? dialogs.open('qq') : dialogs.close('qq')
+        }
         onSuccess={onUpdate}
       />
 

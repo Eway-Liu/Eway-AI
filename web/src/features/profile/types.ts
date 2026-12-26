@@ -85,6 +85,8 @@ export interface UserProfile {
   telegram_id?: string
   /** LinuxDO ID (OAuth) */
   linux_do_id?: string
+  /** QQ number bound through the bot */
+  qq_id?: string
 }
 
 /**
@@ -181,6 +183,7 @@ export interface BindingItem {
   isBound: boolean
   isEnabled: boolean
   onBind: () => void
+  onUnbind?: () => void
 }
 
 /**

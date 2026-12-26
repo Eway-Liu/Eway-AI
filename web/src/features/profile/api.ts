@@ -215,6 +215,42 @@ export function bindWeChat(
   )
 }
 
+/**
+ * Bind the QQ account that the bot issued the code to
+ */
+export function bindQQ(
+  code: string,
+  proofToken: string,
+  signal: AbortSignal
+): Promise<AccountSecurityResult> {
+  return authResult(
+    api.post(
+      '/api/user/qq/bind',
+      { code },
+      {
+        ...authRequestOptions,
+        headers: { 'X-Security-Proof': proofToken },
+        singleUseAuthorization: true,
+        signal,
+      }
+    )
+  )
+}
+
+export function unbindQQ(
+  proofToken: string,
+  signal: AbortSignal
+): Promise<AccountSecurityResult> {
+  return authResult(
+    api.delete('/api/user/qq/bind', {
+      ...authRequestOptions,
+      headers: { 'X-Security-Proof': proofToken },
+      singleUseAuthorization: true,
+      signal,
+    })
+  )
+}
+
 export interface TelegramBindFlow {
   flow_token: string
   callback_url: string

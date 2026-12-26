@@ -8102,6 +8102,18 @@
     "Zhipu V4": "智谱 V4",
     "Zoom": "缩放",
     "Usage change": "用量变化",
-    "New entry": "新上榜"
+    "New entry": "新上榜",
+    "QQ": "QQ",
+    "Bind QQ": "绑定 QQ",
+    "Send /绑定 to the bot in a private QQ chat, then paste the code here.": "在 QQ 里私聊机器人发送 /绑定，把收到的验证码粘贴到这里。",
+    "Only enter a code you got from the bot yourself. Never use one someone else sent you.": "只填写你自己从机器人拿到的验证码，不要使用别人发给你的。",
+    "QQ bound": "QQ 已绑定",
+    "The code is incorrect or has expired. Get a new one in QQ.": "验证码不正确或已过期，请在 QQ 里重新获取",
+    "This QQ is already bound to another account.": "这个 QQ 已绑定其他账号",
+    "After unbinding, you can no longer check your balance and usage in QQ or get low-balance reminders there.": "解绑后不能在 QQ 里查询余额和用量，也收不到余额提醒。",
+    "QQ bot": "QQ 机器人",
+    "Look up bound users' accounts and usage, group errors, and the daily report.": "查询已绑定用户的账号和用量、分组错误和每日运营报告。",
+    "Create binding codes and unbind QQ accounts.": "生成绑定验证码，解除 QQ 绑定。",
+    "Unbind QQ from this user? They can no longer check their balance and usage in QQ or get low-balance reminders there.": "确定要解绑该用户的 QQ 吗？解绑后该用户不能在 QQ 里查询余额和用量，也收不到余额提醒。"
   }
 }

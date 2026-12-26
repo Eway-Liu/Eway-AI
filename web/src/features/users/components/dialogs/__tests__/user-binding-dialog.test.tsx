@@ -113,6 +113,7 @@ const user = {
   oidc_id: 'oidc-user',
   telegram_id: 'telegram-user',
   linux_do_id: 'linuxdo-user',
+  qq_id: '123456789',
 }
 
 function findUnbindButton(provider: string): HTMLButtonElement {
@@ -221,6 +222,7 @@ describe('UserBindingDialog built-in bindings', () => {
       ['OIDC', 'oidc'],
       ['Telegram', 'telegram'],
       ['LinuxDO', 'linuxdo'],
+      ['QQ', 'qq'],
     ] as const
 
     await screen.findByText('bound-user (ID: 7)')

@@ -30,12 +30,14 @@ import { createInstance } from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+import type { UserProfile } from '@/features/profile/types'
 import en from '@/i18n/locales/en.json'
 import zh from '@/i18n/locales/zh.json'
 import { api } from '@/lib/api'
 import { STATUS_QUERY_KEY } from '@/lib/status-query'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { AccountBindings } from '../components/account-bindings'
 import { ChangePasswordDialog } from '../components/dialogs/change-password-dialog'
 import { DeleteAccountDialog } from '../components/dialogs/delete-account-dialog'
 import { EmailBindDialog } from '../components/dialogs/email-bind-dialog'
@@ -851,4 +853,154 @@ it('shows complete translated 2FA step descriptions and updates every step on la
     const next = screen.queryByRole('button', { name: 'Next' })
     if (next) await user.click(next)
   }
+})
+
+function mockPasswordVerification(scope: string) {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        scope,
+        methods: [{ method: 'password', available: true }],
+        oauth_providers: [],
+        password_encryption_enabled: false,
+      },
+    },
+  })
+  return {
+    data: {
+      success: true,
+      data: {
+        scope,
+        method: 'password',
+        proof_token: 'qq-proof',
+        expires_at: Math.floor(Date.now() / 1000) + 60,
+      },
+    },
+  }
+}
+
+function renderBindings(profile: Partial<UserProfile>, onUpdate = vi.fn()) {
+  render(
+    <QueryClientProvider client={client}>
+      <AccountBindings profile={profile as UserProfile} onUpdate={onUpdate} />
+    </QueryClientProvider>
+  )
+  return onUpdate
+}
+
+async function openQQDialogAndSubmit(code: string) {
+  const user = userEvent.setup()
+  const row = screen.getByText('QQ', { selector: 'p' }).closest('li')
+  if (!row) throw new Error('Expected a QQ row')
+  await user.click(within(row).getByRole('button', { name: 'Bind' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Bind QQ' })
+  expect(dialog).toHaveTextContent(
+    'Only enter a code you got from the bot yourself. Never use one someone else sent you.'
+  )
+  await user.type(within(dialog).getByLabelText('Verification code'), code)
+  await user.click(within(dialog).getByRole('button', { name: 'Bind' }))
+  await user.type(
+    await screen.findByLabelText('Password', { selector: 'input' }),
+    'current-password'
+  )
+  await user.click(screen.getByRole('button', { name: 'Verify' }))
+}
+
+it('binds QQ with the trimmed code after verifying the identity for that code', async () => {
+  const proof = mockPasswordVerification('account.binding.bind')
+  const post = vi
+    .spyOn(api, 'post')
+    .mockImplementation(async (url) =>
+      url === '/api/verify' ? proof : { data: { success: true, data: {} } }
+    )
+  const onUpdate = renderBindings({ email: 'user@example.com' })
+
+  await openQQDialogAndSubmit('  bind-code  ')
+
+  await waitFor(() => expect(onUpdate).toHaveBeenCalledOnce())
+  expect(post).toHaveBeenCalledWith(
+    '/api/verify',
+    expect.objectContaining({
+      scope: 'account.binding.bind',
+      context: { provider: 'qq', code: 'bind-code' },
+    }),
+    expect.anything()
+  )
+  expect(post).toHaveBeenLastCalledWith(
+    '/api/user/qq/bind',
+    { code: 'bind-code' },
+    expect.objectContaining({
+      headers: { 'X-Security-Proof': 'qq-proof' },
+      singleUseAuthorization: true,
+    })
+  )
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+it('keeps the QQ dialog open with the entered code when binding fails', async () => {
+  const proof = mockPasswordVerification('account.binding.bind')
+  vi.spyOn(api, 'post').mockImplementation(async (url) =>
+    url === '/api/verify'
+      ? proof
+      : {
+          data: {
+            success: false,
+            message:
+              'The code is incorrect or has expired. Get a new one in QQ.',
+          },
+        }
+  )
+  const onUpdate = renderBindings({})
+
+  await openQQDialogAndSubmit('old-code')
+
+  const dialog = await screen.findByRole('dialog', { name: 'Bind QQ' })
+  expect(within(dialog).getByLabelText('Verification code')).toHaveValue(
+    'old-code'
+  )
+  expect(onUpdate).not.toHaveBeenCalled()
+})
+
+it('shows the bound QQ and unbinds it after confirmation and verification', async () => {
+  const proof = mockPasswordVerification('account.binding.unbind')
+  const post = vi.spyOn(api, 'post').mockResolvedValue(proof)
+  const remove = vi
+    .spyOn(api, 'delete')
+    .mockResolvedValue({ data: { success: true, data: {} } })
+  const onUpdate = renderBindings({ qq_id: '123456789' })
+  const user = userEvent.setup()
+
+  const row = screen.getByText('123456789').closest('li')
+  if (!row) throw new Error('Expected a QQ row')
+  await user.click(within(row).getByRole('button', { name: 'Unbind' }))
+  expect(
+    await screen.findByText(
+      'After unbinding, you can no longer check your balance and usage in QQ or get low-balance reminders there.'
+    )
+  ).toBeVisible()
+  expect(remove).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Confirm Unbind' }))
+  await user.type(
+    await screen.findByLabelText('Password', { selector: 'input' }),
+    'current-password'
+  )
+  await user.click(screen.getByRole('button', { name: 'Verify' }))
+
+  await waitFor(() => expect(onUpdate).toHaveBeenCalledOnce())
+  expect(post).toHaveBeenCalledWith(
+    '/api/verify',
+    expect.objectContaining({
+      scope: 'account.binding.unbind',
+      context: { provider: 'qq' },
+    }),
+    expect.anything()
+  )
+  expect(remove).toHaveBeenCalledExactlyOnceWith(
+    '/api/user/qq/bind',
+    expect.objectContaining({
+      headers: { 'X-Security-Proof': 'qq-proof' },
+      singleUseAuthorization: true,
+    })
+  )
 })

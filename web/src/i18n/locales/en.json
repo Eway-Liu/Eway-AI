@@ -8102,6 +8102,18 @@
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom",
     "Usage change": "Usage change",
-    "New entry": "New entry"
+    "New entry": "New entry",
+    "QQ": "QQ",
+    "Bind QQ": "Bind QQ",
+    "Send /绑定 to the bot in a private QQ chat, then paste the code here.": "Send /绑定 to the bot in a private QQ chat, then paste the code here.",
+    "Only enter a code you got from the bot yourself. Never use one someone else sent you.": "Only enter a code you got from the bot yourself. Never use one someone else sent you.",
+    "QQ bound": "QQ bound",
+    "The code is incorrect or has expired. Get a new one in QQ.": "The code is incorrect or has expired. Get a new one in QQ.",
+    "This QQ is already bound to another account.": "This QQ is already bound to another account.",
+    "After unbinding, you can no longer check your balance and usage in QQ or get low-balance reminders there.": "After unbinding, you can no longer check your balance and usage in QQ or get low-balance reminders there.",
+    "QQ bot": "QQ bot",
+    "Look up bound users' accounts and usage, group errors, and the daily report.": "Look up bound users' accounts and usage, group errors, and the daily report.",
+    "Create binding codes and unbind QQ accounts.": "Create binding codes and unbind QQ accounts.",
+    "Unbind QQ from this user? They can no longer check their balance and usage in QQ or get low-balance reminders there.": "Unbind QQ from this user? They can no longer check their balance and usage in QQ or get low-balance reminders there."
   }
 }
