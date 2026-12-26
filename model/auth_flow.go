@@ -31,6 +31,7 @@ const (
 	AuthFlowPurposeSecurityProof     = "security_proof"
 	AuthFlowPurposeEmailBinding      = "email_binding"
 	AuthFlowPurposePluginLogin       = "plugin_login"
+	AuthFlowPurposeQQBind            = "qq_bind"
 	AuthFlowTokenBytes               = 32
 	AuthFlowDefaultCleanupRetention  = 24 * time.Hour
 )

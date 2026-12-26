@@ -73,6 +73,12 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/verify/methods", middleware.UserAuth(), middleware.DisableCache(), controller.GetVerificationMethods)
 		apiRouter.POST("/verify", middleware.UserAuth(), middleware.CriticalRateLimit(), middleware.UserCriticalRateLimit("security-verification"), middleware.DisableCache(), controller.UniversalVerify)
 
+		botRoute := apiRouter.Group("/bot", middleware.DisableCache(), middleware.AdminAuth(), controller.RequireBotAccessToken)
+		{
+			botRoute.POST("/qq/bind-code", controller.CreateQQBindCode)
+			botRoute.DELETE("/qq/binding", controller.UnbindQQByBot)
+		}
+
 		userRoute := apiRouter.Group("/user")
 		{
 			userRoute.POST("/auth/refresh", middleware.SessionCookieOriginGuard(), middleware.CriticalRateLimit(), middleware.DisableCache(), controller.RefreshAuth)
@@ -150,6 +156,9 @@ func SetApiRouter(router *gin.Engine) {
 				// Custom OAuth bindings
 				selfRoute.GET("/oauth/bindings", controller.GetUserOAuthBindings)
 				selfRoute.DELETE("/oauth/bindings/:provider_id", controller.UnbindCustomOAuth)
+
+				selfRoute.POST("/qq/bind", middleware.CriticalRateLimit(), middleware.UserCriticalRateLimit("account-security"), controller.BindQQ)
+				selfRoute.DELETE("/qq/bind", middleware.CriticalRateLimit(), middleware.UserCriticalRateLimit("account-security"), controller.UnbindQQ)
 			}
 
 			adminRoute := userRoute.Group("/")

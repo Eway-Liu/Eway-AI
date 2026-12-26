@@ -91,6 +91,7 @@ type User struct {
 	OidcId               string                     `json:"oidc_id" gorm:"column:oidc_id;index"`
 	WeChatId             string                     `json:"wechat_id" gorm:"column:wechat_id;index"`
 	TelegramId           string                     `json:"telegram_id" gorm:"column:telegram_id;index"`
+	QQId                 string                     `json:"qq_id,omitempty" gorm:"-:all"`                           // Stored in external_identity_claims; set only when a profile is read.
 	VerificationCode     string                     `json:"verification_code" gorm:"-:all"`                         // this field is only for Email verification, don't save it to database!
 	AccessToken          *string                    `json:"-" gorm:"type:char(32);column:access_token;uniqueIndex"` // Deprecated: 旧版面板访问令牌，仅在升级后的过渡期内使用；删除 users.access_token 列时一并移除。
 	AccessTokenCreatedAt *int64                     `json:"-" gorm:"type:bigint;column:access_token_created_at"`    // Deprecated: 旧版面板访问令牌，仅在升级后的过渡期内使用；删除 users.access_token 列时一并移除。
@@ -526,7 +527,8 @@ func GetSelfUserById(id int) (*User, error) {
 	}
 	var profile struct {
 		User
-		HasPassword bool `gorm:"column:has_password"`
+		HasPassword bool   `gorm:"column:has_password"`
+		QQId        string `gorm:"column:qq_id"`
 	}
 	err := DB.Model(&User{}).Select([]string{
 		"id", "username", "display_name", "role", "status", "email",
@@ -535,8 +537,10 @@ func GetSelfUserById(id int) (*User, error) {
 		"aff_quota", "aff_history", "inviter_id", "linux_do_id", "setting",
 		"stripe_customer", "auth_version",
 		"CASE WHEN password <> '' THEN 1 ELSE 0 END AS has_password",
+		"(SELECT subject FROM external_identity_claims WHERE provider = '" + ExternalIdentityProviderQQ + "' AND user_id = users.id) AS qq_id",
 	}).First(&profile, "id = ?", id).Error
 	profile.User.HasPassword = profile.HasPassword
+	profile.User.QQId = profile.QQId
 	return &profile.User, err
 }
 
@@ -932,16 +936,18 @@ func (user *User) ClearBinding(bindingType string) error {
 	}
 
 	column, ok := bindingColumnMap[bindingType]
-	if !ok {
+	if !ok && bindingType != ExternalIdentityProviderQQ {
 		return errors.New("invalid binding type")
 	}
 
 	if err := DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&User{}).Where("id = ?", user.Id).Update(column, "").Error; err != nil {
-			return err
+		if ok {
+			if err := tx.Model(&User{}).Where("id = ?", user.Id).Update(column, "").Error; err != nil {
+				return err
+			}
 		}
-		if bindingType == ExternalIdentityProviderTelegram {
-			return ReleaseExternalIdentityWithTx(tx, ExternalIdentityProviderTelegram, user.Id)
+		if bindingType == ExternalIdentityProviderTelegram || bindingType == ExternalIdentityProviderQQ {
+			return ReleaseExternalIdentityWithTx(tx, bindingType, user.Id)
 		}
 		return nil
 	}); err != nil {
@@ -990,6 +996,9 @@ func (user *User) delete(identity *AuthSessionIdentity) (int64, error) {
 		}
 		revokedAccessTokens, err = DeleteUserAccessTokensWithTx(tx, user.Id)
 		if err != nil {
+			return err
+		}
+		if err := ReleaseExternalIdentityWithTx(tx, ExternalIdentityProviderQQ, user.Id); err != nil {
 			return err
 		}
 		return tx.Delete(user).Error

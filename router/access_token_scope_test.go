@@ -182,6 +182,58 @@ func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
 	}
 }
 
+// The bot endpoints expose other users' balances and the site's income, so
+// only an administrator's token with the bot permission may reach them.
+func TestAccessTokenBotRoutesRequireBotScope(t *testing.T) {
+	setupRelayRouterTestDB(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.UserSession{}, &model.AuthFlow{}, &model.ExternalIdentityClaim{}))
+	engine := gin.New()
+	SetApiRouter(engine)
+	request := func(method, path, credential string) int {
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set("X-QQ", "485200001")
+		req.Header.Set("Authorization", "Bearer "+credential)
+		recorder := httptest.NewRecorder()
+		engine.ServeHTTP(recorder, req)
+		return recorder.Code
+	}
+	newUser := func(name string, role int) model.User {
+		user := model.User{Username: name, AffCode: name, Role: role, Group: "default", Status: common.UserStatusEnabled, AuthVersion: 1}
+		require.NoError(t, model.DB.Create(&user).Error)
+		return user
+	}
+	newToken := func(user model.User, name string, scopes ...string) string {
+		suffix, err := common.GenerateRandomCharsKey(43)
+		require.NoError(t, err)
+		raw := model.AccessTokenPrefix + suffix
+		token := model.UserAccessToken{Name: name, TokenHash: model.AccessTokenFingerprint(raw), TokenHint: model.AccessTokenHint(raw)}
+		require.NoError(t, token.SetScopes(scopes))
+		require.NoError(t, model.CreateUserAccessToken(user.Id, &token, service.AccessTokenMaxPerUser))
+		return raw
+	}
+	admin, member := newUser("bot-admin", common.RoleAdminUser), newUser("bot-member", common.RoleCommonUser)
+	bundle, err := service.CreateLoginSession(admin.Id, "password", "127.0.0.1", "bot-routes")
+	require.NoError(t, err)
+
+	writes := []string{"POST /api/bot/qq/bind-code", "DELETE /api/bot/qq/binding"}
+	for _, route := range writes {
+		method, path, _ := strings.Cut(route, " ")
+		for name, credential := range map[string]string{
+			"profile only":    newToken(admin, "profile", "profile:read"),
+			"read only":       newToken(admin, "read", "bot:read"),
+			"member":          newToken(member, "member", "bot:read", "bot:write"),
+			"browser session": bundle.AccessToken,
+		} {
+			assert.Equal(t, http.StatusForbidden, request(method, path, credential), "%s: %s", route, name)
+		}
+		assert.Equal(t, http.StatusOK, request(method, path, newToken(admin, "write", "bot:write")), route)
+	}
+	_, err = service.NormalizeAccessTokenScopes(admin.Id, admin.Role, []string{"bot:read", "bot:write"})
+	assert.NoError(t, err)
+	_, err = service.NormalizeAccessTokenScopes(member.Id, member.Role, []string{"bot:read"})
+	assert.Error(t, err)
+}
+
 func TestAccessTokenCatalogCoversEveryPermission(t *testing.T) {
 	catalog := service.AccessTokenCatalog(1, common.RoleRootUser)
 	scopes := map[string]bool{}

@@ -79,7 +79,8 @@ type AccountBindingContext struct {
 }
 
 type AccountUnbindingContext struct {
-	ProviderID int `json:"provider_id"`
+	Provider   string `json:"provider,omitempty"`
+	ProviderID int    `json:"provider_id,omitempty"`
 }
 
 type AdminUserContext struct {
@@ -181,7 +182,7 @@ func BindVerificationOperation(operation VerificationOperation) (VerificationBin
 			if len(fields) != 2 || common.Validate.Var(context.Email, "required,email") != nil || context.Code != "" {
 				return VerificationBinding{}, ErrVerificationContextInvalid
 			}
-		case "wechat":
+		case "wechat", model.ExternalIdentityProviderQQ:
 			context.Code = strings.TrimSpace(context.Code)
 			if len(fields) != 2 || context.Code == "" || len(context.Code) > 128 || context.Email != "" {
 				return VerificationBinding{}, ErrVerificationContextInvalid
@@ -194,7 +195,7 @@ func BindVerificationOperation(operation VerificationOperation) (VerificationBin
 		normalized = context
 	case VerificationScopeAccountUnbind:
 		var context AccountUnbindingContext
-		if len(fields) != 1 || common.Unmarshal(fields["provider_id"], &context.ProviderID) != nil || context.ProviderID <= 0 {
+		if len(fields) != 1 || common.Unmarshal(operation.Context, &context) != nil || (context.ProviderID > 0) == (context.Provider == model.ExternalIdentityProviderQQ) {
 			return VerificationBinding{}, ErrVerificationContextInvalid
 		}
 		normalized = context

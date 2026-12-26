@@ -169,4 +169,6 @@ const (
 	MsgMailEventLinked         = "mail.event.linked"
 	MsgMailEventUnlinked       = "mail.event.unlinked"
 	MsgMailEventWechat         = "mail.event.wechat"
+	MsgMailEventQQLinked       = "mail.event.qq_linked"
+	MsgMailEventQQUnlinked     = "mail.event.qq_unlinked"
 )

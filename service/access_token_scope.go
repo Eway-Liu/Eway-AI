@@ -100,6 +100,10 @@ var accessTokenStaticResources = []AccessTokenResource{
 		accessTokenView("View groups and prefill groups."),
 		accessTokenEdit("Create, edit, and delete prefill groups."),
 	}},
+	{Resource: "bot", LabelKey: "QQ bot", group: AccessTokenGroupAdmin, minRole: common.RoleAdminUser, Actions: []authz.ActionDefinition{
+		accessTokenView("Look up bound users' accounts and usage, group errors, and the daily report."),
+		accessTokenEdit("Create binding codes and unbind QQ accounts."),
+	}},
 	{Resource: "option", LabelKey: "System settings", group: AccessTokenGroupSystem, minRole: common.RoleRootUser, Actions: []authz.ActionDefinition{
 		accessTokenView("View system settings, custom OAuth providers, and price sync sources."),
 		accessTokenEdit("Change system settings and custom OAuth providers, and sync prices."),

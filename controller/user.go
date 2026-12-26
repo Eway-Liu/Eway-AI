@@ -420,6 +420,11 @@ func GetUser(c *gin.Context) {
 		common.ApiErrorT(c, "No permission to access users of same or higher level")
 		return
 	}
+	user.QQId, err = model.GetUserQQ(user.Id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	user.AdminPermissions = authz.Capabilities(user.Id, user.Role)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -528,6 +533,7 @@ func buildSelfUserData(user *model.User) map[string]any {
 		"oidc_id":               user.OidcId,
 		"wechat_id":             user.WeChatId,
 		"telegram_id":           user.TelegramId,
+		"qq_id":                 user.QQId,
 		"group":                 user.Group,
 		"quota":                 user.Quota,
 		"used_quota":            user.UsedQuota,
