@@ -69,7 +69,7 @@ func CreateQQBindCode(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	code, err := model.CreateQQBindCode(qq)
+	code, err := model.CreateQQBindCode(c.GetInt("id"), qq)
 	if errors.Is(err, model.ErrQQBindCodeLimit) {
 		common.ApiErrorStatus(c, http.StatusTooManyRequests, common.NewMessage("Too many requests"), gin.H{"code": "QQ_BIND_CODE_LIMIT"})
 		return

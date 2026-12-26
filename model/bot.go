@@ -20,27 +20,37 @@ const (
 var ErrQQBindCodeLimit = errors.New("too many QQ binding codes")
 
 // CreateQQBindCode issues the one-time code that proves control of qq to the
-// account that submits it.
-// shortcut: two simultaneous requests for one QQ can exceed the hourly limit by
-// one; lock per QQ if codes are ever issued by more than the bot.
-func CreateQQBindCode(qq string) (string, error) {
-	now := time.Now()
-	var issued int64
-	// A code issued within the last hour expires later than 50 minutes ago,
-	// and expires_at is the indexed column.
-	if err := DB.Model(&AuthFlow{}).
-		Where("purpose = ? AND expires_at > ? AND payload = ?", AuthFlowPurposeQQBind, now.Add(qqBindCodeLifetime-time.Hour), qq).
-		Count(&issued).Error; err != nil {
+// account that submits it. issuerID is the account asking for it, the bot's:
+// its row is locked so that simultaneous requests cannot pass the hourly limit.
+func CreateQQBindCode(issuerID int, qq string) (string, error) {
+	var code string
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockForUpdate(tx).Select("id").First(&User{}, issuerID).Error; err != nil {
+			return err
+		}
+		now := time.Now()
+		var issued int64
+		// A code issued within the last hour expires later than 50 minutes ago,
+		// and expires_at is the indexed column.
+		if err := tx.Model(&AuthFlow{}).
+			Where("purpose = ? AND expires_at > ? AND payload = ?", AuthFlowPurposeQQBind, now.Add(qqBindCodeLifetime-time.Hour), qq).
+			Count(&issued).Error; err != nil {
+			return err
+		}
+		if issued >= qqBindCodeHourly {
+			return ErrQQBindCodeLimit
+		}
+		var err error
+		code, _, err = createAuthFlowWithTx(tx, AuthFlowCreate{
+			Purpose: AuthFlowPurposeQQBind, Provider: ExternalIdentityProviderQQ, Intent: AuthFlowIntentBind,
+			Payload: qq, ExpiresAt: now.Add(qqBindCodeLifetime),
+		})
+		return err
+	})
+	if err != nil {
 		return "", err
 	}
-	if issued >= qqBindCodeHourly {
-		return "", ErrQQBindCodeLimit
-	}
-	code, _, err := CreateAuthFlow(AuthFlowCreate{
-		Purpose: AuthFlowPurposeQQBind, Provider: ExternalIdentityProviderQQ, Intent: AuthFlowIntentBind,
-		Payload: qq, ExpiresAt: now.Add(qqBindCodeLifetime),
-	})
-	return code, err
+	return code, nil
 }
 
 // BindQQForSession binds the QQ that received code to the signed-in account. A

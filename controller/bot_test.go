@@ -22,13 +22,17 @@ import (
 // These tests run on SQLite by default and on the engine TEST_SECURITY_DIALECT
 // names when it is set, like the other account security tests.
 
-const botTestQQ = "485200001"
+const (
+	botTestQQ     = "485200001"
+	botTestIssuer = 1 // the first user of every test stands in for the bot's account
+)
 
 func botRequest(method, path, qq string, handler gin.HandlerFunc) *httptest.ResponseRecorder {
 	response := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(response)
 	c.Request = httptest.NewRequest(method, path, nil)
 	c.Request.Header.Set("X-QQ", qq)
+	c.Set("id", botTestIssuer)
 	c.Set("role", common.RoleAdminUser)
 	c.Set("use_access_token", true)
 	handler(c)
@@ -60,7 +64,7 @@ func createBotTestUser(t *testing.T, username string, updates map[string]any) (*
 
 func bindTestQQ(t *testing.T, identity service.AuthIdentity, qq string) {
 	t.Helper()
-	code, err := model.CreateQQBindCode(qq)
+	code, err := model.CreateQQBindCode(identity.UserID, qq)
 	require.NoError(t, err)
 	require.NoError(t, model.BindQQForSession(identity, code))
 }
@@ -88,7 +92,7 @@ func TestBotQQBinding(t *testing.T) {
 	first, firstIdentity := setupSecurityEnrollmentTest(t)
 	second, secondIdentity := createBotTestUser(t, "second-user", nil)
 
-	code, err := model.CreateQQBindCode(botTestQQ)
+	code, err := model.CreateQQBindCode(botTestIssuer, botTestQQ)
 	require.NoError(t, err)
 	var stored model.AuthFlow
 	require.NoError(t, model.DB.Last(&stored).Error)
@@ -101,7 +105,7 @@ func TestBotQQBinding(t *testing.T) {
 	assert.ErrorIs(t, model.BindQQForSession(secondIdentity, code), model.ErrAuthFlowConsumed)
 
 	// The QQ belongs to someone else: refused, and the code stays usable.
-	code, err = model.CreateQQBindCode(botTestQQ)
+	code, err = model.CreateQQBindCode(botTestIssuer, botTestQQ)
 	require.NoError(t, err)
 	assert.ErrorIs(t, model.BindQQForSession(secondIdentity, code), model.ErrExternalIdentityAlreadyClaimed)
 	require.NoError(t, model.UnbindQQForSession(firstIdentity))
@@ -109,7 +113,7 @@ func TestBotQQBinding(t *testing.T) {
 	assertQQOwner(t, botTestQQ, second.Id)
 
 	// An account must unbind before it takes another QQ.
-	other, err := model.CreateQQBindCode("485200002")
+	other, err := model.CreateQQBindCode(botTestIssuer, "485200002")
 	require.NoError(t, err)
 	assert.ErrorIs(t, model.BindQQForSession(secondIdentity, other), model.ErrAccountBindingChanged)
 	assertQQOwner(t, "485200002", 0)
@@ -121,7 +125,7 @@ func TestBotQQBinding(t *testing.T) {
 func TestBotQQBindingConcurrentCodeHasOneWinner(t *testing.T) {
 	first, firstIdentity := setupSecurityEnrollmentTest(t)
 	second, secondIdentity := createBotTestUser(t, "second-user", nil)
-	code, err := model.CreateQQBindCode(botTestQQ)
+	code, err := model.CreateQQBindCode(botTestIssuer, botTestQQ)
 	require.NoError(t, err)
 	var results [2]error
 	var group sync.WaitGroup
@@ -136,6 +140,25 @@ func TestBotQQBindingConcurrentCodeHasOneWinner(t *testing.T) {
 	}
 	assert.ErrorIs(t, loser, model.ErrAuthFlowConsumed)
 	assertQQOwner(t, botTestQQ, winner)
+}
+
+func TestBotQQBindCodeLimitHoldsForConcurrentRequests(t *testing.T) {
+	setupSecurityEnrollmentTest(t)
+	var results [20]error
+	var group sync.WaitGroup
+	for i := range results {
+		group.Go(func() { _, results[i] = model.CreateQQBindCode(botTestIssuer, botTestQQ) })
+	}
+	group.Wait()
+	issued := 0
+	for _, err := range results {
+		if err == nil {
+			issued++
+			continue
+		}
+		assert.ErrorIs(t, err, model.ErrQQBindCodeLimit)
+	}
+	assert.Equal(t, 5, issued)
 }
 
 func TestBotQQBindCodeEndpoint(t *testing.T) {
@@ -176,7 +199,7 @@ func TestBotUsernameMask(t *testing.T) {
 
 func TestBotQQBindingRequiresProof(t *testing.T) {
 	user, identity := setupSecurityEnrollmentTest(t)
-	code, err := model.CreateQQBindCode(botTestQQ)
+	code, err := model.CreateQQBindCode(botTestIssuer, botTestQQ)
 	require.NoError(t, err)
 	body := `{"code":" ` + code + ` "}`
 	for name, proof := range map[string]string{
@@ -202,7 +225,7 @@ func TestBotQQBindingRequiresProof(t *testing.T) {
 	_, otherIdentity := createBotTestUser(t, "other-user", nil)
 	used := securityEnrollmentRequest("POST", "/api/user/qq/bind", body, qqBindProof(t, otherIdentity, "qq", code), otherIdentity, BindQQ)
 	assert.Contains(t, used.Body.String(), "The code is incorrect or has expired. Get a new one in QQ.")
-	fresh, err := model.CreateQQBindCode(botTestQQ)
+	fresh, err := model.CreateQQBindCode(botTestIssuer, botTestQQ)
 	require.NoError(t, err)
 	taken := securityEnrollmentRequest("POST", "/api/user/qq/bind", `{"code":"`+fresh+`"}`, qqBindProof(t, otherIdentity, "qq", fresh), otherIdentity, BindQQ)
 	assert.Contains(t, taken.Body.String(), "This QQ is already bound to another account.")
@@ -267,7 +290,7 @@ func TestBotQQAuditAndMail(t *testing.T) {
 	user, identity := setupSecurityEnrollmentTest(t)
 	mailbox := newSecurityMailbox(t)
 	require.NoError(t, model.DB.Model(user).Updates(map[string]any{"email": "owner@example.com", "setting": `{"language":"zh-CN"}`}).Error)
-	code, err := model.CreateQQBindCode(botTestQQ)
+	code, err := model.CreateQQBindCode(botTestIssuer, botTestQQ)
 	require.NoError(t, err)
 	botData(t, securityEnrollmentRequest("POST", "/api/user/qq/bind", `{"code":"`+code+`"}`, qqBindProof(t, identity, "qq", code), identity, BindQQ))
 	botData(t, botRequest("DELETE", "/api/bot/qq/binding", botTestQQ, UnbindQQByBot))
