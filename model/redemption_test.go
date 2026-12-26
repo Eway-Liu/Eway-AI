@@ -265,7 +265,7 @@ func TestRedemptionReferral(t *testing.T) {
 			payment.ComplianceConfirmed = true
 			payment.ComplianceTermsVersion = operation_setting.CurrentComplianceTermsVersion
 			t.Cleanup(func() {
-				require.NoError(t, db.Migrator().DropTable(&Redemption{}, &User{}, &Log{}, &QuotaWarningState{}))
+				require.NoError(t, db.Migrator().DropTable(&Redemption{}, &TopUp{}, &User{}, &Log{}, &QuotaWarningState{}))
 				require.NoError(t, sqlDB.Close())
 				DB, LOG_DB, common.RedisEnabled, common.BatchUpdateEnabled = oldDB, oldLogDB, oldRedis, oldBatch
 				common.SetDatabaseTypes(oldMain, oldLog)
@@ -273,7 +273,7 @@ func TestRedemptionReferral(t *testing.T) {
 				*payment = oldPayment
 				require.NoError(t, updateOptionMap("InviteRebatePercent", oldRate))
 			})
-			require.NoError(t, db.AutoMigrate(&User{}, &Log{}, &Redemption{}, &QuotaWarningState{}))
+			require.NoError(t, db.AutoMigrate(&User{}, &Log{}, &Redemption{}, &TopUp{}, &QuotaWarningState{}))
 			for i, tc := range []struct {
 				name, rate   string
 				amount, want int
@@ -371,6 +371,65 @@ func TestRedemptionReferral(t *testing.T) {
 						status = common.RedemptionCodeStatusEnabled
 					}
 					assert.Equal(t, status, code.Status)
+				})
+			}
+			unit := int(common.QuotaPerUnit)
+			for i, tc := range []struct {
+				name, provider, rate string
+				amount               int64
+				recharge             func(tradeNo string) error
+				credited, want       int
+				mode                 string
+			}{
+				{"epay top-up", PaymentProviderEpay, "5", 30, func(no string) error { _, err := RechargeEpay(no, "wxpay", ""); return err }, 30 * unit, 30 * unit / 20, ""},
+				{"stripe top-up", PaymentProviderStripe, "5", 30, func(no string) error { return Recharge(no, "cus_1", "") }, 30 * unit, 30 * unit / 20, ""},
+				{"creem top-up", PaymentProviderCreem, "5", 1000, func(no string) error { return RechargeCreem(no, "", "", "") }, 1000, 50, ""},
+				{"waffo top-up", PaymentProviderWaffo, "5", 30, func(no string) error { return RechargeWaffo(no, "") }, 30 * unit, 30 * unit / 20, ""},
+				{"waffo pancake top-up", PaymentProviderWaffoPancake, "5", 30, RechargeWaffoPancake, 30 * unit, 30 * unit / 20, ""},
+				{"manually completed top-up", PaymentProviderEpay, "5", 30, func(no string) error { return ManualCompleteTopUp(no, "") }, 30 * unit, 30 * unit / 20, ""},
+				{"top-up with rebates disabled", PaymentProviderEpay, "0", 30, func(no string) error { _, err := RechargeEpay(no, "", ""); return err }, 30 * unit, 0, ""},
+				{"top-up without inviter", PaymentProviderEpay, "5", 30, func(no string) error { _, err := RechargeEpay(no, "", ""); return err }, 30 * unit, 0, "none"},
+				// A paid order must complete even when the inviter cannot hold the rebate.
+				{"top-up with full inviter wallet", PaymentProviderEpay, "5", 30, func(no string) error { _, err := RechargeEpay(no, "", ""); return err }, 30 * unit, 0, "full"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					require.NoError(t, updateOptionMap("InviteRebatePercent", tc.rate))
+					inviterQuota := 20
+					if tc.mode == "full" {
+						inviterQuota = common.MaxWalletQuota
+					}
+					inviter := User{Username: fmt.Sprintf("ti%d", i), AffCode: fmt.Sprintf("ti%d", i), Quota: inviterQuota}
+					require.NoError(t, db.Create(&inviter).Error)
+					payer := User{Username: fmt.Sprintf("tp%d", i), AffCode: fmt.Sprintf("tp%d", i), Quota: 40, InviterId: inviter.Id}
+					if tc.mode == "none" {
+						payer.InviterId = 0
+					}
+					require.NoError(t, db.Create(&payer).Error)
+					order := TopUp{UserId: payer.Id, Amount: tc.amount, Money: float64(tc.amount), TradeNo: fmt.Sprintf("referral-%d", i), PaymentProvider: tc.provider, Status: common.TopUpStatusPending}
+					require.NoError(t, db.Create(&order).Error)
+
+					require.NoError(t, tc.recharge(order.TradeNo))
+					// Providers retry callbacks; a repeat must never pay the inviter twice.
+					_ = tc.recharge(order.TradeNo)
+
+					require.NoError(t, db.First(&order, order.Id).Error)
+					assert.Equal(t, common.TopUpStatusSuccess, order.Status)
+					require.NoError(t, db.First(&payer, payer.Id).Error)
+					assert.Equal(t, 40+tc.credited, payer.Quota)
+					require.NotNil(t, order.BalanceAfter)
+					assert.EqualValues(t, payer.Quota, *order.BalanceAfter)
+					require.NoError(t, db.First(&inviter, inviter.Id).Error)
+					assert.Equal(t, inviterQuota+tc.want, inviter.Quota)
+					assert.Equal(t, tc.want, inviter.AffHistoryQuota)
+
+					now := common.GetTimestamp()
+					rebates, _, err := GetWalletLogs(inviter.Id, now-60, now+60, "rebate", 1, 20)
+					require.NoError(t, err)
+					if tc.want == 0 {
+						assert.Empty(t, rebates)
+					} else {
+						assert.Len(t, rebates, 1, "the inviter sees one rebate in the wallet log")
+					}
 				})
 			}
 			t.Run("register counts invitations without fixed reward", func(t *testing.T) {

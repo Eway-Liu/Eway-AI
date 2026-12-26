@@ -229,7 +229,7 @@ export function QuotaSettingsSection({
               name='InviteRebatePercent'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t('Redemption referral rebate (%)')}</FormLabel>
+                  <FormLabel>{t('Referral rebate (%)')}</FormLabel>
                   <FormControl>
                     <Input
                       type='number'
@@ -245,7 +245,7 @@ export function QuotaSettingsSection({
                   </FormControl>
                   <FormDescription>
                     {t(
-                      'When an invited user redeems a code, credit this percentage of the redeemed balance directly to their inviter. 0 disables rebates. Rewards never trigger another rebate.'
+                      'When an invited user tops up online or redeems a code, credit this percentage of the balance added directly to their inviter. 0 disables rebates. Rewards never trigger another rebate.'
                     )}
                   </FormDescription>
                   <FormMessage />

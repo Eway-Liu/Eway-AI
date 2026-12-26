@@ -154,7 +154,7 @@ test.each(['0', '12.5', '100'])(
   async (value) => {
     await renderSettings()
     const input = screen.getByRole('spinbutton', {
-      name: 'Redemption referral rebate (%)',
+      name: 'Referral rebate (%)',
     })
     expect(input).toHaveValue(10)
     expect(
@@ -176,7 +176,7 @@ test.each(['-1', '101'])(
   async (value) => {
     await renderSettings()
     const input = screen.getByRole('spinbutton', {
-      name: 'Redemption referral rebate (%)',
+      name: 'Referral rebate (%)',
     })
     fireEvent.change(input, { target: { value } })
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
@@ -186,8 +186,8 @@ test.each(['-1', '101'])(
 )
 
 test.each([
-  ['zhCN', zhCN, '兑换充值返点比例（%）'],
-  ['zhTW', zhTW, '兌換儲值回饋比例（%）'],
+  ['zhCN', zhCN, '邀请返点比例（%）'],
+  ['zhTW', zhTW, '邀請回饋比例（%）'],
 ] as const)(
   'real %s locale loads referral settings, wallet copy and reward logs',
   async (language, resource, label) => {
@@ -198,12 +198,13 @@ test.each([
       nsSeparator: false,
       resources: { [language]: resource },
     })
-    expect(instance.t('Redemption referral rebate (%)')).toBe(label)
+    expect(instance.t('Referral rebate (%)')).toBe(label)
     for (const key of [
-      'When an invited user redeems a code, credit this percentage of the redeemed balance directly to their inviter. 0 disables rebates. Rewards never trigger another rebate.',
+      'When an invited user tops up online or redeems a code, credit this percentage of the balance added directly to their inviter. 0 disables rebates. Rewards never trigger another rebate.',
       'Earn balance rebates when invited users redeem codes. Rebates are credited automatically; existing pending rewards can still be transferred.',
       'Referral rebate must be a number between 0 and 100',
       'Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%',
+      'Referral rebate {{quota}} from user {{user_id}} topping up with order ID {{id}} at {{percent}}%',
     ]) {
       const translated = instance.t(key, {
         quota: '10',

@@ -99,7 +99,7 @@ export function AffiliateRewardsCard({
             </div>
             <p className='text-muted-foreground mt-1 text-xs leading-relaxed wrap-anywhere'>
               {t(
-                'Earn rewards when invited users redeem codes. Rewards are credited directly to your balance.'
+                'Earn rewards when invited users top up online or redeem codes. Rewards are credited directly to your balance.'
               )}
             </p>
           </div>

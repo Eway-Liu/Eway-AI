@@ -126,6 +126,7 @@ func GetWalletLogs(userId int, start, end int64, kind string, page, pageSize int
 
 var walletMessageKinds = []struct{ key, kind string }{
 	{"Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%", "rebate"},
+	{"Referral rebate {{quota}} from user {{user_id}} topping up with order ID {{id}} at {{percent}}%", "rebate"},
 	{"New user sign-up bonus {{quota}}", "signup_bonus"},
 	{"Invitation code bonus {{quota}}", "invitation_bonus"},
 	{"Daily check-in, received {{quota}}", "checkin"},

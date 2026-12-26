@@ -26,7 +26,7 @@ import zh from '@/i18n/locales/zh.json'
 import { AffiliateRewardsCard } from '../affiliate-rewards-card'
 
 const description =
-  'Earn rewards when invited users redeem codes. Rewards are credited directly to your balance.'
+  'Earn rewards when invited users top up online or redeem codes. Rewards are credited directly to your balance.'
 const affiliateLink = `https://ewayai.fun/sign-up?aff=${'long-code'.repeat(30)}`
 
 it('keeps the full explanation and adapts to the card width', () => {

@@ -6,8 +6,6 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
-	"github.com/QuantumNous/new-api/setting/operation_setting"
-	"github.com/shopspring/decimal"
 
 	"gorm.io/gorm"
 )
@@ -143,8 +141,7 @@ func Redeem(key string, userId int) (quota int, err error) {
 		return 0, errors.New("invalid user id")
 	}
 	redemption := &Redemption{}
-	rebatePercent := common.GetInviteRebatePercent()
-	var inviterId, rebateQuota int
+	var rebate referralRebate
 
 	keyCol := "`key`"
 	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
@@ -181,30 +178,7 @@ func Redeem(key string, userId int) (quota int, err error) {
 		if err := creditTopUpQuota(tx, userId, redemption.Quota, nil); err != nil {
 			return err
 		}
-		if rebatePercent <= 0 || !operation_setting.IsPaymentComplianceConfirmed() {
-			return nil
-		}
-		// Only a successful code redemption can credit a direct referral; wallet credits never recurse.
-		rebateQuota = int(decimal.NewFromInt(int64(redemption.Quota)).Mul(decimal.NewFromFloat(rebatePercent)).Shift(-2).IntPart())
-		if rebateQuota == 0 {
-			return nil
-		}
-		var user User
-		if err := tx.Select("inviter_id").First(&user, userId).Error; err != nil {
-			return err
-		}
-		if user.InviterId == 0 || user.InviterId == userId {
-			rebateQuota = 0
-			return nil
-		}
-		inviterId = user.InviterId
-		err = creditTopUpQuota(tx, inviterId, rebateQuota, map[string]any{
-			"aff_history": gorm.Expr("aff_history + ?", rebateQuota),
-		})
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			inviterId, rebateQuota = 0, 0
-			return nil
-		}
+		rebate, err = creditReferralRebate(tx, userId, redemption.Quota)
 		return err
 	})
 	if err != nil {
@@ -212,12 +186,7 @@ func Redeem(key string, userId int) (quota int, err error) {
 		return 0, ErrRedeemFailed
 	}
 	syncCreditUserQuotaCache(userId, redemption.Quota, common.LogText("redemption"))
-	if inviterId != 0 && rebateQuota > 0 {
-		syncCreditUserQuotaCache(inviterId, rebateQuota, common.LogText("redemption referral rebate"))
-		RecordLog(inviterId, LogTypeSystem, common.NewMessage("Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%", map[string]any{
-			"quota": logger.FormatQuota(rebateQuota), "user_id": userId, "id": redemption.Id, "percent": rebatePercent,
-		}))
-	}
+	rebate.record("Referral rebate {{quota}} from user {{user_id}} redeeming code ID {{id}} at {{percent}}%", userId, redemption.Id)
 	RecordLog(userId, LogTypeTopup, common.NewMessage("Topped up {{quota}} with a redemption code, code ID {{id}}", map[string]any{"quota": logger.FormatQuota(redemption.Quota), "id": redemption.Id}))
 	return redemption.Quota, nil
 }
