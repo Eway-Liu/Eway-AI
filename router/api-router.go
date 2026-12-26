@@ -77,6 +77,11 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			botRoute.POST("/qq/bind-code", controller.CreateQQBindCode)
 			botRoute.DELETE("/qq/binding", controller.UnbindQQByBot)
+			botRoute.GET("/qq/account", controller.GetBotAccount)
+			botRoute.GET("/qq/usage", controller.GetBotUsage)
+			botRoute.GET("/qq/low-balance", controller.GetBotLowBalance)
+			botRoute.GET("/group-errors", controller.GetBotGroupErrors)
+			botRoute.GET("/report", controller.GetBotReport)
 		}
 
 		userRoute := apiRouter.Group("/user")

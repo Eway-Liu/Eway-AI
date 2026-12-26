@@ -12,6 +12,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -289,4 +290,268 @@ func TestBotQQAuditAndMail(t *testing.T) {
 	assert.Contains(t, mail, "已绑定 QQ")
 	assert.Contains(t, mail, "已解绑 QQ")
 	assert.NotContains(t, mail, code)
+}
+
+// setupBotDataTest adds the tables behind the bot's figures and keeps the
+// usage logs in the main database, as on a site without a separate log store.
+func setupBotDataTest(t *testing.T) (*model.User, service.AuthIdentity) {
+	t.Helper()
+	user, identity := setupSecurityEnrollmentTest(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.Log{}, &model.Token{}, &model.TopUp{}, &model.UserSubscription{}, &model.PerfMetric{}))
+	t.Setenv("LOG_SQL_DSN", "")
+	require.NoError(t, model.InitLogDB())
+	display, quotaPerUnit := *operation_setting.GetGeneralSetting(), common.QuotaPerUnit
+	operation_setting.GetGeneralSetting().QuotaDisplayType = operation_setting.QuotaDisplayTypeUSD
+	common.QuotaPerUnit = 500000
+	t.Cleanup(func() { *operation_setting.GetGeneralSetting(), common.QuotaPerUnit = display, quotaPerUnit })
+	return user, identity
+}
+
+func createBotLogs(t *testing.T, logs ...model.Log) {
+	t.Helper()
+	for i := range logs {
+		if logs[i].Type == 0 {
+			logs[i].Type = model.LogTypeConsume
+		}
+	}
+	require.NoError(t, model.LOG_DB.Create(&logs).Error)
+}
+
+func TestBotDataEndpointsHideUnboundAccounts(t *testing.T) {
+	user, identity := setupBotDataTest(t)
+	for path, handler := range map[string]gin.HandlerFunc{"/api/bot/qq/account": GetBotAccount, "/api/bot/qq/usage?period=today": GetBotUsage} {
+		assert.JSONEq(t, `{"bound":false}`, botData(t, botRequest("GET", path, botTestQQ, handler)), path)
+		assert.Equal(t, http.StatusBadRequest, botRequest("GET", path, "", handler).Code, path)
+	}
+	bindTestQQ(t, identity, botTestQQ)
+	require.NoError(t, model.DB.Model(user).Update("status", common.UserStatusDisabled).Error)
+	assert.JSONEq(t, `{"bound":false}`, botData(t, botRequest("GET", "/api/bot/qq/account", botTestQQ, GetBotAccount)))
+}
+
+func TestBotAccount(t *testing.T) {
+	user, identity := setupBotDataTest(t)
+	bindTestQQ(t, identity, botTestQQ)
+	require.NoError(t, model.DB.Model(user).Update("quota", 64180000).Error)
+	now := time.Now().In(time.FixedZone("Beijing", 8*3600))
+	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()).Unix()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).Unix()
+	createBotLogs(t,
+		model.Log{UserId: user.Id, CreatedAt: month - 1, Quota: 50000000},
+		model.Log{UserId: user.Id, CreatedAt: month, Quota: 500000},
+		model.Log{UserId: user.Id, CreatedAt: today, Quota: 1000000},
+		model.Log{UserId: user.Id, CreatedAt: today, Quota: 9000000, Type: model.LogTypeRefund},
+		model.Log{UserId: user.Id + 1, CreatedAt: today, Quota: 7000000},
+	)
+	tokens := []model.Token{
+		{UserId: user.Id, Key: "unlimited", Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true},
+		{UserId: user.Id, Key: "limited", Status: common.TokenStatusEnabled, ExpiredTime: now.Unix() + 3600, RemainQuota: 1},
+		{UserId: user.Id, Key: "disabled", Status: common.TokenStatusDisabled, ExpiredTime: -1, UnlimitedQuota: true},
+		{UserId: user.Id, Key: "expired", Status: common.TokenStatusEnabled, ExpiredTime: now.Unix() - 1, UnlimitedQuota: true},
+		{UserId: user.Id, Key: "exhausted", Status: common.TokenStatusEnabled, ExpiredTime: -1},
+		{UserId: user.Id, Key: "deleted", Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true},
+		{UserId: user.Id + 1, Key: "other", Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true},
+	}
+	require.NoError(t, model.DB.Create(&tokens).Error)
+	require.NoError(t, model.DB.Delete(&tokens[5]).Error)
+
+	spentToday := "$2.00"
+	if today == month {
+		spentToday = "$3.00"
+	}
+	assert.JSONEq(t, `{"bound":true,"username":"enrollment-user","user_id":`+strconv.Itoa(user.Id)+`,"balance":"$128.36","today":"`+spentToday+`","month":"$3.00","active_tokens":2}`,
+		botData(t, botRequest("GET", "/api/bot/qq/account", botTestQQ, GetBotAccount)))
+}
+
+func TestBotUsagePeriods(t *testing.T) {
+	for _, test := range []struct{ now, period, start, end string }{
+		{"2026-12-26 23:59", "today", "2026-12-26", "2026-12-27"},
+		{"2026-12-26 00:00", "yesterday", "2026-12-25", "2026-12-26"},
+		{"2026-12-26 12:00", "week", "2026-12-21", "2026-12-27"},
+		{"2026-12-26 12:00", "month", "2026-12-01", "2026-12-27"},
+		{"2026-12-21 00:00", "week", "2026-12-21", "2026-12-22"},      // Monday
+		{"2026-12-27 12:00", "week", "2026-12-21", "2026-12-28"},      // Sunday
+		{"2027-01-01 00:00", "month", "2027-01-01", "2027-01-02"},     // first day of a month
+		{"2027-01-01 00:00", "yesterday", "2026-12-31", "2027-01-01"}, // across a year
+		{"2027-01-01 00:00", "week", "2026-12-28", "2027-01-02"},      // a week from last month
+	} {
+		now, err := time.ParseInLocation("2006-01-02 15:04", test.now, botTimeZone)
+		require.NoError(t, err)
+		// The server's own time zone must not matter.
+		start, end, ok := botUsagePeriod(test.period, now.UTC())
+		require.True(t, ok)
+		assert.Equal(t, test.start, start.Format(time.DateOnly), "%s %s", test.now, test.period)
+		assert.Equal(t, test.end, end.Format(time.DateOnly), "%s %s", test.now, test.period)
+	}
+	_, _, ok := botUsagePeriod("year", time.Now())
+	assert.False(t, ok)
+}
+
+func TestBotUsage(t *testing.T) {
+	user, identity := setupBotDataTest(t)
+	bindTestQQ(t, identity, botTestQQ)
+	path := "/api/bot/qq/usage?period="
+	assert.Equal(t, http.StatusBadRequest, botRequest("GET", path+"year", botTestQQ, GetBotUsage).Code)
+	assert.Equal(t, http.StatusBadRequest, botRequest("GET", "/api/bot/qq/usage", botTestQQ, GetBotUsage).Code)
+	assert.JSONEq(t, `{"bound":true,"requests":0,"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"quota":"$0.00","families":[]}`,
+		botData(t, botRequest("GET", path+"today", botTestQQ, GetBotUsage)))
+
+	today, _, _ := botUsagePeriod("today", time.Now())
+	at := today.Unix()
+	createBotLogs(t,
+		model.Log{UserId: user.Id, CreatedAt: at, ModelName: "gpt-6.2-sol", Quota: 1000000, PromptTokens: 100, CompletionTokens: 10, Other: `{"cache_tokens":80}`},
+		model.Log{UserId: user.Id, CreatedAt: at, ModelName: "openai/gpt-6", Quota: 500000, PromptTokens: 50, CompletionTokens: 5},
+		model.Log{UserId: user.Id, CreatedAt: at, ModelName: "claude-x", Quota: 500000, PromptTokens: 7, CompletionTokens: 3},
+		model.Log{UserId: user.Id, CreatedAt: at, ModelName: "deepseek-free"},
+		model.Log{UserId: user.Id, CreatedAt: at - 1, ModelName: "gpt-6", Quota: 4000000},
+		model.Log{UserId: user.Id + 1, CreatedAt: at, ModelName: "gpt-6", Quota: 4000000},
+	)
+	assert.JSONEq(t, `{"bound":true,"requests":4,"input_tokens":157,"output_tokens":18,"cache_read_tokens":80,"quota":"$4.00",
+		"families":[{"name":"GPT","quota":"$3.00","share":75},{"name":"Claude","quota":"$1.00","share":25}]}`,
+		botData(t, botRequest("GET", path+"today", botTestQQ, GetBotUsage)))
+	assert.JSONEq(t, `{"bound":true,"requests":1,"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"quota":"$8.00","families":[{"name":"GPT","quota":"$8.00","share":100}]}`,
+		botData(t, botRequest("GET", path+"yesterday", botTestQQ, GetBotUsage)))
+}
+
+func TestBotModelFamily(t *testing.T) {
+	for name, want := range map[string]string{
+		"gpt-6.2-sol": "GPT", "o3": "GPT", "codex-mini": "GPT", "openai/GPT-6": "GPT", "chatgpt-image": "GPT", "claude-x": "Claude",
+		"deepseek-v4": "DeepSeek", "vendor/a/qwen3": "Qwen", "MiniMax-M3": "MiniMax", "flux-pro": "其他", "": "其他",
+	} {
+		assert.Equal(t, want, botModelFamily(name), name)
+	}
+}
+
+func TestBotMoney(t *testing.T) {
+	setupBotDataTest(t)
+	setting, rate := operation_setting.GetGeneralSetting(), operation_setting.USDExchangeRate
+	operation_setting.USDExchangeRate = 7
+	t.Cleanup(func() { operation_setting.USDExchangeRate = rate })
+	setting.CustomCurrencySymbol, setting.CustomCurrencyExchangeRate = "E", 10
+	for _, test := range []struct {
+		display string
+		quota   int
+		want    string
+	}{
+		{operation_setting.QuotaDisplayTypeUSD, 6200000, "$12.40"},
+		{operation_setting.QuotaDisplayTypeUSD, -175000, "-$0.35"},
+		{operation_setting.QuotaDisplayTypeUSD, -1, "$0.00"},
+		{operation_setting.QuotaDisplayTypeCNY, 500000, "¥7.00"},
+		{operation_setting.QuotaDisplayTypeCustom, 500000, "E10.00"},
+		{operation_setting.QuotaDisplayTypeTokens, 6200000, "6200000"},
+	} {
+		setting.QuotaDisplayType = test.display
+		assert.Equal(t, test.want, botMoney(int64(test.quota)))
+	}
+}
+
+func TestBotGroupErrors(t *testing.T) {
+	setupBotDataTest(t)
+	now := time.Now().Unix()
+	log := func(createdAt int64, group string, channel int, other string) model.Log {
+		return model.Log{UserId: 1, Username: "private-user", ModelName: "private-model", CreatedAt: createdAt, Group: group, ChannelId: channel, Other: other}
+	}
+	createBotLogs(t,
+		// A request a retry recovered still counts against the failed channel.
+		log(now-60, "codex", 7, `{"outcome":{"status":"success"},"admin_info":{"attempt_errors":[{"channel_id":48,"status_code":503,"message":"private-error"}]}}`),
+		// The last attempt is also the outcome; it counts once.
+		log(now-60, "codex", 48, `{"outcome":{"status":"failure","status_code":503},"admin_info":{"attempt_errors":[{"channel_id":9,"status_code":429},{"channel_id":48,"status_code":503}]}}`),
+		log(now-60, "codex", 9, `{"outcome":{"status":"failure","reason":"stream_truncated"}}`),
+		log(now-60, "codex", 0, `{"outcome":{"status":"failure","status_code":503}}`),
+		log(now-60, "codex", 7, `{"outcome":{"status":"success"}}`),
+		log(now-60, "codex", 7, `{"outcome":{"status":"failure","reason":"client_cancelled","status_code":499}}`),
+		log(now-60, "claude", 48, `{"outcome":{"status":"failure","status_code":500}}`),
+		log(now-16*60, "codex", 48, `{"outcome":{"status":"failure","status_code":500}}`),
+	)
+	path := "/api/bot/group-errors?minutes=15&group="
+	assert.JSONEq(t, `{"channels":[{"id":9,"errors":2},{"id":48,"errors":2}],"status_codes":{"503":3,"429":1}}`, botData(t, botRequest("GET", path+"codex", "", GetBotGroupErrors)))
+	assert.JSONEq(t, `{"channels":[],"status_codes":{}}`, botData(t, botRequest("GET", path+"quiet", "", GetBotGroupErrors)))
+	for _, query := range []string{"group=codex", "group=codex&minutes=0", "group=codex&minutes=181", "group=codex&minutes=x", "minutes=15"} {
+		assert.Equal(t, http.StatusBadRequest, botRequest("GET", "/api/bot/group-errors?"+query, "", GetBotGroupErrors).Code, query)
+	}
+}
+
+func TestBotLowBalance(t *testing.T) {
+	setupBotDataTest(t)
+	enabled, threshold := common.QuotaRemindEnabled, common.QuotaRemindThreshold
+	common.QuotaRemindEnabled, common.QuotaRemindThreshold = true, 2500000
+	t.Cleanup(func() { common.QuotaRemindEnabled, common.QuotaRemindThreshold = enabled, threshold })
+	ids := map[string]int{}
+	for i, account := range []struct {
+		name    string
+		updates map[string]any
+	}{
+		{"low", map[string]any{"quota": 2430000}},
+		{"at-threshold", map[string]any{"quota": 2500000}},
+		{"own-threshold", map[string]any{"quota": 4000000, "setting": `{"quota_warning_threshold":5000000}`}},
+		{"own-lower", map[string]any{"quota": 2000000, "setting": `{"quota_warning_threshold":500000}`}},
+		{"reminders-off", map[string]any{"quota": 1, "setting": `{"quota_warning_enabled":false}`}},
+		{"subscribed", map[string]any{"quota": 1}},
+		{"disabled", map[string]any{"quota": 1}},
+	} {
+		user, identity := createBotTestUser(t, account.name, account.updates)
+		bindTestQQ(t, identity, strconv.Itoa(700001+i))
+		ids[account.name] = user.Id
+	}
+	createBotTestUser(t, "unbound", map[string]any{"quota": 1})
+	require.NoError(t, model.DB.Model(&model.User{}).Where("id = ?", ids["disabled"]).Update("status", common.UserStatusDisabled).Error)
+	subscription := model.UserSubscription{UserId: ids["subscribed"], Status: "active", EndTime: time.Now().Unix() + 3600}
+	require.NoError(t, model.DB.Create(&subscription).Error)
+
+	list := func() string { return botData(t, botRequest("GET", "/api/bot/qq/low-balance", "", GetBotLowBalance)) }
+	low := `{"qq":"700001","balance":"$4.86","threshold":"$5.00"},{"qq":"700003","balance":"$8.00","threshold":"$10.00"}`
+	assert.JSONEq(t, `{"users":[`+low+`]}`, list())
+	require.NoError(t, model.DB.Model(&subscription).Update("end_time", time.Now().Unix()-1).Error)
+	assert.JSONEq(t, `{"users":[`+low+`,{"qq":"700006","balance":"$0.00","threshold":"$5.00"}]}`, list())
+	common.QuotaRemindEnabled = false
+	assert.JSONEq(t, `{"users":[]}`, list())
+}
+
+func TestBotReport(t *testing.T) {
+	user, _ := setupBotDataTest(t)
+	require.NoError(t, model.DB.Model(user).Update("created_at", 1).Error)
+	today, _, _ := botUsagePeriod("today", time.Now())
+	day := today.AddDate(0, 0, -1)
+	date, start, end := day.Format(time.DateOnly), day.Unix(), today.Unix()
+	path := "/api/bot/report?date="
+	for _, invalid := range []string{"", "2026-2-1", "yesterday", today.Format(time.DateOnly), today.AddDate(0, 0, 1).Format(time.DateOnly)} {
+		assert.Equal(t, http.StatusBadRequest, botRequest("GET", path+invalid, "", GetBotReport).Code, invalid)
+	}
+	assert.JSONEq(t, `{"date":"`+date+`","topups":[],"quota":"$0.00","quota_change":null,"requests":0,"requests_change":null,"failure_rate":null,"tokens":0,"new_users":0,"active_users":0,"models":[]}`,
+		botData(t, botRequest("GET", path+date, "", GetBotReport)))
+
+	createBotTestUser(t, "new-user", map[string]any{"created_at": start})
+	createBotTestUser(t, "newer-user", map[string]any{"created_at": end})
+	topUps := []model.TopUp{
+		{TradeNo: "a", PaymentMethod: "alipay", Money: 0.1, CompleteTime: start, Status: common.TopUpStatusSuccess},
+		{TradeNo: "b", PaymentMethod: "alipay", Money: 0.2, CompleteTime: end - 1, Status: common.TopUpStatusSuccess},
+		{TradeNo: "c", PaymentMethod: "stripe", Money: 20, CompleteTime: start, Status: common.TopUpStatusSuccess},
+		{TradeNo: "d", PaymentMethod: "alipay", Money: 50, CreateTime: start, Status: common.TopUpStatusPending},
+		{TradeNo: "e", PaymentMethod: "alipay", Money: 50, CreateTime: start, CompleteTime: end, Status: common.TopUpStatusSuccess},
+		{TradeNo: "f", PaymentMethod: model.PaymentMethodBalance, Money: 50, CompleteTime: start, Status: common.TopUpStatusSuccess},
+	}
+	require.NoError(t, model.DB.Create(&topUps).Error)
+	createBotLogs(t,
+		model.Log{UserId: 1, CreatedAt: start - 1, ModelName: "gpt-6", TokenId: 1, Quota: 1000000},
+		model.Log{UserId: 1, CreatedAt: start - 1, ModelName: "gpt-6", TokenId: 1},
+		model.Log{UserId: 1, CreatedAt: start - 1, ModelName: "gpt-6", TokenId: 1},
+		model.Log{UserId: 1, CreatedAt: start, ModelName: "a", TokenId: 1, Quota: 500000, PromptTokens: 500, CompletionTokens: 100},
+		// A user's own key may be named like a channel test.
+		model.Log{UserId: 2, CreatedAt: end - 1, ModelName: "b", TokenId: 2, TokenName: "Model test", Quota: 620000, PromptTokens: 200},
+		model.Log{UserId: 1, CreatedAt: start, ModelName: "c", TokenId: 1, PromptTokens: 100},
+		model.Log{UserId: 3, CreatedAt: start, ModelName: "d", TokenId: 3, PromptTokens: 60},
+		model.Log{UserId: 1, CreatedAt: start, ModelName: "e", TokenId: 1, PromptTokens: 30},
+		model.Log{UserId: 1, CreatedAt: start, ModelName: "f", TokenId: 1, PromptTokens: 10},
+		model.Log{UserId: 1, CreatedAt: start, ModelName: "a", TokenName: "Model test", Quota: 9000000, PromptTokens: 9000},
+		model.Log{UserId: 9, CreatedAt: end, ModelName: "a", TokenId: 9, Quota: 9000000, PromptTokens: 9000},
+	)
+	metrics := []model.PerfMetric{
+		{ModelName: "a", Group: "default", BucketTs: start, RequestCount: 900, SuccessCount: 890},
+		{ModelName: "b", Group: "vip", BucketTs: end - 3600, RequestCount: 100, SuccessCount: 97},
+		{ModelName: "a", Group: "default", BucketTs: end, RequestCount: 100},
+	}
+	require.NoError(t, model.DB.Create(&metrics).Error)
+	assert.JSONEq(t, `{"date":"`+date+`","topups":[{"payment_method":"alipay","money":0.3,"count":2},{"payment_method":"stripe","money":20,"count":1}],
+		"quota":"$2.24","quota_change":12,"requests":6,"requests_change":100,"failure_rate":1.3,"tokens":1000,"new_users":1,"active_users":2,
+		"models":[{"name":"a","share":60},{"name":"b","share":20},{"name":"c","share":10},{"name":"d","share":6},{"name":"e","share":3}]}`,
+		botData(t, botRequest("GET", path+date, "", GetBotReport)))
 }

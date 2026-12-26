@@ -1,16 +1,23 @@
 package controller
 
 import (
+	"cmp"
 	"errors"
+	"maps"
+	"math"
 	"net/http"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -32,7 +39,7 @@ func RequireBotAccessToken(c *gin.Context) {
 func botRequestQQ(c *gin.Context) (string, bool) {
 	qq := c.GetHeader("X-QQ")
 	if !qqPattern.MatchString(qq) {
-		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
+		writeAccountStatusError(c, http.StatusBadRequest, "Invalid parameters")
 		return "", false
 	}
 	return qq, true
@@ -75,17 +82,8 @@ func CreateQQBindCode(c *gin.Context) {
 }
 
 func UnbindQQByBot(c *gin.Context) {
-	qq, ok := botRequestQQ(c)
-	if !ok {
-		return
-	}
-	user, err := model.GetUserByQQ(qq)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		common.ApiSuccess(c, gin.H{"bound": false})
-		return
-	}
-	if err != nil {
-		common.ApiError(c, err)
+	user := botRequestUser(c)
+	if user == nil {
 		return
 	}
 	succeeded, notificationFailed := false, false
@@ -187,4 +185,265 @@ func UnbindQQ(c *gin.Context) {
 	}
 	notificationFailed = service.NotifyAccountSecurityChange(service.AccountMailLanguage(c, user.Id), user.Email, i18n.MsgMailEventQQUnlinked) != nil
 	common.ApiSuccess(c, gin.H{"notification_warning": notificationFailed})
+}
+
+// botTimeZone is the time zone of every period the bot reports. China has no
+// daylight saving time, so a fixed offset needs no time zone data.
+var botTimeZone = time.FixedZone("UTC+8", 8*60*60)
+
+// botUsagePeriod returns the [start, end) of a named period; weeks start on
+// Monday.
+func botUsagePeriod(period string, now time.Time) (start, end time.Time, ok bool) {
+	now = now.In(botTimeZone)
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, botTimeZone)
+	tomorrow := today.AddDate(0, 0, 1)
+	switch period {
+	case "today":
+		return today, tomorrow, true
+	case "yesterday":
+		return today.AddDate(0, 0, -1), today, true
+	case "week":
+		return today.AddDate(0, 0, -(int(today.Weekday())+6)%7), tomorrow, true
+	case "month":
+		return today.AddDate(0, 0, 1-today.Day()), tomorrow, true
+	}
+	return time.Time{}, time.Time{}, false
+}
+
+// botMoney formats a quota for a chat message: two decimals in the site's
+// display currency.
+func botMoney(quota int64) string {
+	if !operation_setting.IsCurrencyDisplay() {
+		return strconv.FormatInt(quota, 10)
+	}
+	amount := float64(quota) / common.QuotaPerUnit * operation_setting.GetUsdToCurrencyRate(operation_setting.USDExchangeRate)
+	text := operation_setting.GetCurrencySymbol() + strconv.FormatFloat(math.Abs(amount), 'f', 2, 64)
+	if amount <= -0.005 {
+		return "-" + text
+	}
+	return text
+}
+
+// botPercent is part as a percentage of total with one decimal.
+func botPercent(part, total int64) float64 {
+	return math.Round(float64(part)/float64(total)*1000) / 10
+}
+
+var botModelFamilies = []struct{ prefix, name string }{
+	{"gpt", "GPT"}, {"chatgpt", "GPT"}, {"codex", "GPT"}, {"o1", "GPT"}, {"o3", "GPT"}, {"o4", "GPT"},
+	{"claude", "Claude"}, {"gemini", "Gemini"}, {"deepseek", "DeepSeek"}, {"grok", "Grok"}, {"qwen", "Qwen"},
+	{"glm", "GLM"}, {"kimi", "Kimi"}, {"minimax", "MiniMax"}, {"doubao", "Doubao"},
+}
+
+func botModelFamily(model string) string {
+	name := strings.ToLower(model[strings.LastIndex(model, "/")+1:])
+	for _, family := range botModelFamilies {
+		if strings.HasPrefix(name, family.prefix) {
+			return family.name
+		}
+	}
+	return "其他"
+}
+
+// botRequestUser loads the account bound to the request's QQ. It answers the
+// request itself and returns nil when there is none.
+func botRequestUser(c *gin.Context) *model.User {
+	qq, ok := botRequestQQ(c)
+	if !ok {
+		return nil
+	}
+	user, err := model.GetUserByQQ(qq)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		common.ApiSuccess(c, gin.H{"bound": false})
+		return nil
+	}
+	if err != nil {
+		common.ApiError(c, err)
+		return nil
+	}
+	return user
+}
+
+func GetBotAccount(c *gin.Context) {
+	user := botRequestUser(c)
+	if user == nil {
+		return
+	}
+	now := time.Now()
+	month, end, _ := botUsagePeriod("month", now)
+	today, _, _ := botUsagePeriod("today", now)
+	usage, err := model.GetQuotaDataByUserId(user.Id, month.Unix(), end.Unix())
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	tokens, err := model.CountUsableTokens(user.Id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	var spentToday, spentMonth int64
+	for _, hour := range usage {
+		spentMonth += int64(hour.Quota)
+		if hour.CreatedAt >= today.Unix() {
+			spentToday += int64(hour.Quota)
+		}
+	}
+	common.ApiSuccess(c, gin.H{
+		"bound": true, "username": user.Username, "user_id": user.Id, "balance": botMoney(int64(user.Quota)),
+		"today": botMoney(spentToday), "month": botMoney(spentMonth), "active_tokens": tokens,
+	})
+}
+
+func GetBotUsage(c *gin.Context) {
+	start, end, ok := botUsagePeriod(c.Query("period"), time.Now())
+	if !ok {
+		writeAccountStatusError(c, http.StatusBadRequest, "Invalid parameters")
+		return
+	}
+	user := botRequestUser(c)
+	if user == nil {
+		return
+	}
+	usage, err := model.GetQuotaDataByUserId(user.Id, start.Unix(), end.Unix())
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	var requests, input, output, cacheRead, quota int64
+	byFamily := map[string]int64{}
+	for _, hour := range usage {
+		requests += int64(hour.Count)
+		input += int64(hour.PromptTokens)
+		output += int64(hour.CompletionTokens)
+		cacheRead += hour.CacheReadTokens
+		quota += int64(hour.Quota)
+		byFamily[botModelFamily(hour.ModelName)] += int64(hour.Quota)
+	}
+	names := slices.Collect(maps.Keys(byFamily))
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Or(cmp.Compare(byFamily[b], byFamily[a]), cmp.Compare(a, b))
+	})
+	families := make([]gin.H, 0, len(names))
+	for _, name := range names {
+		if byFamily[name] > 0 {
+			families = append(families, gin.H{"name": name, "quota": botMoney(byFamily[name]), "share": botPercent(byFamily[name], quota)})
+		}
+	}
+	common.ApiSuccess(c, gin.H{
+		"bound": true, "requests": requests, "input_tokens": input, "output_tokens": output,
+		"cache_read_tokens": cacheRead, "quota": botMoney(quota), "families": families,
+	})
+}
+
+func GetBotLowBalance(c *gin.Context) {
+	low, err := model.GetLowBalanceQQUsers()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	users := make([]gin.H, 0, len(low))
+	for _, user := range low {
+		users = append(users, gin.H{"qq": user.QQ, "balance": botMoney(int64(user.Quota)), "threshold": botMoney(int64(user.Threshold))})
+	}
+	common.ApiSuccess(c, gin.H{"users": users})
+}
+
+func GetBotGroupErrors(c *gin.Context) {
+	group := c.Query("group")
+	minutes, err := strconv.Atoi(c.Query("minutes"))
+	if err != nil || group == "" || minutes < 1 || minutes > 180 {
+		writeAccountStatusError(c, http.StatusBadRequest, "Invalid parameters")
+		return
+	}
+	now := time.Now().Unix()
+	channels, statusCodes, err := model.GetGroupErrors(group, now-int64(minutes)*60, now+1)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"channels": channels, "status_codes": statusCodes})
+}
+
+// GetBotReport sums up one finished day of the site.
+func GetBotReport(c *gin.Context) {
+	day, err := time.ParseInLocation(time.DateOnly, c.Query("date"), botTimeZone)
+	today, _, _ := botUsagePeriod("today", time.Now())
+	if err != nil || !day.Before(today) {
+		writeAccountStatusError(c, http.StatusBadRequest, "Invalid parameters")
+		return
+	}
+	start, end := day.Unix(), day.AddDate(0, 0, 1).Unix()
+	topUps, err := model.GetTopUpTotals(start, end)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	for i := range topUps {
+		topUps[i].Money = math.Round(topUps[i].Money*100) / 100
+	}
+	usage, err := model.GetModelUsage(start, end)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	previousUsage, err := model.GetModelUsage(day.AddDate(0, 0, -1).Unix(), start)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	activeUsers, err := model.CountPayingUsers(start, end)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	newUsers, err := model.CountNewUsers(start, end)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	metrics, err := model.GetPerfMetricsSummaryAll(start, end-1, nil)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+
+	var total, previous model.ModelUsage
+	for _, row := range usage {
+		total.Requests += row.Requests
+		total.Quota += row.Quota
+		total.Tokens += row.Tokens
+	}
+	for _, row := range previousUsage {
+		previous.Requests += row.Requests
+		previous.Quota += row.Quota
+	}
+	models := make([]gin.H, 0, 5)
+	for _, row := range usage[:min(len(usage), 5)] {
+		if row.Tokens > 0 {
+			models = append(models, gin.H{"name": row.ModelName, "share": botPercent(row.Tokens, total.Tokens)})
+		}
+	}
+	// A ratio without a base stays null.
+	var quotaChange, requestsChange, failureRate *float64
+	if previous.Quota > 0 {
+		quotaChange = common.GetPointer(botPercent(total.Quota-previous.Quota, previous.Quota))
+	}
+	if previous.Requests > 0 {
+		requestsChange = common.GetPointer(botPercent(total.Requests-previous.Requests, previous.Requests))
+	}
+	var attempts, succeeded int64
+	for _, row := range metrics {
+		attempts += row.RequestCount
+		succeeded += row.SuccessCount
+	}
+	if attempts > 0 {
+		failureRate = common.GetPointer(botPercent(attempts-succeeded, attempts))
+	}
+	common.ApiSuccess(c, gin.H{
+		"date": c.Query("date"), "topups": topUps,
+		"quota": botMoney(total.Quota), "quota_change": quotaChange,
+		"requests": total.Requests, "requests_change": requestsChange, "failure_rate": failureRate,
+		"tokens": total.Tokens, "new_users": newUsers, "active_users": activeUsers, "models": models,
+	})
 }

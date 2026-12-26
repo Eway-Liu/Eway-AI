@@ -228,6 +228,11 @@ func TestAccessTokenBotRoutesRequireBotScope(t *testing.T) {
 		}
 		assert.Equal(t, http.StatusOK, request(method, path, newToken(admin, "write", "bot:write")), route)
 	}
+	for _, path := range []string{"/api/bot/qq/account", "/api/bot/qq/usage", "/api/bot/qq/low-balance", "/api/bot/group-errors", "/api/bot/report"} {
+		assert.Equal(t, http.StatusForbidden, request(http.MethodGet, path, newToken(admin, "profile-get", "profile:read")), path)
+		assert.Equal(t, http.StatusForbidden, request(http.MethodGet, path, bundle.AccessToken), path)
+	}
+	assert.Equal(t, http.StatusBadRequest, request(http.MethodGet, "/api/bot/report", newToken(admin, "read-get", "bot:read")))
 	_, err = service.NormalizeAccessTokenScopes(admin.Id, admin.Role, []string{"bot:read", "bot:write"})
 	assert.NoError(t, err)
 	_, err = service.NormalizeAccessTokenScopes(member.Id, member.Role, []string{"bot:read"})

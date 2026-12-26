@@ -110,8 +110,13 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"DELETE /api/user/qq/bind":                     accessTokenSessionRule,
 
 	// router/api-router.go: /api/bot
-	"POST /api/bot/qq/bind-code": accessTokenScopeRule("bot:write"),
-	"DELETE /api/bot/qq/binding": accessTokenScopeRule("bot:write"),
+	"POST /api/bot/qq/bind-code":  accessTokenScopeRule("bot:write"),
+	"DELETE /api/bot/qq/binding":  accessTokenScopeRule("bot:write"),
+	"GET /api/bot/qq/account":     accessTokenScopeRule("bot:read"),
+	"GET /api/bot/qq/usage":       accessTokenScopeRule("bot:read"),
+	"GET /api/bot/qq/low-balance": accessTokenScopeRule("bot:read"),
+	"GET /api/bot/group-errors":   accessTokenScopeRule("bot:read"),
+	"GET /api/bot/report":         accessTokenScopeRule("bot:read"),
 
 	// router/api-router.go: /api/user (admin)
 	"GET /api/user/":                                   accessTokenScopeRule("user:read"),
