@@ -141,6 +141,19 @@ export function useUsersColumns(): ColumnDef<User>[] {
         meta: { mobileTitle: true },
       },
       {
+        accessorKey: 'qq_id',
+        header: t('QQ'),
+        cell: ({ row }) =>
+          row.original.qq_id ? (
+            <span className='text-sm tabular-nums'>{row.original.qq_id}</span>
+          ) : (
+            <span className='text-muted-foreground text-sm'>—</span>
+          ),
+        enableSorting: false,
+        size: 130,
+        meta: { mobileOrder: 50 },
+      },
+      {
         accessorKey: 'status',
         header: t('Status'),
         cell: ({ row }) => {

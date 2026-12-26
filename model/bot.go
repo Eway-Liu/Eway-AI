@@ -109,6 +109,26 @@ func GetUserQQ(userID int) (string, error) {
 	return qq, err
 }
 
+// fillUserQQs sets the bound QQ of every listed user with one query.
+func fillUserQQs(tx *gorm.DB, users []*User) error {
+	ids := make([]int, len(users))
+	for i, user := range users {
+		ids[i] = user.Id
+	}
+	var claims []ExternalIdentityClaim
+	if err := tx.Where("provider = ? AND user_id IN ?", ExternalIdentityProviderQQ, ids).Find(&claims).Error; err != nil {
+		return err
+	}
+	qqs := make(map[int]string, len(claims))
+	for _, claim := range claims {
+		qqs[claim.UserId] = claim.Subject
+	}
+	for _, user := range users {
+		user.QQId = qqs[user.Id]
+	}
+	return nil
+}
+
 // CountUsableTokens counts a user's API keys that can still pay for a request:
 // enabled, not expired and with quota left.
 func CountUsableTokens(userID int) (int64, error) {

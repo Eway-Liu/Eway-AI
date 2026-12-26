@@ -254,7 +254,7 @@ function UsersPage() {
   )
 }
 
-async function renderUsersList(emptyInvitation = false) {
+async function renderUsersList(emptyInvitation = false, qqId?: string) {
   useAuthStore.getState().auth.setUser({ id: 1, username: 'admin', role: 100 })
   const usersResponse = {
     data: {
@@ -276,6 +276,7 @@ async function renderUsersList(emptyInvitation = false) {
             aff_count: emptyInvitation ? 0 : 2,
             aff_history_quota: emptyInvitation ? 0 : 500000,
             inviter_id: emptyInvitation ? 0 : 42,
+            qq_id: qqId,
           },
         ],
         total: 1,
@@ -348,6 +349,20 @@ it('shows referral rewards in a separate column after invitation details', async
   expect(within(row).getByText('$1')).toBeInTheDocument()
 })
 
+it.each([
+  ['123456789', '123456789'],
+  [undefined, '—'],
+])('shows the bound QQ %s in the QQ column as %s', async (qqId, shown) => {
+  await renderUsersList(false, qqId)
+  const column = screen
+    .getAllByRole('columnheader')
+    .findIndex((header) => header.textContent === 'QQ')
+  const row = screen.getByRole('row', {
+    name: /long-user-name-for-table-layout/,
+  })
+  expect(within(row).getAllByRole('cell')[column]).toHaveTextContent(shown)
+})
+
 it('shows zero rewards and the requested Chinese column title', async () => {
   i18n.addResourceBundle('zh', 'translation', zh.translation)
   await i18n.changeLanguage('zh')
@@ -394,7 +409,7 @@ it('shows balance above usage on mobile cards in Chinese', async () => {
 
 it('combines creation and last login into one column with full dates visible directly', async () => {
   vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 8, 8, 12))
-  await renderUsersList(true)
+  await renderUsersList(true, '123456789')
   expect(screen.getByRole('columnheader', { name: /Time/ })).toBeInTheDocument()
   expect(
     screen.queryByRole('columnheader', { name: /Last Login/ })

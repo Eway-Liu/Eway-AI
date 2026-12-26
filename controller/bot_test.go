@@ -276,6 +276,31 @@ func TestBotQQUnbinding(t *testing.T) {
 	assertQQOwner(t, botTestQQ, successor.Id)
 }
 
+func TestUserListsShowBoundQQ(t *testing.T) {
+	user, identity := setupSecurityEnrollmentTest(t)
+	other, _ := createBotTestUser(t, "other-user", nil)
+	bindTestQQ(t, identity, botTestQQ)
+	require.NoError(t, model.DB.Create(&model.ExternalIdentityClaim{Provider: model.ExternalIdentityProviderTelegram, Subject: "987654321", UserId: other.Id}).Error)
+
+	for name, handler := range map[string]gin.HandlerFunc{"list": GetAllUsers, "search": SearchUsers} {
+		response := adminUserRequest("GET", "/api/user/", "", "", identity, common.RoleRootUser, nil, handler)
+		var body struct {
+			Data struct {
+				Items []struct {
+					Id   int    `json:"id"`
+					QQId string `json:"qq_id"`
+				} `json:"items"`
+			} `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(response.Body.Bytes(), &body), name)
+		shown := map[int]string{}
+		for _, item := range body.Data.Items {
+			shown[item.Id] = item.QQId
+		}
+		assert.Equal(t, map[int]string{user.Id: botTestQQ, other.Id: ""}, shown, name)
+	}
+}
+
 func TestBotQQUnbindContextNamesOneBinding(t *testing.T) {
 	for context, valid := range map[string]bool{
 		`{"provider":"qq"}`: true, `{"provider_id":3}`: true,
