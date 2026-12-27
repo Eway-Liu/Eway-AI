@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -338,6 +339,30 @@ func TestBotQQAuditAndMail(t *testing.T) {
 	assert.Contains(t, mail, "已绑定 QQ")
 	assert.Contains(t, mail, "已解绑 QQ")
 	assert.NotContains(t, mail, code)
+}
+
+func TestBotOfflineNoticeGoesToTheTokenOwner(t *testing.T) {
+	owner, _ := setupSecurityEnrollmentTest(t)
+	require.Equal(t, botTestIssuer, owner.Id)
+	createBotTestUser(t, "other-admin", map[string]any{"email": "other@example.com", "role": common.RoleAdminUser})
+	mailbox := newSecurityMailbox(t)
+	require.NoError(t, model.DB.Model(owner).Updates(map[string]any{"email": "owner@example.com", "setting": `{"language":"zh-CN"}`}).Error)
+	limit, minutes := constant.NotifyLimitCount, constant.NotificationLimitDurationMinute
+	constant.NotifyLimitCount, constant.NotificationLimitDurationMinute = 1, 10
+	t.Cleanup(func() { constant.NotifyLimitCount, constant.NotificationLimitDurationMinute = limit, minutes })
+
+	assert.JSONEq(t, `{"notified":true}`, botData(t, botRequest("POST", "/api/bot/qq-offline", "", NotifyBotOffline)))
+	// The bot retries until it is told of a success, so a notice that was not
+	// sent must not look like one.
+	assert.Contains(t, botRequest("POST", "/api/bot/qq-offline", "", NotifyBotOffline).Body.String(), `"success":false`)
+
+	mailbox.mutex.Lock()
+	defer mailbox.mutex.Unlock()
+	assert.Empty(t, mailbox.mail["other@example.com"])
+	require.Len(t, mailbox.mail["owner@example.com"], 1)
+	mail := mailbox.mail["owner@example.com"][0]
+	assert.Contains(t, mail, "QQ 机器人已掉线")
+	assert.NotContains(t, mail, "查看渠道", "the notice is not about a channel")
 }
 
 // setupBotDataTest adds the tables behind the bot's figures and keeps the

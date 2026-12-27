@@ -82,6 +82,10 @@ notify.quota_low_bark: "{{.Prompt}}，剩餘額度：{{.Quota}}，請及時儲�
 notify.quota_low_gotify: "{{.Prompt}}，目前剩餘額度為 {{.Quota}}，請及時儲值。"
 notify.quota_low_email: "{{.Prompt}}，目前剩餘額度為 {{.Quota}}，為了不影響你的使用，請及時儲值。<br/>儲值連結：<a href='{{.Link}}'>{{.Link}}</a>"
 
+# Notice to the owner of the QQ bot's access token
+bot.offline_subject: "QQ 機器人已離線"
+bot.offline_content: "機器人的 QQ 已離線至少 5 分鐘。在此期間，機器人不會回覆訊息，通知也暫停傳送。\n請在手機 QQ 上登入機器人的帳號，然後重新掃碼登入。"
+
 # Channel notices sent to administrators who receive them and to model update watchers
 channel.notify_disabled_subject: "管道「{{.Name}}」（#{{.Id}}）已被停用"
 channel.notify_disabled_content: "管道「{{.Name}}」（#{{.Id}}）已被停用，原因：{{.Reason}}"

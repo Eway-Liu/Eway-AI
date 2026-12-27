@@ -91,6 +91,9 @@ func VerificationEmail(lang, code, link string, minutes int) EmailMessage {
 
 func notificationEmail(lang string, data dto.Notify) EmailMessage {
 	message := EmailMessage{Title: data.Title, Category: i18n.Translate(lang, "mail.operations"), Intro: data.Content, Action: i18n.Translate(lang, "mail.channels"), ActionURL: PaymentReturnURL("/channels")}
+	if data.Type == dto.NotifyTypeBotOffline {
+		message.Action, message.ActionURL = "", ""
+	}
 	if data.Type == dto.NotifyTypeQuotaExceed && len(data.Values) >= 3 {
 		message.Category = i18n.Translate(lang, "mail.quota")
 		message.Label = i18n.Translate(lang, "mail.balance_label")

@@ -215,7 +215,7 @@ func TestAccessTokenBotRoutesRequireBotScope(t *testing.T) {
 	bundle, err := service.CreateLoginSession(admin.Id, "password", "127.0.0.1", "bot-routes")
 	require.NoError(t, err)
 
-	writes := []string{"POST /api/bot/qq/bind-code", "DELETE /api/bot/qq/binding"}
+	writes := []string{"POST /api/bot/qq/bind-code", "DELETE /api/bot/qq/binding", "POST /api/bot/qq-offline"}
 	for _, route := range writes {
 		method, path, _ := strings.Cut(route, " ")
 		for name, credential := range map[string]string{
@@ -225,6 +225,9 @@ func TestAccessTokenBotRoutesRequireBotScope(t *testing.T) {
 			"browser session": bundle.AccessToken,
 		} {
 			assert.Equal(t, http.StatusForbidden, request(method, path, credential), "%s: %s", route, name)
+		}
+		if path == "/api/bot/qq-offline" {
+			continue // sending starts a permanent worker, which other tests here would wait for
 		}
 		assert.Equal(t, http.StatusOK, request(method, path, newToken(admin, "write", "bot:write")), route)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
@@ -363,6 +364,24 @@ func GetBotGroupErrors(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, gin.H{"channels": channels, "status_codes": statusCodes})
+}
+
+// NotifyBotOffline tells the owner of the bot's token that its QQ account was
+// signed out: the bot can then reach nobody itself.
+func NotifyBotOffline(c *gin.Context) {
+	owner, err := model.GetUserById(c.GetInt("id"), false)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	setting := owner.GetSetting()
+	notice := dto.NewNotify(dto.NotifyTypeBotOffline,
+		i18n.Translate(setting.Language, i18n.MsgBotOfflineSubject), i18n.Translate(setting.Language, i18n.MsgBotOfflineContent), nil)
+	if err := service.NotifyUser(owner.Id, owner.Email, setting, notice); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"notified": true})
 }
 
 // GetBotReport sums up one finished day of the site.

@@ -82,6 +82,7 @@ func SetApiRouter(router *gin.Engine) {
 			botRoute.GET("/qq/low-balance", controller.GetBotLowBalance)
 			botRoute.GET("/group-errors", controller.GetBotGroupErrors)
 			botRoute.GET("/report", controller.GetBotReport)
+			botRoute.POST("/qq-offline", controller.NotifyBotOffline)
 		}
 
 		userRoute := apiRouter.Group("/user")

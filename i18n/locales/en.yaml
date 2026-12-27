@@ -81,6 +81,10 @@ notify.quota_low_bark: "{{.Prompt}}, remaining quota: {{.Quota}}. Please top up 
 notify.quota_low_gotify: "{{.Prompt}}. Your remaining quota is {{.Quota}}. Please top up soon."
 notify.quota_low_email: "{{.Prompt}}. Your remaining quota is {{.Quota}}. Top up soon to keep using the service.<br/>Top-up link: <a href='{{.Link}}'>{{.Link}}</a>"
 
+# Notice to the owner of the QQ bot's access token
+bot.offline_subject: "The QQ bot is offline"
+bot.offline_content: "The bot's QQ account has been offline for at least 5 minutes. The bot does not answer and holds back its notices.\nSign in to the bot's account in QQ on your phone, then scan the login QR code again."
+
 # Channel notices sent to administrators who receive them and to model update watchers
 channel.notify_disabled_subject: "Channel \"{{.Name}}\" (#{{.Id}}) has been disabled"
 channel.notify_disabled_content: "Channel \"{{.Name}}\" (#{{.Id}}) has been disabled. Reason: {{.Reason}}"

@@ -117,6 +117,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/bot/qq/low-balance": accessTokenScopeRule("bot:read"),
 	"GET /api/bot/group-errors":   accessTokenScopeRule("bot:read"),
 	"GET /api/bot/report":         accessTokenScopeRule("bot:read"),
+	"POST /api/bot/qq-offline":    accessTokenScopeRule("bot:write"),
 
 	// router/api-router.go: /api/user (admin)
 	"GET /api/user/":                                   accessTokenScopeRule("user:read"),

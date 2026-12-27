@@ -101,6 +101,12 @@ const (
 	MsgNotifyQuotaLowEmail             = "notify.quota_low_email"
 )
 
+// Notice to the owner of the QQ bot's access token
+const (
+	MsgBotOfflineSubject = "bot.offline_subject"
+	MsgBotOfflineContent = "bot.offline_content"
+)
+
 // Channel notices sent to administrators who receive them and to model update
 // watchers
 const (
