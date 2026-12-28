@@ -28,6 +28,10 @@ export function formatLatency(ms: number): string {
   return `${Math.round(ms)}ms`
 }
 
+export function formatCacheRate(rate: number | null): string {
+  return rate === null ? '—' : `${rate.toFixed(2)}%`
+}
+
 export function formatUptimePct(pct: number): string {
   if (!Number.isFinite(pct)) return '—'
   return `${pct.toFixed(2)}%`

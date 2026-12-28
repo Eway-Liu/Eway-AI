@@ -21,12 +21,12 @@ import (
 )
 
 const (
-	ginKeyChannelAffinityCacheKey    = "channel_affinity_cache_key"
-	ginKeyChannelAffinityTTLSeconds  = "channel_affinity_ttl_seconds"
-	ginKeyChannelAffinityMeta        = "channel_affinity_meta"
-	ginKeyChannelAffinityLogInfo     = "channel_affinity_log_info"
-	ginKeyChannelAffinitySkipRetry   = "channel_affinity_skip_retry_on_failure"
-	ginKeyChannelAffinityRetryOffset = "channel_affinity_retry_offset"
+	ginKeyChannelAffinityCacheKey   = "channel_affinity_cache_key"
+	ginKeyChannelAffinityTTLSeconds = "channel_affinity_ttl_seconds"
+	ginKeyChannelAffinityMeta       = "channel_affinity_meta"
+	ginKeyChannelAffinityLogInfo    = "channel_affinity_log_info"
+	ginKeyChannelAffinitySkipRetry  = "channel_affinity_skip_retry_on_failure"
+	ginKeyChannelAffinityChannelID  = "channel_affinity_channel_id"
 
 	channelAffinityCacheNamespace           = "new-api:channel_affinity:v1"
 	channelAffinityUsageCacheStatsNamespace = "new-api:channel_affinity_usage_cache_stats:v1"
@@ -690,8 +690,7 @@ func MarkChannelAffinityUsed(c *gin.Context, selectedGroup string, channelID int
 		return
 	}
 	c.Set(ginKeyChannelAffinitySkipRetry, meta.SkipRetry)
-	// Affinity consumes an attempt, but does not visit a normal priority tier.
-	c.Set(ginKeyChannelAffinityRetryOffset, 1)
+	c.Set(ginKeyChannelAffinityChannelID, channelID)
 	info := map[string]any{
 		"reason":         meta.RuleName,
 		"rule_name":      meta.RuleName,
@@ -707,6 +706,12 @@ func MarkChannelAffinityUsed(c *gin.Context, selectedGroup string, channelID int
 		"key_fp":         meta.KeyFingerprint,
 	}
 	c.Set(ginKeyChannelAffinityLogInfo, info)
+}
+
+// IsAffinityChannel tells whether the request's session was already bound to
+// the channel when the request arrived.
+func IsAffinityChannel(c *gin.Context, channelID int) bool {
+	return channelID > 0 && c.GetInt(ginKeyChannelAffinityChannelID) == channelID
 }
 
 func AppendChannelAffinityAdminInfo(c *gin.Context, other *model.LogOther) {

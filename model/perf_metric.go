@@ -175,6 +175,9 @@ func DeletePerfMetricsBefore(cutoffTs int64) error {
 	if cutoffTs <= 0 {
 		return nil
 	}
+	if err := DB.Where("bucket_ts < ?", cutoffTs).Delete(&ChannelPerfMetric{}).Error; err != nil {
+		return err
+	}
 	return DB.Where("bucket_ts < ?", cutoffTs).Delete(&PerfMetric{}).Error
 }
 
@@ -183,4 +186,46 @@ func PerfMetricStartTime(hours int) int64 {
 		hours = 24
 	}
 	return time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
+}
+
+// ChannelPerfMetric stores the performance of single channel attempts, so a
+// failed attempt that a retry recovered from still counts against its channel.
+// It is shown to administrators only.
+type ChannelPerfMetric struct {
+	Id             int    `gorm:"primaryKey"`
+	ChannelId      int    `gorm:"uniqueIndex:idx_channel_perf_bucket,priority:1"`
+	ModelName      string `gorm:"size:128;uniqueIndex:idx_channel_perf_bucket,priority:2"`
+	BucketTs       int64  `gorm:"uniqueIndex:idx_channel_perf_bucket,priority:3;index:idx_channel_perf_bucket_ts"`
+	RequestCount   int64  `gorm:"default:0"`
+	SuccessCount   int64  `gorm:"default:0"`
+	TotalLatencyMs int64  `gorm:"default:0"`
+	TtftSumMs      int64  `gorm:"default:0"`
+	TtftCount      int64  `gorm:"default:0"`
+	OutputTokens   int64  `gorm:"default:0"`
+	GenerationMs   int64  `gorm:"default:0"`
+	InputTokens    int64  `gorm:"default:0"`
+	CachedTokens   int64  `gorm:"default:0"`
+}
+
+func UpsertChannelPerfMetric(ctx context.Context, metric *ChannelPerfMetric) error {
+	return DB.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "channel_id"}, {Name: "model_name"}, {Name: "bucket_ts"}},
+		DoUpdates: clause.Assignments(map[string]any{
+			"request_count":    gorm.Expr("channel_perf_metrics.request_count + ?", metric.RequestCount),
+			"success_count":    gorm.Expr("channel_perf_metrics.success_count + ?", metric.SuccessCount),
+			"total_latency_ms": gorm.Expr("channel_perf_metrics.total_latency_ms + ?", metric.TotalLatencyMs),
+			"ttft_sum_ms":      gorm.Expr("channel_perf_metrics.ttft_sum_ms + ?", metric.TtftSumMs),
+			"ttft_count":       gorm.Expr("channel_perf_metrics.ttft_count + ?", metric.TtftCount),
+			"output_tokens":    gorm.Expr("channel_perf_metrics.output_tokens + ?", metric.OutputTokens),
+			"generation_ms":    gorm.Expr("channel_perf_metrics.generation_ms + ?", metric.GenerationMs),
+			"input_tokens":     gorm.Expr("channel_perf_metrics.input_tokens + ?", metric.InputTokens),
+			"cached_tokens":    gorm.Expr("channel_perf_metrics.cached_tokens + ?", metric.CachedTokens),
+		}),
+	}).Create(metric).Error
+}
+
+func GetChannelPerfMetrics(startTs int64, endTs int64) ([]ChannelPerfMetric, error) {
+	var metrics []ChannelPerfMetric
+	err := DB.Where("bucket_ts >= ? AND bucket_ts <= ?", startTs, endTs).Find(&metrics).Error
+	return metrics, err
 }

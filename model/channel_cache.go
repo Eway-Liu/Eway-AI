@@ -3,7 +3,9 @@ package model
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -120,76 +122,53 @@ func SyncChannelCache(frequency int) {
 	}
 }
 
-func GetRandomSatisfiedChannel(
-	group string,
-	model string,
-	retry int,
-	filters []dto.ChannelFilter,
-) (*Channel, error) {
-	// if memory cache is disabled, get channel directly from database
-	if !common.MemoryCacheEnabled {
-		return GetChannel(group, model, retry, filters)
+func GetRandomSatisfiedChannel(group string, model string, filters []dto.ChannelFilter) (*Channel, error) {
+	tiers, err := SatisfiedChannelTiers(group, model, filters)
+	if err != nil || len(tiers) == 0 {
+		return nil, err
 	}
+	return PickWeightedChannel(tiers[0])
+}
 
+// SatisfiedChannelTiers returns the enabled channels that can serve the
+// request, grouped by priority with the highest priority first.
+func SatisfiedChannelTiers(group string, model string, filters []dto.ChannelFilter) ([][]*Channel, error) {
+	if !common.MemoryCacheEnabled {
+		return databaseChannelTiers(group, model, filters)
+	}
+	return cachedChannelTiers(group, model, filters)
+}
+
+func cachedChannelTiers(group string, model string, filters []dto.ChannelFilter) ([][]*Channel, error) {
 	channelSyncLock.RLock()
 	defer channelSyncLock.RUnlock()
 
 	// First, try to find channels with the exact model name.
-	channels, _ := filterCandidateIDs(group2model2channels[group][model], model, filters)
+	ids, _ := filterCandidateIDs(group2model2channels[group][model], model, filters)
 
 	// If no channels found, try to find channels with the normalized model name.
-	if len(channels) == 0 {
+	if len(ids) == 0 {
 		normalizedModel := ratio_setting.RoutingMatchModelName(model)
-		channels, _ = filterCandidateIDs(group2model2channels[group][normalizedModel], model, filters)
+		ids, _ = filterCandidateIDs(group2model2channels[group][normalizedModel], model, filters)
 	}
 
-	if len(channels) == 0 {
-		return nil, nil
-	}
-
-	if len(channels) == 1 {
-		if channel, ok := channelsIDM[channels[0]]; ok {
-			return channel, nil
+	byPriority := make(map[int64][]*Channel)
+	for _, id := range ids {
+		channel, ok := channelsIDM[id]
+		if !ok {
+			return nil, fmt.Errorf("database consistency error: channel #%d does not exist, please contact the administrator", id)
 		}
-		return nil, fmt.Errorf("database consistency error: channel #%d does not exist, please contact the administrator", channels[0])
+		byPriority[channel.GetPriority()] = append(byPriority[channel.GetPriority()], channel)
 	}
+	return priorityTiers(byPriority), nil
+}
 
-	uniquePriorities := make(map[int]bool)
-	for _, channelId := range channels {
-		if channel, ok := channelsIDM[channelId]; ok {
-			uniquePriorities[int(channel.GetPriority())] = true
-		} else {
-			return nil, fmt.Errorf("database consistency error: channel #%d does not exist, please contact the administrator", channelId)
-		}
+func priorityTiers(byPriority map[int64][]*Channel) [][]*Channel {
+	tiers := make([][]*Channel, 0, len(byPriority))
+	for _, priority := range slices.Backward(slices.Sorted(maps.Keys(byPriority))) {
+		tiers = append(tiers, byPriority[priority])
 	}
-	var sortedUniquePriorities []int
-	for priority := range uniquePriorities {
-		sortedUniquePriorities = append(sortedUniquePriorities, priority)
-	}
-	sort.Sort(sort.Reverse(sort.IntSlice(sortedUniquePriorities)))
-
-	if retry >= len(uniquePriorities) {
-		retry = len(uniquePriorities) - 1
-	}
-	targetPriority := int64(sortedUniquePriorities[retry])
-
-	// get the priority for the given retry number
-	var targetChannels []*Channel
-	for _, channelId := range channels {
-		if channel, ok := channelsIDM[channelId]; ok {
-			if channel.GetPriority() == targetPriority {
-				targetChannels = append(targetChannels, channel)
-			}
-		} else {
-			return nil, fmt.Errorf("database consistency error: channel #%d does not exist, please contact the administrator", channelId)
-		}
-	}
-
-	if len(targetChannels) == 0 {
-		return nil, errors.New(fmt.Sprintf("no channel found, group: %s, model: %s, priority: %d", group, model, targetPriority))
-	}
-
-	return PickWeightedChannel(targetChannels)
+	return tiers
 }
 
 // PickWeightedChannel selects among channels at the same priority. A set

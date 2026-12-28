@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	perfmetrics "github.com/QuantumNous/new-api/pkg/perf_metrics"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
@@ -129,4 +130,43 @@ func GetGroupStatus(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+}
+
+// GetChannelPerformance reports how each channel serves each model. It names
+// channels, so it is only routed for administrators who may read them.
+func GetChannelPerformance(c *gin.Context) {
+	hours, _ := strconv.Atoi(c.DefaultQuery("hours", "24"))
+	statuses, windowEnd, err := perfmetrics.QueryChannelStatus(hours)
+	if err != nil {
+		common.ApiErrorStatus(c, http.StatusInternalServerError, err)
+		return
+	}
+	ids := lo.Uniq(lo.Map(statuses, func(status perfmetrics.ChannelStatus, _ int) int { return status.ChannelID }))
+	channels, err := model.GetChannelsByIds(ids)
+	if err != nil {
+		common.ApiErrorStatus(c, http.StatusInternalServerError, err)
+		return
+	}
+	byID := lo.KeyBy(channels, func(channel *model.Channel) int { return channel.Id })
+	type channelPerformance struct {
+		perfmetrics.ChannelStatus
+		service.ChannelRoutingStatus
+		ChannelName string `json:"channel_name"`
+		Priority    int64  `json:"priority"`
+	}
+	items := make([]channelPerformance, 0, len(statuses))
+	for _, status := range statuses {
+		// The statistics of a deleted channel help nobody choose.
+		channel := byID[status.ChannelID]
+		if channel == nil {
+			continue
+		}
+		items = append(items, channelPerformance{
+			ChannelStatus: status, ChannelRoutingStatus: service.GetChannelRoutingStatus(status.ChannelID, status.Model),
+			ChannelName: channel.Name, Priority: channel.GetPriority(),
+		})
+	}
+	common.ApiSuccess(c, gin.H{
+		"window_end": windowEnd, "routing_mode": operation_setting.GetChannelRoutingSetting().Mode, "items": items,
+	})
 }

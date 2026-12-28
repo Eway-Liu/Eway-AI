@@ -34,6 +34,9 @@ type PolicyEvent struct {
 	ElapsedMS   int64          `json:"elapsed_ms"`
 	Decision    PolicyDecision `json:"decision"`
 	Health      string         `json:"health,omitempty"`
+	// SuggestedChannelID is the channel performance routing would have picked
+	// for this attempt; it is only set in observe mode.
+	SuggestedChannelID int `json:"suggested_channel_id,omitempty"`
 }
 
 // RequestPolicyState records how one request was routed so administrators can
@@ -49,8 +52,10 @@ type RequestPolicyState struct {
 	RuleName          string
 	Successful        bool
 	OutcomeRecorded   bool
-	mu                sync.Mutex
-	events            []PolicyEvent
+	// SuggestedChannelID is reported by the next attempt.
+	SuggestedChannelID int
+	mu                 sync.Mutex
+	events             []PolicyEvent
 }
 
 func RequestPolicy(c *gin.Context) *RequestPolicyState {
@@ -92,7 +97,8 @@ func (s *RequestPolicyState) BeginAttempt(channel *model.Channel, group string) 
 	s.Successful = false
 	s.OutcomeRecorded = false
 	s.SelectedGroup = group
-	s.AddEvent(PolicyEvent{ChannelID: channel.Id, Decision: PolicyDecision{Action: "attempt", Reason: "channel_selected", Source: "routing"}})
+	s.AddEvent(PolicyEvent{ChannelID: channel.Id, SuggestedChannelID: s.SuggestedChannelID, Decision: PolicyDecision{Action: "attempt", Reason: "channel_selected", Source: "routing"}})
+	s.SuggestedChannelID = 0
 }
 
 // RelayErrorSource tells where a failed attempt went wrong: "channel" for the

@@ -1028,3 +1028,17 @@ it.each([
     expect(api.patch).not.toHaveBeenCalled()
   }
 )
+
+it('switching performance routing saves only its mode', async () => {
+  show()
+  const modes = await screen.findByRole('radiogroup', {
+    name: 'Performance routing',
+  })
+  expect(within(modes).getByRole('radio', { name: 'Off' })).toBeChecked()
+  await userEvent.click(within(modes).getByRole('radio', { name: 'Observe' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+  await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(api.patch).mock.calls[0][1]).toEqual({
+    options: { 'channel_routing_setting.mode': 'observe' },
+  })
+})

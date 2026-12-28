@@ -43,6 +43,15 @@ export function PolicyDecisionRecord(props: {
             {event.rule ? ` · ${event.rule}` : ''}
             {event.status ? ` · HTTP ${event.status}` : ''}
           </p>
+          {event.suggested_channel_id ? (
+            <p className='text-muted-foreground text-xs'>
+              {t('Performance routing would pick {{channel}}', {
+                channel:
+                  props.channelNames?.[event.suggested_channel_id] ??
+                  `#${event.suggested_channel_id}`,
+              })}
+            </p>
+          ) : null}
           <p className='text-muted-foreground text-xs'>
             {t('Source')}: {policyLabel(t, event.decision.source)}
             {event.health ? ` · ${policyLabel(t, event.health)}` : ''}

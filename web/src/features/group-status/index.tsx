@@ -12,6 +12,7 @@ import type {
   HourlyGroupStatus,
 } from '@/features/group-status/types'
 import {
+  formatCacheRate,
   formatLatency,
   formatThroughput,
 } from '@/features/performance-metrics/lib/format'
@@ -120,7 +121,7 @@ export function GroupStatusPanel() {
 }
 
 /** What the block colors mean. */
-function StatusLegend() {
+export function StatusLegend() {
   const { t } = useTranslation()
   const items = [
     { className: 'bg-emerald-500', label: '≥ 90%' },
@@ -195,7 +196,7 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
   )
 }
 
-function GroupMetric(props: { label: string; children: ReactNode }) {
+export function GroupMetric(props: { label: string; children: ReactNode }) {
   return (
     <div
       className='text-muted-foreground flex min-w-0 flex-col justify-between text-sm tabular-nums @min-[54rem]:text-right'
@@ -207,11 +208,7 @@ function GroupMetric(props: { label: string; children: ReactNode }) {
   )
 }
 
-function formatCacheRate(rate: number | null): string {
-  return rate === null ? '—' : `${rate.toFixed(2)}%`
-}
-
-function StatusBlock(props: { hour: HourlyGroupStatus }) {
+export function StatusBlock(props: { hour: HourlyGroupStatus }) {
   const { t } = useTranslation()
   const rate = props.hour.successRate
   const unknown =

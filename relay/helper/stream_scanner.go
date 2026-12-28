@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
@@ -128,12 +129,24 @@ type streamScannerConfig struct {
 }
 
 // WithFirstResponsePredicate delays info.SetFirstResponseTime until a
-// non-[DONE] SSE data frame satisfies pred. A nil predicate preserves the
-// default behavior of recording the first non-[DONE] data frame.
+// non-[DONE] SSE data frame satisfies pred. The default is HasStreamOutput.
 func WithFirstResponsePredicate(pred func(data string) bool) StreamScannerOption {
 	return func(cfg *streamScannerConfig) {
 		cfg.isFirstResponse = pred
 	}
+}
+
+// HasStreamOutput tells whether a stream event may carry generated output. The
+// Claude and Responses APIs announce a message before its first token, and
+// those announcements must not count as the first token.
+func HasStreamOutput(data string) bool {
+	switch ojson.Get(data, "type").String() {
+	case "message_start", "content_block_start", "ping", "keepalive",
+		"response.created", "response.queued", "response.in_progress",
+		"response.output_item.added", "response.content_part.added", "response.reasoning_summary_part.added":
+		return false
+	}
+	return true
 }
 
 func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo, dataHandler func(data string, sr *StreamResult), opts ...StreamScannerOption) {
@@ -142,7 +155,7 @@ func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 		return
 	}
 
-	var cfg streamScannerConfig
+	cfg := streamScannerConfig{isFirstResponse: HasStreamOutput}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(&cfg)
@@ -347,7 +360,7 @@ func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 				continue
 			}
 			if data != "[DONE]" {
-				if info.IsFirstResponsePending() && (cfg.isFirstResponse == nil || cfg.isFirstResponse(data)) {
+				if info.IsFirstResponsePending() && cfg.isFirstResponse(data) {
 					info.SetFirstResponseTime()
 				}
 				info.ReceivedResponseCount++

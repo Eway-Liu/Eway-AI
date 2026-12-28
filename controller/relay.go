@@ -249,16 +249,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		// The request plugins' reply checks read the answer this attempt
 		// writes; without a reply instance nothing changes.
 		finishReply := requestplugin.Reply(c, relayFormat, relayInfo)
-		switch relayFormat {
-		case types.RelayFormatOpenAIRealtime:
-			newAPIError = relay.WssHelper(c, relayInfo)
-		case types.RelayFormatClaude:
-			newAPIError = relay.ClaudeHelper(c, relayInfo)
-		case types.RelayFormatGemini:
-			newAPIError = geminiRelayHandler(c, relayInfo)
-		default:
-			newAPIError = relayHandler(c, relayInfo)
-		}
+		newAPIError = relayChannelAttempt(c, relayFormat, relayInfo, channel.Id)
 		finishReply()
 
 		if newAPIError == nil {
@@ -283,6 +274,37 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	if len(useChannel) > 1 {
 		retryLogStr := common.LogText("retry: %s", strings.Trim(strings.Join(strings.Fields(fmt.Sprint(useChannel)), "->"), "[]"))
 		logger.LogInfo(c, retryLogStr)
+	}
+}
+
+// relayChannelAttempt sends the request to the selected channel and samples the
+// outcome for the channel's performance. A Realtime session has no single
+// answer to time.
+func relayChannelAttempt(c *gin.Context, relayFormat types.RelayFormat, relayInfo *relaycommon.RelayInfo, channelID int) (apiErr *types.NewAPIError) {
+	attempt := service.BeginChannelAttempt(relayInfo, channelID, service.IsAffinityChannel(c, channelID))
+	defer func() {
+		recovered := recover()
+		switch {
+		case relayFormat == types.RelayFormatOpenAIRealtime:
+			attempt.Cancel()
+		case recovered != nil:
+			attempt.End(c.Request.Context(), relayInfo, types.NewError(fmt.Errorf("relay panic: %v", recovered), types.ErrorCodeBadResponse))
+		default:
+			attempt.End(c.Request.Context(), relayInfo, apiErr)
+		}
+		if recovered != nil {
+			panic(recovered)
+		}
+	}()
+	switch relayFormat {
+	case types.RelayFormatOpenAIRealtime:
+		return relay.WssHelper(c, relayInfo)
+	case types.RelayFormatClaude:
+		return relay.ClaudeHelper(c, relayInfo)
+	case types.RelayFormatGemini:
+		return geminiRelayHandler(c, relayInfo)
+	default:
+		return relayHandler(c, relayInfo)
 	}
 }
 
@@ -711,7 +733,18 @@ func executeTaskSubmissionWith(
 		c.Request.Body = io.NopCloser(bodyStorage)
 
 		stage = "submit"
-		result, taskErr = submit(c, relayInfo)
+		attempt := service.BeginChannelAttempt(relayInfo, channel.Id, false)
+		func() {
+			// Covers a panic, which says nothing about the channel.
+			defer attempt.Cancel()
+			result, taskErr = submit(c, relayInfo)
+			switch {
+			case taskErr == nil:
+				attempt.End(c.Request.Context(), relayInfo, nil)
+			case !taskErr.LocalError:
+				attempt.End(c.Request.Context(), relayInfo, taskSubmissionAPIError(taskErr))
+			}
+		}()
 		if requestErr := c.Request.Context().Err(); requestErr != nil {
 			diagnostics.cancelled("after_submit", retryParam.GetRetry()+1)
 			taskErr = service.TaskErrorWrapperLocal(requestErr, "request_cancelled", http.StatusRequestTimeout)

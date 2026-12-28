@@ -83,6 +83,7 @@ func flushBuckets(ctx context.Context, includeCurrent bool) {
 		deleteOldEmptyBucket(k, key)
 		return true
 	})
+	flushChannelBuckets(ctx, includeCurrent, currentBucket)
 }
 
 func deleteOldEmptyBucket(k bucketKey, rawKey any) {

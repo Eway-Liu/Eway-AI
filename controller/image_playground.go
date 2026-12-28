@@ -117,7 +117,7 @@ func ImagePlaygroundModels(c *gin.Context) {
 	models := make([]string, 0)
 	parameters := make(map[string]imagePlaygroundParameters)
 	for _, name := range model.GetGroupEnabledModels(group) {
-		channel, err := model.GetRandomSatisfiedChannel(group, name, 0, []dto.ChannelFilter{imagePlaygroundFilter})
+		channel, err := model.GetRandomSatisfiedChannel(group, name, []dto.ChannelFilter{imagePlaygroundFilter})
 		if err != nil {
 			common.ApiError(c, err)
 			return
@@ -130,7 +130,7 @@ func ImagePlaygroundModels(c *gin.Context) {
 		if len(options.Sizes) == 0 {
 			continue
 		}
-		editor, err := model.GetRandomSatisfiedChannel(group, name, 0, []dto.ChannelFilter{imageEditFilter})
+		editor, err := model.GetRandomSatisfiedChannel(group, name, []dto.ChannelFilter{imageEditFilter})
 		if err != nil {
 			common.ApiError(c, err)
 			return

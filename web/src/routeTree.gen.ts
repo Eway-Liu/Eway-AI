@@ -26,6 +26,7 @@ import { Route as errors403RouteImport } from './routes/(errors)/403'
 import { Route as errors404RouteImport } from './routes/(errors)/404'
 import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
+import { Route as AuthenticatedChannelPerformanceRouteImport } from './routes/_authenticated/channel-performance'
 import { Route as AuthenticatedChat2linkRouteImport } from './routes/_authenticated/chat2link'
 import { Route as AuthenticatedDocsRouteImport } from './routes/_authenticated/docs'
 import { Route as AuthenticatedGroupStatusRouteImport } from './routes/_authenticated/group-status'
@@ -164,6 +165,12 @@ const errors503Route = errors503RouteImport.update({
   path: '/503',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedChannelPerformanceRoute =
+  AuthenticatedChannelPerformanceRouteImport.update({
+    id: '/channel-performance',
+    path: '/channel-performance',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedChat2linkRoute = AuthenticatedChat2linkRouteImport.update({
   id: '/chat2link',
   path: '/chat2link',
@@ -493,6 +500,7 @@ export interface FileRoutesByFullPath {
   '/404': typeof errors404Route
   '/500': typeof errors500Route
   '/503': typeof errors503Route
+  '/channel-performance': typeof AuthenticatedChannelPerformanceRoute
   '/chat2link': typeof AuthenticatedChat2linkRoute
   '/docs': typeof AuthenticatedDocsRoute
   '/group-status': typeof AuthenticatedGroupStatusRoute
@@ -563,6 +571,7 @@ export interface FileRoutesByTo {
   '/404': typeof errors404Route
   '/500': typeof errors500Route
   '/503': typeof errors503Route
+  '/channel-performance': typeof AuthenticatedChannelPerformanceRoute
   '/chat2link': typeof AuthenticatedChat2linkRoute
   '/docs': typeof AuthenticatedDocsRoute
   '/group-status': typeof AuthenticatedGroupStatusRoute
@@ -637,6 +646,7 @@ export interface FileRoutesById {
   '/(errors)/404': typeof errors404Route
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
+  '/_authenticated/channel-performance': typeof AuthenticatedChannelPerformanceRoute
   '/_authenticated/chat2link': typeof AuthenticatedChat2linkRoute
   '/_authenticated/docs': typeof AuthenticatedDocsRoute
   '/_authenticated/group-status': typeof AuthenticatedGroupStatusRoute
@@ -710,6 +720,7 @@ export interface FileRouteTypes {
     | '/404'
     | '/500'
     | '/503'
+    | '/channel-performance'
     | '/chat2link'
     | '/docs'
     | '/group-status'
@@ -780,6 +791,7 @@ export interface FileRouteTypes {
     | '/404'
     | '/500'
     | '/503'
+    | '/channel-performance'
     | '/chat2link'
     | '/docs'
     | '/group-status'
@@ -853,6 +865,7 @@ export interface FileRouteTypes {
     | '/(errors)/404'
     | '/(errors)/500'
     | '/(errors)/503'
+    | '/_authenticated/channel-performance'
     | '/_authenticated/chat2link'
     | '/_authenticated/docs'
     | '/_authenticated/group-status'
@@ -1047,6 +1060,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/503'
       preLoaderRoute: typeof errors503RouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/channel-performance': {
+      id: '/_authenticated/channel-performance'
+      path: '/channel-performance'
+      fullPath: '/channel-performance'
+      preLoaderRoute: typeof AuthenticatedChannelPerformanceRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/chat2link': {
       id: '/_authenticated/chat2link'
@@ -1520,6 +1540,7 @@ const AuthenticatedSystemSettingsRouteRouteWithChildren =
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemSettingsRouteRoute: typeof AuthenticatedSystemSettingsRouteRouteWithChildren
+  AuthenticatedChannelPerformanceRoute: typeof AuthenticatedChannelPerformanceRoute
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
   AuthenticatedDocsRoute: typeof AuthenticatedDocsRoute
   AuthenticatedGroupStatusRoute: typeof AuthenticatedGroupStatusRoute
@@ -1554,6 +1575,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSystemSettingsRouteRoute:
     AuthenticatedSystemSettingsRouteRouteWithChildren,
+  AuthenticatedChannelPerformanceRoute: AuthenticatedChannelPerformanceRoute,
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
   AuthenticatedDocsRoute: AuthenticatedDocsRoute,
   AuthenticatedGroupStatusRoute: AuthenticatedGroupStatusRoute,

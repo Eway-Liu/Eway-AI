@@ -8,6 +8,8 @@ export type PolicyDecision = { action: string; reason: string; source: string }
 export type PolicyEvent = {
   attempt: number
   channel_id?: number
+  // Set in observe mode: the channel performance routing would have picked.
+  suggested_channel_id?: number
   group?: string
   rule?: string
   status?: number

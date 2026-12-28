@@ -39,6 +39,7 @@ func requestPolicyDefaultOptions() map[string]string {
 	for prefix, value := range map[string]any{
 		"channel_affinity_setting.": operation_setting.GetChannelAffinitySetting(),
 		"monitor_setting.":          operation_setting.GetMonitorSetting(),
+		"channel_routing_setting.":  operation_setting.GetChannelRoutingSetting(),
 	} {
 		fields, err := config.ConfigToMap(value)
 		if err != nil {
@@ -63,7 +64,7 @@ func IsRequestPolicyOption(key string) bool {
 		return true
 	}
 	switch key {
-	case "AutomaticEnableChannelEnabled", "ChannelDisableThreshold", "monitor_setting.auto_test_channel_enabled", "monitor_setting.auto_test_channel_disable_email_enabled",
+	case "channel_routing_setting.mode", "AutomaticEnableChannelEnabled", "ChannelDisableThreshold", "monitor_setting.auto_test_channel_enabled", "monitor_setting.auto_test_channel_disable_email_enabled",
 		"monitor_setting.auto_test_channel_minutes", "monitor_setting.channel_test_concurrency", "monitor_setting.channel_test_mode",
 		"RetryTimes", "AutomaticRetryStatusCodes", "AutomaticDisableChannelEnabled", "AutomaticDisableStatusCodes", "AutomaticDisableKeywords":
 		return true
@@ -160,6 +161,12 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 	case "scheduled_all", "auto_ban_only", "passive_recovery":
 	default:
 		return nil, fmt.Errorf("invalid channel test mode")
+	}
+
+	switch raw["channel_routing_setting.mode"] {
+	case operation_setting.ChannelRoutingOff, operation_setting.ChannelRoutingObserve, operation_setting.ChannelRoutingOn:
+	default:
+		return nil, fmt.Errorf("invalid channel routing mode")
 	}
 
 	if snapshot.Affinity.MaxEntries < 0 || snapshot.Affinity.DefaultTTLSeconds < 0 {

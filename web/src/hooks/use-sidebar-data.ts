@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   Activity,
+  Gauge,
   BookOpen,
   Box,
   ChartColumnStacked,
@@ -151,6 +152,11 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             title: t('Channels'),
             url: '/channels',
             icon: Radio,
+          },
+          {
+            title: t('Channel performance'),
+            url: '/channel-performance',
+            icon: Gauge,
           },
           {
             title: t('Models'),

@@ -37,7 +37,10 @@ func Init() {
 // RecordRelayResult samples one finished relay exactly once, at the request
 // boundary, regardless of how many channel attempts it took.
 func RecordRelayResult(ctx context.Context, info *relaycommon.RelayInfo, apiErr *types.NewAPIError) {
-	if sample, ok := relaySample(ctx, info, apiErr); ok {
+	if info == nil {
+		return
+	}
+	if sample, ok := relaySample(ctx, info, apiErr, info.StartTime); ok {
 		Record(sample)
 	}
 }
@@ -50,7 +53,7 @@ func RecordChannelTest(ctx context.Context, channel *model.Channel, info *relayc
 	if channel == nil || info == nil || !slices.Contains(channel.GetModels(), info.OriginModelName) {
 		return
 	}
-	sample, ok := relaySample(ctx, info, apiErr)
+	sample, ok := relaySample(ctx, info, apiErr, info.StartTime)
 	if !ok {
 		return
 	}
@@ -63,23 +66,20 @@ func RecordChannelTest(ctx context.Context, channel *model.Channel, info *relayc
 	}
 }
 
-// relaySample turns one finished relay into a health sample; false means the
-// outcome is not a health signal.
-func relaySample(ctx context.Context, info *relaycommon.RelayInfo, apiErr *types.NewAPIError) (Sample, bool) {
-	if info == nil {
-		return Sample{}, false
-	}
+// relaySample turns one relay that began at start into a health sample; false
+// means the outcome is not a health signal.
+func relaySample(ctx context.Context, info *relaycommon.RelayInfo, apiErr *types.NewAPIError, start time.Time) (Sample, bool) {
 	outcome := ClassifyRelayOutcome(ctx, info, apiErr)
 	if outcome == OutcomeIgnored {
 		return Sample{}, false
 	}
 	now := time.Now()
-	hasTtft := info.IsStream && info.HasSendResponse()
+	hasTtft := info.IsStream && info.FirstResponseTime.After(start)
 	ttftMs := int64(0)
 	if hasTtft {
-		ttftMs = info.FirstResponseTime.Sub(info.StartTime).Milliseconds()
+		ttftMs = info.FirstResponseTime.Sub(start).Milliseconds()
 	}
-	latencyMs := now.Sub(info.StartTime).Milliseconds()
+	latencyMs := now.Sub(start).Milliseconds()
 	generationMs := latencyMs
 	if hasTtft {
 		generationMs = now.Sub(info.FirstResponseTime).Milliseconds()

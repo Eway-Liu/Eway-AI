@@ -1034,6 +1034,12 @@ func (info *RelayInfo) SetFirstResponseTime() {
 	}
 }
 
+// ResetFirstResponse makes the next channel attempt time its own first token.
+func (info *RelayInfo) ResetFirstResponse() {
+	info.FirstResponseTime = info.StartTime.Add(-time.Second)
+	info.isFirstResponse = true
+}
+
 func (info *RelayInfo) HasSendResponse() bool {
 	return info.FirstResponseTime.After(info.StartTime)
 }

@@ -370,6 +370,47 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			assert.Equal(t, 98.04, combined.Summary.SuccessRate)
 			assert.Equal(t, 99.01, combined.Models[0].SuccessRate)
 
+			t.Run("channel attempts survive flushing and stay apart per channel", func(t *testing.T) {
+				require.NoError(t, db.Migrator().DropTable(&model.ChannelPerfMetric{}))
+				require.NoError(t, db.AutoMigrate(&model.ChannelPerfMetric{}))
+				require.NoError(t, db.AutoMigrate(&model.ChannelPerfMetric{}))
+				channelBuckets.Clear()
+				t.Cleanup(channelBuckets.Clear)
+				success := Sample{Model: "m", Success: true, HasTtft: true, TtftMs: 200, OutputTokens: 100, GenerationMs: 2000, InputTokens: 400, CachedTokens: 100}
+				for range 3 {
+					RecordChannel(7, success)
+				}
+				RecordChannel(7, Sample{Model: "m"})
+				RecordChannel(8, success)
+				before, windowEnd, err := QueryChannelStatus(24)
+				require.NoError(t, err)
+				require.Len(t, before, 2)
+				assert.Equal(t, 7, before[0].ChannelID)
+				assert.Equal(t, int64(4), before[0].RequestCount)
+				assert.Equal(t, 75.0, before[0].SuccessRate)
+				assert.Equal(t, int64(200), before[0].AvgTtftMs)
+				assert.Equal(t, 50.0, before[0].AvgTps)
+				assert.Equal(t, lo.ToPtr(25.0), before[0].CacheRate)
+				require.Len(t, before[0].Series, 1)
+				assert.Equal(t, windowEnd-windowEnd%3600, before[0].Series[0].Ts)
+
+				flushChannelBuckets(t.Context(), true, bucketStart(time.Now().Unix()))
+				var rows int64
+				require.NoError(t, db.Model(&model.ChannelPerfMetric{}).Count(&rows).Error)
+				assert.Equal(t, int64(2), rows)
+				after, _, err := QueryChannelStatus(24)
+				require.NoError(t, err)
+				assert.Equal(t, before, after)
+				RecordChannel(7, Sample{Model: "m"})
+				flushChannelBuckets(t.Context(), true, bucketStart(time.Now().Unix()))
+				after, _, err = QueryChannelStatus(24)
+				require.NoError(t, err)
+				assert.Equal(t, 60.0, after[0].SuccessRate, "a second flush adds to the stored row")
+				require.NoError(t, model.DeletePerfMetricsBefore(time.Now().Unix()+3600))
+				require.NoError(t, db.Model(&model.ChannelPerfMetric{}).Count(&rows).Error)
+				assert.Zero(t, rows)
+			})
+
 			t.Run("recent models are summarized over their status sample hours", func(t *testing.T) {
 				for i := range 26 {
 					require.NoError(t, model.UpsertPerfMetric(t.Context(), &model.PerfMetric{

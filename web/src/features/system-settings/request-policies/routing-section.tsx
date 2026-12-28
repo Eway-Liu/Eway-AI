@@ -41,6 +41,7 @@ import {
   routingPolicyOptions,
   type RoutingPolicyFormValues,
 } from './routing-form'
+import { RoutingModeSection } from './routing-mode-section'
 import { useSavePolicy } from './use-save-policy'
 
 export function RoutingPolicySection() {
@@ -101,6 +102,9 @@ function RoutingPolicyEditor(props: { config: PolicyConfig }) {
         if (key === 'AutomaticRetryStatusCodes') {
           return value !== parseHttpStatusCodeRules(previous).normalized
         }
+        if (key === 'channel_routing_setting.mode') {
+          return value !== (previous || 'off')
+        }
         return value !== previous
       })
     )
@@ -145,6 +149,7 @@ function RoutingPolicyEditor(props: { config: PolicyConfig }) {
               </FormItem>
             )}
           />
+          <RoutingModeSection />
           <RetrySection />
           {mutation.isError ? (
             <p role='alert' className='text-destructive text-sm'>
