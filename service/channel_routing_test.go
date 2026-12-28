@@ -101,7 +101,7 @@ func TestRoutingPicksByPerformance(t *testing.T) {
 	})
 	t.Run("cache misses only matter to sessions", func(t *testing.T) {
 		r := newChannelRouter()
-		for id, cached := range map[int]int64{1: 9000, 2: 0} {
+		for id, cached := range map[int]int64{1: 9000, 2: 8000} {
 			sample := routingSuccess
 			sample.InputTokens, sample.CachedTokens = 10000, cached
 			for range 40 {
@@ -112,6 +112,19 @@ func TestRoutingPicksByPerformance(t *testing.T) {
 		for range 50 {
 			assert.Equal(t, 1, r.pick(now, routingTiers([]int{1, 2})[0], "m", 0, true).Id)
 		}
+	})
+	t.Run("serving only huge prompts does not look slow", func(t *testing.T) {
+		r := newChannelRouter()
+		later := now.Add(5 * time.Hour)
+		large, huge := routingSuccess, routingSuccess
+		large.InputTokens, large.TtftMs = 50_000, 5000
+		huge.InputTokens, huge.TtftMs = 300_000, 15000
+		// The first round only teaches the model's usual speeds.
+		for _, at := range []time.Time{now, later} {
+			recordRouting(r, at, 1, large, 40)
+			recordRouting(r, at, 2, huge, 40)
+		}
+		assert.Len(t, pickRates(r, later, 1, 2), 2)
 	})
 	t.Run("equal channels share by running requests", func(t *testing.T) {
 		r := newChannelRouter()

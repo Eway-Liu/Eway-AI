@@ -25,6 +25,7 @@ const (
 	routingMinSamples       = 10
 	routingTolerance        = 0.1
 	routingFailureCost      = 3
+	routingCacheMissCost    = 3
 	routingTypicalOutput    = 500
 	routingDefaultTps       = 60
 	routingDefaultTtft      = 5.0
@@ -64,7 +65,7 @@ type channelHealth struct {
 
 type modelBaseline struct {
 	updated time.Time
-	ttft    [3]decayedMean // seconds by prompt size
+	ttft    [5]decayedMean // seconds by prompt size
 	tps     decayedMean
 }
 
@@ -96,8 +97,12 @@ func promptBucket(tokens int64) int {
 		return 0
 	case tokens < 32_000:
 		return 1
+	case tokens < 128_000:
+		return 2
+	case tokens < 256_000:
+		return 3
 	}
-	return 2
+	return 4
 }
 
 type channelModelKey struct {
@@ -331,7 +336,7 @@ func (r *channelRouter) cost(now time.Time, key channelModelKey, bucket int, cac
 		health.generation.mean(1)*routingTypicalOutput/baseline.averageTps()
 	penalty := 1 + routingFailureCost*health.failures.mean(0)
 	if cacheable {
-		penalty += 1 - health.cachedTokens.mean(routingDefaultCacheRate)
+		penalty += routingCacheMissCost * (1 - health.cachedTokens.mean(routingDefaultCacheRate))
 	}
 	return seconds * penalty, health.failures.weight * decayFactor(now.Sub(health.updated), routingHalfLife)
 }
