@@ -6,17 +6,21 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/relay"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 )
 
 type responsesWSRequestContextKey struct{}
@@ -111,8 +115,39 @@ func newResponsesWSRequestRunner(c *gin.Context) relay.ResponsesWSRequestRunner 
 	}
 }
 
+// responsesWebSocketAvailable reports whether the token has a model a WebSocket
+// can serve. The handshake does not name the model, so each response.create is
+// checked again. A pinned channel is left to that check.
+func responsesWebSocketAvailable(c *gin.Context) bool {
+	if _, pinned, _ := service.GetChannelConstraints(c).ResolvedPin(); pinned {
+		return true
+	}
+	groups, err := getModelListGroups(c)
+	if err != nil {
+		return false
+	}
+	policy := requestModelListPolicy(c)
+	return slices.ContainsFunc(service.GetGroupsEnabledModels(groups.ownerGroups), func(name string) bool {
+		if !policy.allows(name) {
+			return false
+		}
+		webSocket, _ := service.ResponsesWebSocketServes(groups.ownerGroups, name)
+		return webSocket
+	})
+}
+
 func ResponsesWebSocket(c *gin.Context) {
 	requestID := c.GetString(common.RequestIdKey)
+	if websocket.IsWebSocketUpgrade(c.Request) && !responsesWebSocketAvailable(c) {
+		// Codex answers 426 by using HTTP for the rest of its session.
+		c.Header("Upgrade", "websocket")
+		c.JSON(http.StatusUpgradeRequired, gin.H{"error": types.OpenAIError{
+			Message: common.MessageWithRequestId(i18n.T(c, i18n.MsgRelayWebSocketUnavailable), requestID),
+			Type:    "invalid_request_error",
+			Code:    "websocket_unavailable",
+		}})
+		return
+	}
 	runner := newResponsesWSRequestRunner(c)
 	ws, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {

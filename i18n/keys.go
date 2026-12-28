@@ -54,6 +54,7 @@ const (
 	MsgRelayRequestPluginFailed          = "relay.request_plugin_failed"
 	MsgRelayResponseRejected             = "relay.response_rejected"
 	MsgRelayUpstreamNoOutput             = "relay.upstream_no_output"
+	MsgRelayWebSocketUnavailable         = "relay.websocket_unavailable"
 )
 
 // Emails and the name of the token created at registration, in the

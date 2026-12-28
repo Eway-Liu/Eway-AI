@@ -201,7 +201,8 @@ func (s *responsesWSSession) runRequest(state *responsesWSCallState, message []b
 		// before that release, so a concurrent upstream close cannot report it
 		// as a normal closure; shutdown itself takes neither lock.
 		outgoing := state.terminal
-		if apiErr != nil {
+		// Codex moves to HTTP on a 1009 close only if no event came before it.
+		if apiErr != nil && state.closeCode != websocket.CloseMessageTooBig {
 			if body, err := buildResponsesWSErrorPayload(envelope.EventID, streamID, apiErr, upstreamURLs...); err == nil {
 				outgoing = &responsesWSMessage{kind: websocket.TextMessage, body: body}
 			}
@@ -233,6 +234,10 @@ func (s *responsesWSSession) runRequest(state *responsesWSCallState, message []b
 		}
 		c.Request.Body = io.NopCloser(bytes.NewReader(create.Body))
 		c.Request.ContentLength = int64(len(create.Body))
+		if s.lockedChannelID == 0 && onlyHTTPServesResponses(c, create.Request.Model) {
+			state.closeCode, state.closeReason = websocket.CloseMessageTooBig, "no WebSocket channel for this model, use HTTP"
+			return nil
+		}
 		callErr := s.runCall(c, state, create)
 		upstreamURLs = common.UpstreamAddresses(c)
 		return callErr
@@ -363,6 +368,8 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			attempt = service.BeginChannelAttempt(info, channel.Id, service.IsAffinityChannel(c, channel.Id))
 			target, dialErr := relaychannel.DoWssRequest(adaptor, c, info, nil)
 			if dialErr != nil {
+				// Nothing reached the upstream yet, so the client can repeat the request over HTTP.
+				state.closeCode, state.closeReason = websocket.CloseMessageTooBig, "upstream WebSocket unavailable, use HTTP"
 				apiErr = service.NormalizeViolationFeeError(types.NewError(dialErr, types.ErrorCodeDoRequestFailed))
 				service.ResetStatusCode(apiErr, c.GetString("status_code_mapping"))
 				info.LastError = apiErr
@@ -375,6 +382,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				}
 				return apiErr
 			}
+			state.closeCode, state.closeReason = 0, ""
 			if !s.setTarget(target) {
 				return types.NewError(context.Canceled, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
 			}
@@ -1089,6 +1097,20 @@ func checkResponsesWSModelAccess(c *gin.Context, modelName string) *types.NewAPI
 		return types.NewErrorWithStatusCode(fmt.Errorf("token is not allowed to use model %s", modelName), types.ErrorCodeAccessDenied, http.StatusForbidden, types.ErrOptionWithSkipRetry())
 	}
 	return nil
+}
+
+// onlyHTTPServesResponses reports whether modelName has a channel but no
+// Responses WebSocket one. A pinned channel keeps its own selection error.
+func onlyHTTPServesResponses(c *gin.Context, modelName string) bool {
+	if _, pinned, _ := service.GetChannelConstraints(c).ResolvedPin(); pinned {
+		return false
+	}
+	groups := []string{common.GetContextKeyString(c, appconstant.ContextKeyUsingGroup)}
+	if groups[0] == "auto" {
+		groups = service.GetRequestAutoGroups(c, common.GetContextKeyString(c, appconstant.ContextKeyUserGroup))
+	}
+	webSocket, served := service.ResponsesWebSocketServes(groups, modelName)
+	return served && !webSocket
 }
 
 // selectResponsesWSChannel narrows the shared HTTP selection to channels that

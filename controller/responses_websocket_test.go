@@ -1492,3 +1492,85 @@ func TestResponsesWebSocketPreRoutingRejectionsFollowHealthClassification(t *tes
 		})
 	}
 }
+
+// Codex switches to HTTP at once on a 426 handshake, or on a 1009 close that
+// comes before any event; an error event makes it retry the socket instead.
+func TestResponsesWebSocketRejectsWhatOnlyHTTPServes(t *testing.T) {
+	require.NoError(t, i18n.Init())
+	addHTTPChannel := func(t *testing.T, modelName string, priority int64) {
+		channel := &model.Channel{Name: "http-only", Key: "http-only", Status: common.ChannelStatusEnabled, Type: constant.ChannelTypeOpenAI, Group: "default", Models: modelName, Priority: &priority}
+		require.NoError(t, model.DB.Create(channel).Error)
+		require.NoError(t, model.DB.Create(&model.Ability{ChannelId: channel.Id, Model: modelName, Group: "default", Enabled: true, Priority: &priority}).Error)
+		t.Cleanup(func() {
+			require.NoError(t, model.DB.Where("channel_id = ?", channel.Id).Delete(&model.Ability{}).Error)
+			require.NoError(t, model.DB.Delete(channel).Error)
+		})
+	}
+	for _, tc := range []struct {
+		name      string
+		setup     func(*testing.T, *responsesWSBillingTest)
+		handshake int
+		model     string // sent after an accepted handshake; the socket must close with 1009
+		reason    string
+	}{
+		{name: "no websocket channel", handshake: http.StatusUpgradeRequired, setup: func(t *testing.T, fixture *responsesWSBillingTest) {
+			fixture.channel.SetSetting(dto.ChannelSettings{})
+			require.NoError(t, model.DB.Model(fixture.channel).Update("setting", fixture.channel.Setting).Error)
+		}},
+		{name: "websocket channel below the top priority", handshake: http.StatusUpgradeRequired, setup: func(t *testing.T, _ *responsesWSBillingTest) {
+			addHTTPChannel(t, "ws-billing", 1)
+		}},
+		{name: "token limited to other models", handshake: http.StatusUpgradeRequired, setup: func(t *testing.T, fixture *responsesWSBillingTest) {
+			fixture.token.ModelLimitsEnabled = true
+			fixture.token.ModelLimits = "other-model"
+			require.NoError(t, fixture.token.Update())
+		}},
+		{name: "websocket channel shares the top priority", handshake: http.StatusSwitchingProtocols, setup: func(t *testing.T, _ *responsesWSBillingTest) {
+			addHTTPChannel(t, "ws-billing", 0)
+		}},
+		{name: "model without websocket channel", handshake: http.StatusSwitchingProtocols, model: "http-model", reason: "no WebSocket channel for this model, use HTTP", setup: func(t *testing.T, _ *responsesWSBillingTest) {
+			addHTTPChannel(t, "http-model", 0)
+		}},
+		{name: "upstream refuses websocket", handshake: http.StatusSwitchingProtocols, model: "ws-billing", reason: "upstream WebSocket unavailable, use HTTP", setup: func(t *testing.T, fixture *responsesWSBillingTest) {
+			upstream := httptest.NewServer(http.NotFoundHandler())
+			t.Cleanup(upstream.Close)
+			require.NoError(t, model.DB.Model(fixture.channel).Update("base_url", upstream.URL).Error)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newResponsesWSBillingTest(t, `tier("request", fixed(0.002))`, func(*websocket.Conn, *http.Request) {
+				t.Error("rejected request reached upstream")
+			})
+			tc.setup(t, fixture)
+			engine := gin.New()
+			engine.GET("/v1/responses", middleware.TokenAuth(), ResponsesWebSocket)
+			gateway := httptest.NewServer(engine)
+			t.Cleanup(gateway.Close)
+			client, response, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(gateway.URL, "http")+"/v1/responses", http.Header{"Authorization": []string{"Bearer sk-" + fixture.token.Key}})
+			require.NotNil(t, response, "%v", err)
+			require.Equal(t, tc.handshake, response.StatusCode)
+			if tc.handshake != http.StatusSwitchingProtocols {
+				body, readErr := io.ReadAll(response.Body)
+				require.NoError(t, readErr)
+				assert.Contains(t, string(body), `"error"`)
+				assert.Equal(t, "websocket", response.Header.Get("Upgrade"))
+				return
+			}
+			defer client.Close()
+			if tc.model == "" {
+				return
+			}
+			require.NoError(t, client.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","model":"`+tc.model+`","input":"hi"}`)))
+			require.NoError(t, client.SetReadDeadline(time.Now().Add(3*time.Second)))
+			_, event, err := client.ReadMessage()
+			var closeErr *websocket.CloseError
+			require.ErrorAs(t, err, &closeErr, "got event %s", event)
+			assert.Equal(t, websocket.CloseMessageTooBig, closeErr.Code)
+			assert.Equal(t, tc.reason, closeErr.Text)
+			require.Eventually(t, func() bool {
+				return model.DB.First(fixture.token, fixture.token.Id).Error == nil && fixture.token.RemainQuota == 3000
+			}, 3*time.Second, 10*time.Millisecond, "the refused request kept its reservation")
+			assertResponsesWSAccounting(t, fixture, nil)
+		})
+	}
+}

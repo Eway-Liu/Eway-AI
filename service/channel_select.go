@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -367,6 +368,26 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 		}
 	}
 	return channel, selectGroup, nil
+}
+
+// ResponsesWebSocketServes reports whether modelName's requests may use a
+// Responses WebSocket, and whether any channel serves the model at all. Only the
+// highest priority counts: a lower one that speaks WebSocket must not take
+// traffic from a higher one that speaks HTTP.
+func ResponsesWebSocketServes(groups []string, modelName string) (webSocket, served bool) {
+	path := []dto.ChannelFilter{{Kind: dto.FilterRequestPath, RequestPath: "/v1/responses"}}
+	socket := []dto.ChannelFilter{{Kind: dto.FilterResponsesWebSocket}}
+	for _, group := range groups {
+		tiers, err := model.SatisfiedChannelTiers(group, modelName, path)
+		if err != nil || len(tiers) == 0 {
+			continue
+		}
+		return slices.ContainsFunc(tiers[0], func(channel *model.Channel) bool {
+			ok, _ := model.ChannelSatisfiesFilters(channel, modelName, socket)
+			return ok
+		}), true
+	}
+	return false, false
 }
 
 // Origin-task pins report a fixed code so task polling can tell a retired
