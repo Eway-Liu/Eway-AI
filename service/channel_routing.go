@@ -30,6 +30,8 @@ const (
 	routingDefaultTps       = 60
 	routingDefaultTtft      = 5.0
 	routingDefaultCacheRate = 0.8
+	// About 8K tokens; the health checks seen in production stay below it.
+	routingProbeMaxBytes = 32_000
 
 	breakerConsecutiveFailures = 5
 	breakerFailureRate         = 0.3
@@ -146,14 +148,33 @@ type ChannelAttempt struct {
 	start        time.Time
 	boundSession bool
 	probe        bool
-	once         sync.Once
+	// healthCheck marks a request that looks like a client's availability check.
+	healthCheck bool
+	once        sync.Once
 }
 
 // BeginChannelAttempt starts timing one try on a channel. boundSession tells
 // that the session already ran on this channel, so its cache should be warm.
-func BeginChannelAttempt(info *relaycommon.RelayInfo, channelID int, boundSession bool) *ChannelAttempt {
+func BeginChannelAttempt(c *gin.Context, info *relaycommon.RelayInfo, channelID int, boundSession bool) *ChannelAttempt {
 	info.ResetFirstResponse()
-	return routing.begin(time.Now(), channelModelKey{channelID, info.OriginModelName}, boundSession)
+	attempt := routing.begin(time.Now(), channelModelKey{channelID, info.OriginModelName}, boundSession)
+	attempt.healthCheck = looksLikeHealthCheck(c, info)
+	return attempt
+}
+
+// looksLikeHealthCheck recognizes small text requests outside any session. It
+// uses only what is known before the answer, so that failed and successful
+// checks are left out alike.
+func looksLikeHealthCheck(c *gin.Context, info *relaycommon.RelayInfo) bool {
+	switch info.RelayFormat {
+	case types.RelayFormatOpenAI, types.RelayFormatOpenAIResponses, types.RelayFormatClaude, types.RelayFormatGemini:
+	default:
+		return false
+	}
+	if _, _, hasSession := getChannelAffinityContext(c); hasSession {
+		return false
+	}
+	return c.Request.ContentLength > 0 && c.Request.ContentLength < routingProbeMaxBytes
 }
 
 func (r *channelRouter) begin(now time.Time, key channelModelKey, boundSession bool) *ChannelAttempt {
@@ -213,7 +234,11 @@ func (r *channelRouter) finish(now time.Time, attempt *ChannelAttempt, sample pe
 	if !counted {
 		return
 	}
-	r.recordHealth(now, attempt, sample)
+	// Health checks still trip and close the breaker, but their speed and
+	// success say little about real requests.
+	if !attempt.healthCheck {
+		r.recordHealth(now, attempt, sample)
+	}
 	if !rateLimited {
 		r.recordBreaker(now, attempt, sample.Success)
 	}

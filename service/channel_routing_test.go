@@ -197,6 +197,43 @@ func TestChannelBreaker(t *testing.T) {
 	assert.Equal(t, [][]int{{2}}, available(r, now), "a third of more than 20 attempts failing opens the breaker")
 }
 
+func TestHealthChecksOnlyReachTheBreaker(t *testing.T) {
+	previous := routing
+	t.Cleanup(func() { routing = previous })
+	upstreamErr := types.InitOpenAIError("server_error", http.StatusBadGateway)
+	for _, tc := range []struct {
+		name    string
+		format  types.RelayFormat
+		bytes   int64
+		session bool
+		counted bool
+	}{
+		{"small text without a session", types.RelayFormatOpenAIResponses, 31_999, false, false},
+		{"small Claude text without a session", types.RelayFormatClaude, 200, false, false},
+		{"small text in a session", types.RelayFormatOpenAIResponses, 200, true, true},
+		{"large text without a session", types.RelayFormatOpenAIResponses, 32_000, false, true},
+		{"unknown size", types.RelayFormatOpenAIResponses, -1, false, true},
+		{"image", types.RelayFormatOpenAIImage, 200, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			routing = newChannelRouter()
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+			ctx.Request.ContentLength = tc.bytes
+			if tc.session {
+				ctx.Set(ginKeyChannelAffinityCacheKey, "session")
+			}
+			info := &relaycommon.RelayInfo{OriginModelName: "m", RelayFormat: tc.format, StartTime: time.Now()}
+			for range breakerConsecutiveFailures {
+				BeginChannelAttempt(ctx, info, 1, false).End(context.Background(), info, upstreamErr)
+			}
+			assert.Equal(t, tc.counted, routing.health[1] != nil)
+			assert.True(t, routing.blocked(time.Now(), channelModelKey{1, "m"}), "failures always reach the breaker")
+			assert.Empty(t, routing.inFlight)
+		})
+	}
+}
+
 func TestChannelRoutingModes(t *testing.T) {
 	db := setupChannelSelectAutoGroupsTest(t)
 	const modelName = "routing-mode-model"
@@ -220,9 +257,9 @@ func TestChannelRoutingModes(t *testing.T) {
 	}
 	upstreamErr := types.InitOpenAIError("server_error", http.StatusBadGateway)
 	for range breakerConsecutiveFailures {
-		BeginChannelAttempt(newInfo(), 2201, false).End(context.Background(), newInfo(), upstreamErr)
+		BeginChannelAttempt(newContext(), newInfo(), 2201, false).End(context.Background(), newInfo(), upstreamErr)
 	}
-	BeginChannelAttempt(newInfo(), 2202, false).End(context.Background(), newInfo(),
+	BeginChannelAttempt(newContext(), newInfo(), 2202, false).End(context.Background(), newInfo(),
 		types.NewErrorWithStatusCode(errors.New("bad"), types.ErrorCodeInvalidRequest, http.StatusBadRequest))
 	assert.Nil(t, routing.health[2202], "a client error says nothing about the channel")
 	assert.Empty(t, routing.inFlight)

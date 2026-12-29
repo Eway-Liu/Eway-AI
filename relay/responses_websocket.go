@@ -326,7 +326,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			recordResponsesWSPluginError(c, info, apiErr)
 			return apiErr
 		}
-		attempt = service.BeginChannelAttempt(info, s.lockedChannelID, true)
+		attempt = service.BeginChannelAttempt(c, info, s.lockedChannelID, true)
 		if err := s.writeTarget(websocket.TextMessage, payload); err != nil {
 			state.closeCode = websocket.CloseInternalServerErr
 			return types.NewError(err, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
@@ -365,7 +365,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			}
 			adaptor := GetAdaptor(info.ApiType)
 			adaptor.Init(info)
-			attempt = service.BeginChannelAttempt(info, channel.Id, service.IsAffinityChannel(c, channel.Id))
+			attempt = service.BeginChannelAttempt(c, info, channel.Id, service.IsAffinityChannel(c, channel.Id))
 			target, dialErr := relaychannel.DoWssRequest(adaptor, c, info, nil)
 			if dialErr != nil {
 				// Nothing reached the upstream yet, so the client can repeat the request over HTTP.

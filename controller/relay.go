@@ -281,7 +281,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 // outcome for the channel's performance. A Realtime session has no single
 // answer to time.
 func relayChannelAttempt(c *gin.Context, relayFormat types.RelayFormat, relayInfo *relaycommon.RelayInfo, channelID int) (apiErr *types.NewAPIError) {
-	attempt := service.BeginChannelAttempt(relayInfo, channelID, service.IsAffinityChannel(c, channelID))
+	attempt := service.BeginChannelAttempt(c, relayInfo, channelID, service.IsAffinityChannel(c, channelID))
 	defer func() {
 		recovered := recover()
 		switch {
@@ -733,7 +733,7 @@ func executeTaskSubmissionWith(
 		c.Request.Body = io.NopCloser(bodyStorage)
 
 		stage = "submit"
-		attempt := service.BeginChannelAttempt(relayInfo, channel.Id, false)
+		attempt := service.BeginChannelAttempt(c, relayInfo, channel.Id, false)
 		func() {
 			// Covers a panic, which says nothing about the channel.
 			defer attempt.Cancel()
