@@ -47,3 +47,19 @@ test('saving a new address keeps the stored key when the key field is blank', as
     value: 'https://up.example/provenance-access/45',
   })
 })
+
+test('an address without the upstream group is refused instead of saved', async () => {
+  const put = vi.spyOn(api, 'put')
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Fixture />
+    </QueryClientProvider>
+  )
+
+  const address = screen.getByLabelText('Provenance API address')
+  await userEvent.type(address, 'https://up.example')
+  await userEvent.click(screen.getByRole('button', { name: /save/i }))
+
+  await waitFor(() => expect(address).toHaveAttribute('aria-invalid', 'true'))
+  expect(put).not.toHaveBeenCalled()
+})

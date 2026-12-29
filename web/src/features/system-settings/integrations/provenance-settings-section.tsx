@@ -28,8 +28,9 @@ const createProvenanceSchema = (t: (key: string) => string) =>
       .string()
       .trim()
       .refine(
-        (value) => !value || /^https?:\/\//.test(value),
-        t('Provide a valid URL starting with http:// or https://')
+        (value) =>
+          !value || /^https?:\/\/.+\/provenance-access\/\d+\/*$/.test(value),
+        t('The address must end with /provenance-access/ and the group ID.')
       ),
     api_key: z.string().trim(),
   })

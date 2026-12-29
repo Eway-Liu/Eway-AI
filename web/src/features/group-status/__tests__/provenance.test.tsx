@@ -139,6 +139,28 @@ it('shows the pool totals and lists accounts in service before banned ones', asy
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
 })
 
+it.each([
+  ['Claude Pro', true],
+  ['Claude Max', false],
+  ['Claude Ultra', false],
+])(
+  'names the %s subscription and shows its 5-hour quota: %s',
+  async (plan, shown) => {
+    const limited = account(1, 'limited', 18)
+    limited.plan = plan
+    limited.quotas = {
+      ...limited.quotas,
+      five_hour: { percent: 100, reset_at: '2026-12-29T06:54:06Z' },
+    }
+    renderAt('/group-status/provenance', () => provenance([limited]))
+
+    expect(await screen.findByText(plan)).toBeVisible()
+    expect(screen.getByText('Subscription type')).toBeVisible()
+    expect(screen.getByText('7 days')).toBeVisible()
+    expect(screen.queryAllByText('5 hours')).toHaveLength(shown ? 1 : 0)
+  }
+)
+
 it('narrows the list to a searched email', async () => {
   renderAt('/group-status/provenance', () =>
     provenance([account(1, 'normal'), account(2, 'normal')])

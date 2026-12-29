@@ -50,6 +50,10 @@ const QUOTA_FILTERS = [
   { value: 'used_up', label: 'Quota used up' },
 ]
 
+// The site owner shows only the weekly quotas of these plans. The upstream can
+// still limit such an account by its 5-hour quota, so quotaState counts it.
+const HIDES_FIVE_HOUR_QUOTA = /\b(max|ultra)\b/i
+
 function statusOf(account: ProvenanceAccount) {
   return (
     STATUSES.find((status) => status.value === account.status) ?? OTHER_STATUS
@@ -185,17 +189,24 @@ function ProvenanceContent(props: {
         },
       },
       {
+        accessorKey: 'plan',
+        header: t('Subscription type'),
+        enableGlobalFilter: false,
+      },
+      {
         id: 'quota',
         accessorFn: quotaState,
         header: t('Quota used'),
         enableGlobalFilter: false,
         filterFn: matchesSelection,
         cell: ({ row }) => (
-          <div className='grid w-full gap-1.5 sm:min-w-56 sm:grid-cols-3 sm:gap-3'>
-            <QuotaMeter
-              label={t('5 hours')}
-              quota={row.original.quotas?.five_hour}
-            />
+          <div className='grid w-full gap-1.5 sm:min-w-56 sm:auto-cols-fr sm:grid-flow-col sm:gap-3'>
+            {!HIDES_FIVE_HOUR_QUOTA.test(row.original.plan) && (
+              <QuotaMeter
+                label={t('5 hours')}
+                quota={row.original.quotas?.five_hour}
+              />
+            )}
             <QuotaMeter
               label={t('7 days')}
               quota={row.original.quotas?.seven_day}
@@ -203,11 +214,6 @@ function ProvenanceContent(props: {
             <QuotaMeter label='Fable' quota={row.original.quotas?.fable} />
           </div>
         ),
-      },
-      {
-        accessorKey: 'plan',
-        header: t('Plan'),
-        enableGlobalFilter: false,
       },
       {
         accessorKey: 'created_at',
