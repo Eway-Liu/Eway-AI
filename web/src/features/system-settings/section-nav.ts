@@ -116,6 +116,7 @@ export const OPERATIONS_NAV = {
   sections: [
     { id: 'behavior', titleKey: 'System Behavior' },
     { id: 'alerts', titleKey: 'Model performance metrics' },
+    { id: 'provenance', titleKey: 'Group provenance' },
     { id: 'email', titleKey: 'Email & Notifications' },
     { id: 'worker', titleKey: 'Worker Proxy' },
     { id: 'logs', titleKey: 'Log Maintenance' },

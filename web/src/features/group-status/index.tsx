@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { Fingerprint } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ErrorState } from '@/components/error-state'
 import { SectionPageLayout } from '@/components/layout'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getGroupStatus } from '@/features/group-status/api'
 import { fillHourlyStatus } from '@/features/group-status/lib/history'
@@ -93,6 +96,7 @@ export function GroupStatusPanel() {
         key={group.group}
         group={group}
         windowEnd={statusQuery.data?.data.window_end ?? 0}
+        hasProvenance={group.group === statusQuery.data?.data.provenance_group}
       />
     ))
   }
@@ -144,7 +148,11 @@ export function StatusLegend() {
   )
 }
 
-function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
+function GroupStatusRow(props: {
+  group: GroupStatusGroup
+  windowEnd: number
+  hasProvenance: boolean
+}) {
   const { t } = useTranslation()
   const visibleHours = useMemo(
     () => fillHourlyStatus(props.group.series, props.windowEnd),
@@ -156,9 +164,19 @@ function GroupStatusRow(props: { group: GroupStatusGroup; windowEnd: number }) {
 
   return (
     <div className={cn(GROUP_STATUS_GRID, 'border-b py-3 last:border-b-0')}>
-      <span className='col-span-4 min-w-0 text-sm font-medium wrap-anywhere @min-[54rem]:col-span-1'>
-        {props.group.group}
-      </span>
+      <div className='col-span-4 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium @min-[54rem]:col-span-1'>
+        <span className='min-w-0 wrap-anywhere'>{props.group.group}</span>
+        {props.hasProvenance && (
+          <Button
+            variant='outline'
+            size='xs'
+            render={<Link to='/group-status/provenance' />}
+          >
+            <Fingerprint data-icon='inline-start' aria-hidden='true' />
+            {t('Provenance')}
+          </Button>
+        )}
+      </div>
       <div
         className={cn('order-last flex min-w-0 gap-[3px]', BLOCKS_CELL)}
         role='img'

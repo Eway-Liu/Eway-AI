@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/QuantumNous/new-api/common"
@@ -129,7 +130,34 @@ func GetGroupStatus(c *gin.Context) {
 		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to retrieve performance statistics"))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+	provenanceGroup := ""
+	if provenance := operation_setting.GetProvenanceSetting(); provenance.Configured() && slices.Contains(groups, provenance.Group) {
+		provenanceGroup = provenance.Group
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": struct {
+		perfmetrics.GroupStatusResult
+		ProvenanceGroup string `json:"provenance_group,omitempty"`
+	}{result, provenanceGroup}})
+}
+
+// GetGroupProvenance lists the upstream accounts behind the connected group,
+// for users who may use that group.
+func GetGroupProvenance(c *gin.Context) {
+	provenance := operation_setting.GetProvenanceSetting()
+	userGroup, _ := model.GetUserGroup(c.GetInt("id"), false)
+	if _, usable := service.GetUserUsableGroups(userGroup)[provenance.Group]; !usable || !provenance.Configured() {
+		common.ApiErrorStatus(c, http.StatusNotFound, common.NewMessage("Provenance is not available"))
+		return
+	}
+	accounts, err := service.GetProvenanceAccounts(provenance)
+	if err != nil {
+		common.ApiErrorStatus(c, http.StatusBadGateway, common.NewMessage("Provenance data could not be loaded."))
+		return
+	}
+	common.ApiSuccess(c, struct {
+		Group string `json:"group"`
+		*service.ProvenanceAccounts
+	}{provenance.Group, accounts})
 }
 
 // GetChannelPerformance reports how each channel serves each model. It names

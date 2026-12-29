@@ -27,6 +27,8 @@ export type GroupStatusResponse = {
     window_start: number
     window_end: number
     groups: GroupStatusGroup[]
+    // The group whose upstream accounts this user may look up.
+    provenance_group?: string
   }
 }
 
@@ -38,4 +40,33 @@ export type HourlyGroupStatus = {
   avgTtftMs: number
   avgTps: number
   cacheRate: number | null
+}
+
+export type ProvenanceQuota = { percent: number; reset_at: string }
+
+export type ProvenanceAccount = {
+  id: number
+  name: string
+  plan: string
+  status: string
+  email: string
+  banned_today: boolean
+  created_at: string
+  quotas: Partial<
+    Record<'five_hour' | 'seven_day' | 'fable', ProvenanceQuota>
+  > | null
+}
+
+export type ProvenanceResponse = {
+  success: boolean
+  message?: string
+  data: {
+    group: string
+    accounts_at: string
+    // The upstream did not answer, so this is the last list it returned.
+    stale: boolean
+    summary: { total: number; normal: number; limited: number; banned: number }
+    ban_stats: { today_banned: number; today_rate: number }
+    accounts: ProvenanceAccount[] | null
+  }
 }

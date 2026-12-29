@@ -398,6 +398,9 @@ export type OperationsSettings = {
   'perf_metrics_setting.flush_interval': number
   'perf_metrics_setting.bucket_time': 'hour' | 'minute' | '5min'
   'perf_metrics_setting.retention_days': number
+  'provenance_setting.group': string
+  'provenance_setting.base_url': string
+  'provenance_setting.api_key': string
 }
 
 export type SecuritySettings = {
