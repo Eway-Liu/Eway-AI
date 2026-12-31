@@ -97,6 +97,19 @@ func GetGroupGroupRatio(userGroup, usingGroup string) (float64, bool) {
 	return ratio, true
 }
 
+// ResolveGroupRatio returns the ratio a user pays in usingGroup: the one set
+// for the user alone, then the one of the user's group (special is true), then
+// the group's own.
+func ResolveGroupRatio(userRatios map[string]float64, userGroup, usingGroup string) (ratio float64, special bool) {
+	if ratio, ok := userRatios[usingGroup]; ok {
+		return ratio, false
+	}
+	if ratio, ok := GetGroupGroupRatio(userGroup, usingGroup); ok {
+		return ratio, true
+	}
+	return GetGroupRatio(usingGroup), false
+}
+
 func GroupGroupRatio2JSONString() string {
 	return groupGroupRatioMap.MarshalJSONString()
 }

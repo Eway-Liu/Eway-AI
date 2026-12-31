@@ -1911,3 +1911,33 @@ func TestSettle_TokenRecalcFallsBackToCompletionTokens(t *testing.T) {
 		})
 	}
 }
+
+// A task settles at the ratios frozen when it was submitted: the group ratio
+// the user was charged, and the channel cost ratio of that moment.
+func TestTaskSettlementUsesSubmittedRatios(t *testing.T) {
+	truncate(t)
+	const userID, channelID = 91, 91
+	seedUser(t, userID, 10_000)
+	seedChannel(t, channelID)
+	savedRatios := ratio_setting.ModelRatio2JSONString()
+	t.Cleanup(func() { require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(savedRatios)) })
+	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"test-model":2}`))
+	task := makeTask(userID, channelID, 400, 0, BillingSourceWallet, 0)
+	task.PrivateData.BillingContext.GroupRatio = 0.5
+	task.PrivateData.BillingContext.CostRatio = new(0.1)
+	require.NoError(t, model.DB.Create(task).Error)
+	require.NoError(t, model.DB.Model(&model.Channel{}).Where("id = ?", channelID).Update("cost_ratio", 9).Error)
+
+	require.True(t, RecalculateTaskQuotaByTokens(context.Background(), task, 1000))
+
+	assert.Equal(t, 1000, task.Quota)
+	log := getLastLog(t)
+	require.NotNil(t, log)
+	assert.Equal(t, 600, log.Quota)
+	assert.Equal(t, new(120), log.CostQuota)
+
+	require.True(t, RefundTaskQuota(context.Background(), task, "failed"))
+	log = getLastLog(t)
+	assert.Equal(t, model.LogTypeRefund, log.Type)
+	assert.Equal(t, new(200), log.CostQuota)
+}

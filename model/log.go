@@ -65,6 +65,7 @@ type Log struct {
 	TokenName         string `json:"token_name" gorm:"index;default:''"`
 	ModelName         string `json:"model_name" gorm:"index;index:index_username_model_name,priority:1;default:''"`
 	Quota             int    `json:"quota" gorm:"default:0"`
+	CostQuota         *int   `json:"-" gorm:"type:bigint"` // upstream cost of the charge, nil when unknown; only SumLogProfit exposes it
 	PromptTokens      int    `json:"prompt_tokens" gorm:"default:0"`
 	CompletionTokens  int    `json:"completion_tokens" gorm:"default:0"`
 	UseTime           int    `json:"use_time" gorm:"default:0"`
@@ -296,6 +297,18 @@ type RecordConsumeLogParams struct {
 	IsStream         bool              `json:"is_stream"`
 	Group            string            `json:"group"`
 	Other            *LogOther         `json:"other"`
+	SkipCost         bool              `json:"skip_cost,omitempty"` // leaves the charge out of the profit
+}
+
+// logCostQuota prices a charge at a channel cost ratio. The charge already
+// holds the group ratio and both ratios apply to the model's original price,
+// so the group ratio is divided out. nil means the cost is unknown.
+func logCostQuota(quota int, other *LogOther, costRatio *float64) *int {
+	groupRatio, _ := other.public["group_ratio"].(float64)
+	if costRatio == nil || groupRatio <= 0 {
+		return nil
+	}
+	return new(common.QuotaRound(float64(quota) * *costRatio / groupRatio))
 }
 
 func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams) {
@@ -330,6 +343,12 @@ func RecordUsageLog(c *gin.Context, userId int, params RecordConsumeLogParams) {
 	if attempts, ok := common.GetContextKeyType[[]map[string]any](c, constant.ContextKeyRelayAttemptErrors); ok && len(attempts) > 0 {
 		other.SetAdmin("attempt_errors", attempts)
 	}
+	var costQuota *int
+	if !params.SkipCost {
+		if channel, err := CacheGetChannel(params.ChannelId); err == nil {
+			costQuota = logCostQuota(params.Quota, other, channel.CostRatio)
+		}
+	}
 	content := other.setContent(params.Content)
 	otherStr := other.JSONString()
 	// 判断是否需要记录 IP
@@ -350,6 +369,7 @@ func RecordUsageLog(c *gin.Context, userId int, params RecordConsumeLogParams) {
 		TokenName:        params.TokenName,
 		ModelName:        params.ModelName,
 		Quota:            params.Quota,
+		CostQuota:        costQuota,
 		ChannelId:        params.ChannelId,
 		TokenId:          params.TokenId,
 		UseTime:          params.UseTimeSeconds,
@@ -405,6 +425,7 @@ type RecordTaskBillingLogParams struct {
 	Group     string
 	Other     *LogOther
 	NodeName  string // 任务发起节点；为空时回退当前节点
+	CostRatio *float64
 }
 
 func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
@@ -437,6 +458,7 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 		TokenName: tokenName,
 		ModelName: params.ModelName,
 		Quota:     params.Quota,
+		CostQuota: logCostQuota(params.Quota, other, params.CostRatio),
 		ChannelId: params.ChannelId,
 		TokenId:   params.TokenId,
 		Group:     params.Group,
@@ -726,6 +748,31 @@ func sumUsedQuota(logs *gorm.DB, startTimestamp, endTimestamp int64, modelName, 
 	stat.Tpm = rateStat.Tpm
 
 	return stat, nil
+}
+
+// SumLogProfit adds up charge minus upstream cost over the matching logs with a
+// recorded cost, taking refunds back out. nil means no log has a cost.
+func SumLogProfit(filter LogFilter) (*int64, error) {
+	filter.Type = LogTypeUnknown
+	tx, err := filter.apply(LOG_DB.Table("logs"))
+	if err != nil {
+		return nil, err
+	}
+	var result struct {
+		Counted int64
+		Profit  int64
+	}
+	err = tx.Select("count(*) AS counted, COALESCE(sum(CASE WHEN logs.type = ? THEN logs.cost_quota - logs.quota ELSE logs.quota - logs.cost_quota END), 0) AS profit", LogTypeRefund).
+		Where("logs.type IN ? AND logs.cost_quota IS NOT NULL", []int{LogTypeConsume, LogTypeRefund}).
+		Scan(&result).Error
+	if err != nil {
+		common.SysError(common.LogText("failed to query log stat: %s", err.Error()))
+		return nil, common.NewMessage("Failed to query statistics")
+	}
+	if result.Counted == 0 {
+		return nil, nil
+	}
+	return &result.Profit, nil
 }
 
 func SumUsedToken(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string) (token int) {

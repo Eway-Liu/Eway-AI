@@ -112,6 +112,13 @@ export function CommonLogsStats() {
         value={stats?.tpm || 0}
         accent='bg-muted'
       />
+      {stats.profit !== undefined && (
+        <StatBadge
+          label={t('Profit (selected range)')}
+          value={sensitiveVisible ? formatLogQuota(stats.profit) : '••••'}
+          accent='bg-success/70'
+        />
+      )}
     </div>
   )
 }

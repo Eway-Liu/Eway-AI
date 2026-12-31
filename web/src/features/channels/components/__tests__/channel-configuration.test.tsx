@@ -2365,6 +2365,62 @@ test('an operator without sensitive write permission can discover saved models a
   expect(put.mock.calls[0]?.[1]).not.toHaveProperty('key')
 })
 
+test('only a cost manager sees the cost ratio, and can change or clear it', async () => {
+  const put = vi
+    .spyOn(api, 'put')
+    .mockResolvedValue({ data: { success: true } })
+  const user = userEvent.setup()
+  const saveWithRatio = async (value: string) => {
+    await user.click(await screen.findByRole('tab', { name: /Other Settings/ }))
+    const input = screen.getByLabelText('Cost ratio')
+    await user.clear(input)
+    if (value) await user.type(input, value)
+    await user.click(screen.getByRole('button', { name: 'Update Channel' }))
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    return put.mock.calls.at(-1)?.[1]
+  }
+  editingChannel.cost_ratio = 0.2
+  render(<ConfigurationHarness currentRow={editingChannel} />)
+  expect(await saveWithRatio('0.05')).toMatchObject({ cost_ratio: 0.05 })
+  cleanup()
+  put.mockClear()
+  client.clear()
+  render(<ConfigurationHarness currentRow={editingChannel} />)
+  expect(await saveWithRatio('')).toMatchObject({ cost_ratio: null })
+  cleanup()
+  put.mockClear()
+  client.clear()
+
+  useAuthStore.setState({
+    auth: {
+      ...originalAuth,
+      user: {
+        id: 10,
+        username: 'operator',
+        role: ROLE.ADMIN,
+        permissions: {
+          admin_permissions: {
+            channel: {
+              read: true,
+              write: true,
+              operate: true,
+              sensitive_write: true,
+            },
+          },
+        },
+      },
+    },
+  })
+  editingChannel.cost_ratio = undefined
+  render(<ConfigurationHarness currentRow={editingChannel} />)
+  await user.click(await screen.findByRole('tab', { name: /Other Settings/ }))
+  expect(screen.getByLabelText('Remark')).toBeVisible()
+  expect(screen.queryByLabelText('Cost ratio')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Update Channel' }))
+  await waitFor(() => expect(put).toHaveBeenCalled())
+  expect(put.mock.calls[0]?.[1]).not.toHaveProperty('cost_ratio')
+})
+
 test.each([
   ['random', 'Random', 'polling', 'Polling'],
   ['polling', 'Polling', 'random', 'Random'],

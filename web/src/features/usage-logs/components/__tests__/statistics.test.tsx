@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+
+import { formatLogQuota } from '@/lib/format'
 
 import { CommonLogsStats } from '../common-logs-stats'
 
@@ -45,4 +47,23 @@ test('successful statistics distinguish selected deductions and last-minute rate
   expect(screen.getByText('RPM (last 60s)')).toBeVisible()
   expect(screen.getByText('TPM (last 60s)')).toBeVisible()
   expect(screen.getByText('17')).toBeVisible()
+})
+
+test('profit appears beside the rates only when the server sends it', async () => {
+  requests.getUserLogStats.mockResolvedValue({
+    success: true,
+    data: { quota: 0, rpm: 3, tpm: 17, profit: 500000 },
+  })
+  renderStats()
+  const label = await screen.findByText('Profit (selected range)')
+  expect(label.parentElement).toHaveTextContent(formatLogQuota(500000))
+
+  cleanup()
+  requests.getUserLogStats.mockResolvedValue({
+    success: true,
+    data: { quota: 0, rpm: 3, tpm: 17 },
+  })
+  renderStats()
+  expect(await screen.findByText('TPM (last 60s)')).toBeVisible()
+  expect(screen.queryByText('Profit (selected range)')).not.toBeInTheDocument()
 })

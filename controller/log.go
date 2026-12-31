@@ -212,16 +212,25 @@ func GetLogsStat(c *gin.Context) {
 		return
 	}
 	//tokenNum := model.SumUsedToken(logType, startTimestamp, endTimestamp, modelName, username, "")
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-		"data": gin.H{
-			"quota": stat.Quota,
-			"rpm":   stat.Rpm,
-			"tpm":   stat.Tpm,
-		},
-	})
-	return
+	data := gin.H{
+		"quota": stat.Quota,
+		"rpm":   stat.Rpm,
+		"tpm":   stat.Tpm,
+	}
+	if canManageChannelCost(c) {
+		profit, err := model.SumLogProfit(model.LogFilter{
+			StartTimestamp: startTimestamp, EndTimestamp: endTimestamp, ModelName: modelName,
+			Username: username, TokenName: tokenName, Channel: channel, Group: group,
+		})
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		if profit != nil {
+			data["profit"] = *profit
+		}
+	}
+	common.ApiSuccess(c, data)
 }
 
 func GetLogsSelfStat(c *gin.Context) {

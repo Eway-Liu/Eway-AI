@@ -112,6 +112,7 @@ type User struct {
 	CreatedAt            int64                      `json:"created_at" gorm:"autoCreateTime;column:created_at"`
 	LastLoginAt          int64                      `json:"last_login_at" gorm:"default:0;column:last_login_at"`
 	AuthVersion          int64                      `json:"-" gorm:"type:bigint;not null;default:1;column:auth_version"`
+	GroupRatios          string                     `json:"-" gorm:"type:text;column:group_ratios"` // JSON map of group to the ratio set for this user alone; only administrators may read or write it.
 	AdminPermissions     map[string]map[string]bool `json:"admin_permissions,omitempty" gorm:"-:all"`
 }
 
@@ -125,6 +126,7 @@ func (user *User) ToBaseUser() *UserBase {
 		Username:    user.Username,
 		Setting:     user.Setting,
 		Email:       user.Email,
+		GroupRatios: user.GroupRatios,
 		AuthVersion: user.AuthVersion,
 		CacheSchema: userCacheSchemaVersion,
 	}

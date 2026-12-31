@@ -398,6 +398,8 @@ export interface LogStatistics {
   quota: number
   rpm: number
   tpm: number
+  /** Only sent to viewers allowed to see it, once a request has a cost. */
+  profit?: number
 }
 
 // ============================================================================

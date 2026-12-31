@@ -94,6 +94,7 @@ export const channelSchema = z.object({
   has_param_override: z.boolean().optional(),
   header_override: z.string().nullish(),
   remark: z.string().default(''),
+  cost_ratio: z.number().nullish(),
   max_input_tokens: z.number().default(0),
   channel_info: channelInfoSchema.default({
     is_multi_key: false,
@@ -431,4 +432,5 @@ export interface AddChannelRequest {
   multi_key_mode?: 'random' | 'polling'
   batch_add_set_key_prefix_2_name?: boolean
   channel: Partial<Channel>
+  cost_ratio?: number | null
 }

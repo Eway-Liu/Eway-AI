@@ -8,6 +8,7 @@ const (
 	ActionWrite          = "write"
 	ActionSensitiveWrite = "sensitive_write"
 	ActionSecretView     = "secret_view"
+	ActionCostManage     = "cost_manage"
 )
 
 var (
@@ -16,6 +17,7 @@ var (
 	ChannelWrite          = Permission{Resource: ResourceChannel, Action: ActionWrite}
 	ChannelSensitiveWrite = Permission{Resource: ResourceChannel, Action: ActionSensitiveWrite}
 	ChannelSecretView     = Permission{Resource: ResourceChannel, Action: ActionSecretView}
+	ChannelCostManage     = Permission{Resource: ResourceChannel, Action: ActionCostManage}
 )
 
 func init() {
@@ -50,6 +52,11 @@ func init() {
 				Action:         ActionSecretView,
 				LabelKey:       "View channel secrets",
 				DescriptionKey: "Reserved for viewing complete channel keys after secure verification.",
+			},
+			{
+				Action:         ActionCostManage,
+				LabelKey:       "Manage costs and view profit",
+				DescriptionKey: "View and edit channel cost ratios, and view the profit in usage logs.",
 			},
 		},
 	})

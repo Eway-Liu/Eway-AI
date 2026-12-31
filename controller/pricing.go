@@ -84,6 +84,7 @@ func usablePricingGroups(groups []string, usable map[string]string) []string {
 
 func GetPricing(c *gin.Context) {
 	userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
+	userRatios, _ := common.GetContextKeyType[map[string]float64](c, constant.ContextKeyUserGroupRatios)
 	usableGroup := service.GetUserUsableGroups(userGroup)
 	pricing := filterPricingByUsableGroups(model.GetPricing(), usableGroup)
 	groupRatio := ratio_setting.GetGroupRatioCopy()
@@ -92,11 +93,7 @@ func GetPricing(c *gin.Context) {
 			delete(groupRatio, group)
 			continue
 		}
-		if userGroup != "" {
-			if ratio, ok := ratio_setting.GetGroupGroupRatio(userGroup, group); ok {
-				groupRatio[group] = ratio
-			}
-		}
+		groupRatio[group], _ = ratio_setting.ResolveGroupRatio(userRatios, userGroup, group)
 	}
 
 	c.JSON(200, gin.H{

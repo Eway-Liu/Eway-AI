@@ -118,6 +118,9 @@ export function UsersMutateDrawer({
   const currentUser = useAuthStore((s) => s.auth.user)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false)
+  const [baseGroupRatios, setBaseGroupRatios] = useState<
+    Record<string, number>
+  >({})
   // Matrix as loaded from the server; an unchanged matrix is not resubmitted so
   // routine edits of an administrator do not require step-up verification.
   const loadedPermissions = useRef<AdminPermissionMatrix | undefined>(undefined)
@@ -151,6 +154,7 @@ export function UsersMutateDrawer({
         .then((result) => {
           if (result.success && result.data) {
             loadedPermissions.current = result.data.admin_permissions
+            setBaseGroupRatios(result.data.base_group_ratios ?? {})
             form.reset(transformUserToFormDefaults(result.data))
           } else {
             handleServerError(result, t('Failed to load'))
@@ -447,6 +451,60 @@ export function UsersMutateDrawer({
                             placeholder={t('Select a group')}
                           />
                         </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='group_ratios'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Individual group ratios')}</FormLabel>
+                        <FormDescription>
+                          {t(
+                            'Applies to this user only and replaces the current ratio of the group. Leave empty to keep the current ratio.'
+                          )}
+                        </FormDescription>
+                        <div className='divide-border/60 max-h-72 divide-y overflow-y-auto rounded-md border'>
+                          {Object.keys(baseGroupRatios)
+                            .sort()
+                            .map((group) => (
+                              <div
+                                key={group}
+                                className='flex items-center gap-3 px-3 py-2'
+                              >
+                                <span className='min-w-0 flex-1 text-sm break-words'>
+                                  {group}
+                                </span>
+                                <span className='text-muted-foreground text-xs tabular-nums'>
+                                  {t('Current {{ratio}}', {
+                                    ratio: baseGroupRatios[group],
+                                  })}
+                                </span>
+                                <Input
+                                  type='number'
+                                  min={0}
+                                  step='any'
+                                  className='w-24'
+                                  aria-label={t('Ratio of {{group}}', {
+                                    group,
+                                  })}
+                                  value={field.value?.[group] ?? ''}
+                                  onChange={(e) => {
+                                    const next = { ...field.value }
+                                    if (e.target.value === '') {
+                                      delete next[group]
+                                    } else {
+                                      next[group] = Number(e.target.value)
+                                    }
+                                    field.onChange(next)
+                                  }}
+                                />
+                              </div>
+                            ))}
+                        </div>
                         <FormMessage />
                       </FormItem>
                     )}

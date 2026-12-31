@@ -137,6 +137,7 @@ func TestSetUserPermissionsStoresOnlyOverrides(t *testing.T) {
 			ActionWrite:          false,
 			ActionSensitiveWrite: true,
 			ActionSecretView:     false,
+			ActionCostManage:     false,
 			"unknown":            true,
 		},
 		"unknown": {
@@ -153,6 +154,7 @@ func TestSetUserPermissionsStoresOnlyOverrides(t *testing.T) {
 			ActionWrite:          false,
 			ActionSensitiveWrite: true,
 			ActionSecretView:     false,
+			ActionCostManage:     false,
 		},
 		ResourceTaskPlugin: {
 			ActionBind: false,
@@ -176,6 +178,7 @@ func TestSetUserPermissionsStoresOnlyOverrides(t *testing.T) {
 		ActionWrite:          true,
 		ActionSensitiveWrite: false,
 		ActionSecretView:     false,
+		ActionCostManage:     false,
 	}}))
 	assert.False(t, Can(42, common.RoleAdminUser, ChannelSensitiveWrite))
 	assert.Equal(t, PermissionsMap{
@@ -185,6 +188,7 @@ func TestSetUserPermissionsStoresOnlyOverrides(t *testing.T) {
 			ActionWrite:          true,
 			ActionSensitiveWrite: false,
 			ActionSecretView:     false,
+			ActionCostManage:     false,
 		},
 		ResourceTaskPlugin: {
 			ActionBind: false,
@@ -226,6 +230,7 @@ func TestSetUserPermissionsInTxDoesNotMutateEnforcerBeforeReload(t *testing.T) {
 			ActionWrite:          true,
 			ActionSensitiveWrite: true,
 			ActionSecretView:     false,
+			ActionCostManage:     false,
 		}})
 	}))
 

@@ -237,6 +237,7 @@ const channelFormShape = {
     .string()
     .max(255, 'Remark must be less than 255 characters')
     .optional(),
+  cost_ratio: z.number().min(0, 'Must be greater than or equal to 0').nullish(),
   setting: z
     .string()
     .optional()
@@ -473,6 +474,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   status_code_mapping: '',
   tag: '',
   remark: '',
+  cost_ratio: null,
   setting: '',
   param_override: '',
   header_override: '',
@@ -672,6 +674,7 @@ export function transformChannelToFormDefaults(
     status_code_mapping: channel.status_code_mapping || '',
     tag: channel.tag || '',
     remark: channel.remark || '',
+    cost_ratio: channel.cost_ratio ?? null,
     setting: channel.setting || '',
     param_override: channel.param_override || '',
     header_override: channel.header_override || '',

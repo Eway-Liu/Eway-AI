@@ -599,6 +599,7 @@
   "failed to unmarshal other info: channel_id=%d, tag=%s, name=%s, error=%v": "解析渠道的 other_info 失败: channel_id=%d, tag=%s, name=%s, error=%v",
   "failed to unmarshal param override: channel_id=%d, error=%v": "解析渠道的参数覆盖失败: channel_id=%d, error=%v",
   "failed to unmarshal responses stream event: %s": "解析 Responses 流事件失败: %s",
+  "failed to unmarshal user group ratios: user_id=%d, error=%v": "解析用户的单独分组倍率失败: user_id=%d, error=%v",
   "failed to unmarshal setting: %s": "解析用户设置失败: %s",
   "failed to unmarshal setting: channel_id=%d, error=%v": "解析渠道设置失败: channel_id=%d, error=%v",
   "failed to unmarshal stream response: %s": "解析流式响应失败: %s",

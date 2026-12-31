@@ -472,6 +472,11 @@ export function ChannelMutateDrawer({
     ADMIN_PERMISSION_RESOURCES.CHANNEL,
     ADMIN_PERMISSION_ACTIONS.OPERATE
   )
+  const canManageCost = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.CHANNEL,
+    ADMIN_PERMISSION_ACTIONS.COST_MANAGE
+  )
   const canBindTaskPlugin = hasPermission(
     currentUser,
     ADMIN_PERMISSION_RESOURCES.TASK_PLUGIN,
@@ -2279,6 +2284,36 @@ export function ChannelMutateDrawer({
             </FormItem>
           )}
         />
+
+        {canManageCost && (
+          <FormField
+            control={form.control}
+            name='cost_ratio'
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('Cost ratio')}</FormLabel>
+                <FormControl>
+                  <Input
+                    type='number'
+                    min={0}
+                    step='any'
+                    {...field}
+                    value={field.value ?? ''}
+                    onChange={(e) =>
+                      field.onChange(
+                        e.target.value === '' ? null : Number(e.target.value)
+                      )
+                    }
+                  />
+                </FormControl>
+                <FormDescription>
+                  {t(FIELD_DESCRIPTIONS.COST_RATIO)}
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
       </div>
     </div>
   )

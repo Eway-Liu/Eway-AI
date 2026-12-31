@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/QuantumNous/new-api/constant"
 
@@ -426,10 +428,18 @@ func GetUser(c *gin.Context) {
 		return
 	}
 	user.AdminPermissions = authz.Capabilities(user.Id, user.Role)
+	baseRatios := ratio_setting.GetGroupRatioCopy()
+	for group := range baseRatios {
+		baseRatios[group], _ = ratio_setting.ResolveGroupRatio(nil, user.Group, group)
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    user,
+		"data": struct {
+			*model.User
+			GroupRatios     map[string]float64 `json:"group_ratios"`
+			BaseGroupRatios map[string]float64 `json:"base_group_ratios"`
+		}{user, user.ToBaseUser().GetGroupRatios(), baseRatios},
 	})
 	return
 }
@@ -677,8 +687,12 @@ func GetUserModels(c *gin.Context) {
 }
 
 func UpdateUser(c *gin.Context) {
-	var updatedUser model.User
-	err := common.DecodeJson(c.Request.Body, &updatedUser)
+	var request struct {
+		model.User
+		GroupRatios map[string]float64 `json:"group_ratios"` // absent keeps the stored ratios, an empty map clears them
+	}
+	err := common.DecodeJson(c.Request.Body, &request)
+	updatedUser := request.User
 	if err != nil || updatedUser.Id == 0 {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
@@ -707,6 +721,16 @@ func UpdateUser(c *gin.Context) {
 		common.ApiErrorT(c, "No permission to update users of same or higher permission level")
 		return
 	}
+	groupRatios := ""
+	for group, ratio := range request.GroupRatios {
+		if ratio < 0 || !ratio_setting.ContainsGroupRatio(group) {
+			common.ApiErrorT(c, "Invalid parameters")
+			return
+		}
+	}
+	if len(request.GroupRatios) > 0 {
+		groupRatios = common.GetJsonString(request.GroupRatios)
+	}
 	updatePassword := updatedUser.Password != ""
 	auditParams := map[string]any{
 		"username": originUser.Username,
@@ -727,6 +751,11 @@ func UpdateUser(c *gin.Context) {
 	if err := model.DB.Transaction(func(tx *gorm.DB) error {
 		if err := updatedUser.EditWithTx(tx, updatePassword); err != nil {
 			return err
+		}
+		if request.GroupRatios != nil {
+			if err := tx.Model(&model.User{}).Where("id = ?", updatedUser.Id).Update("group_ratios", groupRatios).Error; err != nil {
+				return err
+			}
 		}
 		touched, err := updateAdminPermissionsForUserInTx(c, tx, updatedUser.Id, originUser.Role, updatedUser.AdminPermissions)
 		authzTouched = touched
@@ -751,6 +780,10 @@ func UpdateUser(c *gin.Context) {
 	if err := model.PublishUserAuthCache(updatedUser.Id); err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	if stored := originUser.ToBaseUser().GetGroupRatios(); request.GroupRatios != nil && !maps.Equal(stored, request.GroupRatios) {
+		auditParams["group_ratios_before"] = stored
+		auditParams["group_ratios"] = request.GroupRatios
 	}
 	recordManageAuditFor(c, updatedUser.Id, "user.update", auditParams)
 	c.JSON(http.StatusOK, gin.H{

@@ -55,6 +55,10 @@ type Channel struct {
 	ParamOverride     *string `json:"param_override" gorm:"type:text"`
 	HeaderOverride    *string `json:"header_override" gorm:"type:text"`
 	Remark            *string `json:"remark" gorm:"type:varchar(255)" validate:"max=255"`
+	// CostRatio is what the upstream charges relative to the model's original
+	// price, on the scale of the group ratio; nil is unknown. It is only read or
+	// written with authz.ChannelCostManage, so it never serializes by itself.
+	CostRatio *float64 `json:"-"`
 	// add after v0.8.5
 	ChannelInfo ChannelInfo `json:"channel_info" gorm:"type:json"`
 

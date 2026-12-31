@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const userCacheSchemaVersion = 2
+const userCacheSchemaVersion = 3
 
 type UserBase struct {
 	Id             int    `json:"id"`
@@ -23,6 +23,7 @@ type UserBase struct {
 	Role           int    `json:"role"`
 	Username       string `json:"username"`
 	Setting        string `json:"setting"`
+	GroupRatios    string `json:"-"`
 	AuthVersion    int64  `json:"-"`
 	CacheSchema    int    `json:"-"`
 	CacheExpiresAt int64  `json:"-"`
@@ -33,10 +34,11 @@ func (user UserBase) cacheMAC() (string, error) {
 	user.Quota = 0
 	return authCacheMAC(getUserCacheKey(user.Id), struct {
 		User           UserBase
+		GroupRatios    string
 		AuthVersion    int64
 		CacheSchema    int
 		CacheExpiresAt int64
-	}{user, user.AuthVersion, user.CacheSchema, user.CacheExpiresAt})
+	}{user, user.GroupRatios, user.AuthVersion, user.CacheSchema, user.CacheExpiresAt})
 }
 
 func (user *UserBase) WriteContext(c *gin.Context) {
@@ -46,6 +48,20 @@ func (user *UserBase) WriteContext(c *gin.Context) {
 	common.SetContextKey(c, constant.ContextKeyUserEmail, user.Email)
 	common.SetContextKey(c, constant.ContextKeyUserName, user.Username)
 	common.SetContextKey(c, constant.ContextKeyUserSetting, user.GetSetting())
+	common.SetContextKey(c, constant.ContextKeyUserGroupRatios, user.GetGroupRatios())
+}
+
+// GetGroupRatios returns the group ratios set for this user alone.
+func (user *UserBase) GetGroupRatios() map[string]float64 {
+	if user.GroupRatios == "" {
+		return nil
+	}
+	var ratios map[string]float64
+	if err := common.UnmarshalJsonStr(user.GroupRatios, &ratios); err != nil {
+		common.SysError(common.LogText("failed to unmarshal user group ratios: user_id=%d, error=%v", user.Id, err))
+		return nil
+	}
+	return ratios
 }
 
 func (user *UserBase) GetSetting() dto.UserSetting {

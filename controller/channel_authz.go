@@ -1,6 +1,19 @@
 package controller
 
-import "github.com/QuantumNous/new-api/model"
+import (
+	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/authz"
+
+	"github.com/gin-gonic/gin"
+)
+
+// canManageChannelCost gates cost ratios and profit. An access token also needs
+// the scope itself: these routes only ask it for channel or log access.
+func canManageChannelCost(c *gin.Context) bool {
+	return authz.Can(c.GetInt("id"), c.GetInt("role"), authz.ChannelCostManage) &&
+		(!c.GetBool("use_access_token") || service.AccessTokenScopeGranted(c.GetStringSlice("access_token_scopes"), service.AccessTokenScopeOf(authz.ChannelCostManage)))
+}
 
 func channelHasSensitiveChanges(channel *PatchChannel, origin *model.Channel, requestData map[string]any) bool {
 	if _, ok := requestData["type"]; ok && channel.Type != origin.Type {
@@ -51,6 +64,9 @@ func channelHasSensitiveChanges(channel *PatchChannel, origin *model.Channel, re
 		if _, ok := channelReadOnlyFields[field]; ok {
 			continue
 		}
+		if _, ok := channelCostFields[field]; ok {
+			continue
+		}
 		return true
 	}
 	return false
@@ -71,6 +87,11 @@ var channelSensitiveFields = map[string]struct{}{
 	"other":               {},
 	"settings":            {},
 	"key_mode":            {},
+}
+
+// channelCostFields need ChannelCostManage, which UpdateChannel checks.
+var channelCostFields = map[string]struct{}{
+	"cost_ratio": {},
 }
 
 // channelOperationalFields lists fields managed by operation endpoints instead

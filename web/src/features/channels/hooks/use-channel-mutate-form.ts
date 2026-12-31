@@ -65,6 +65,11 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
     ADMIN_PERMISSION_RESOURCES.CHANNEL,
     ADMIN_PERMISSION_ACTIONS.SENSITIVE_WRITE
   )
+  const canManageCost = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.CHANNEL,
+    ADMIN_PERMISSION_ACTIONS.COST_MANAGE
+  )
 
   return useMutation({
     mutationFn: async (
@@ -99,6 +104,7 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
           ...(canEditSensitive && props.isMultiKeyChannel
             ? { multi_key_mode: data.multi_key_type }
             : {}),
+          ...(canManageCost ? { cost_ratio: data.cost_ratio ?? null } : {}),
         })
         if (!response.success) {
           throw createServerError(response, t(ERROR_MESSAGES.UPDATE_FAILED))
@@ -107,7 +113,10 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
       }
 
       const payload = transformFormDataToCreatePayload(data)
-      const response = await createChannel(payload)
+      const response = await createChannel({
+        ...payload,
+        ...(canManageCost ? { cost_ratio: data.cost_ratio ?? null } : {}),
+      })
       if (!response.success) {
         throw createServerError(response, t(ERROR_MESSAGES.CREATE_FAILED))
       }

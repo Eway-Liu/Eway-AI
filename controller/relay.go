@@ -843,6 +843,9 @@ func executeTaskSubmissionWith(
 		PerCallBilling:  common.StringsContains(constant.TaskPricePatches, relayInfo.OriginModelName) || relayInfo.PriceData.UsePrice,
 		TieredSnapshot:  relayInfo.TieredBillingSnapshot,
 	}
+	if channel, err := model.CacheGetChannel(relayInfo.ChannelId); err == nil {
+		task.PrivateData.BillingContext.CostRatio = channel.CostRatio
+	}
 	task.Quota = result.Quota
 	task.Data = result.TaskData
 	if len(result.PluginState) > 0 {

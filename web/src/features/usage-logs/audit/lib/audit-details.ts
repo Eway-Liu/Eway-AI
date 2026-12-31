@@ -192,6 +192,10 @@ export function auditFieldLabel(key: string, t: TFunction): string {
       return t('Reset password')
     case 'admin_permissions_updated':
       return t('Admin permissions updated')
+    case 'group_ratios':
+      return t('Individual group ratios')
+    case 'group_ratios_before':
+      return t('Individual group ratios before the change')
     case 'provider_id':
       return t('Provider ID')
     default:

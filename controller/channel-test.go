@@ -662,6 +662,7 @@ func runChannelTest(ctx context.Context, channel *model.Channel, testUserID int,
 		IsStream:         info.IsStream,
 		Group:            info.UsingGroup,
 		Other:            other,
+		SkipCost:         true,
 	})
 	common.SysLog(common.LogText("testing channel #%d, response: \n%s", channel.Id, string(respBody)))
 	return testResult{
@@ -732,6 +733,7 @@ func testTaskImageChannel(c *gin.Context, channel *model.Channel, userID int, im
 		UseTimeSeconds: int(time.Since(started).Seconds()),
 		Group:          info.UsingGroup,
 		Other:          service.TaskConsumptionOther(c, info, nil),
+		SkipCost:       true,
 	})
 	return testResult{context: c}
 }

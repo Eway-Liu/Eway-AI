@@ -41,6 +41,13 @@ export const userFormSchema = z.object({
   quota_dollars: z.number().min(0).optional(),
   group: z.string().optional(),
   remark: z.string().optional(),
+  // Left out until the user has loaded, so saving never clears stored ratios.
+  group_ratios: z
+    .record(z.string(), z.number())
+    .refine((ratios) => Object.values(ratios).every((ratio) => ratio >= 0), {
+      message: 'Must be greater than or equal to 0',
+    })
+    .optional(),
   admin_permissions: z
     .record(z.string(), z.record(z.string(), z.boolean()))
     .optional(),
@@ -101,6 +108,7 @@ export function transformFormDataToPayload(
     // For update: quota is adjusted atomically via /api/user/manage, not sent here
     payload.group = data.group
     payload.remark = data.remark || undefined
+    payload.group_ratios = data.group_ratios
     payload.id = userId
   }
 
@@ -121,6 +129,12 @@ export function transformUserToFormDefaults(user: User): UserFormValues {
     quota_dollars: quotaUnitsToDollars(user.quota),
     group: user.group || DEFAULT_GROUP,
     remark: user.remark || '',
+    // Ratios of groups that no longer exist are dropped on the next save.
+    group_ratios: Object.fromEntries(
+      Object.entries(user.group_ratios ?? {}).filter(
+        ([group]) => user.base_group_ratios?.[group] !== undefined
+      )
+    ),
     admin_permissions: user.admin_permissions ?? {},
   }
 }

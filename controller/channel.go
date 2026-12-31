@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -73,7 +74,8 @@ func parseStatusFilter(statusParam string) int {
 
 type channelResponse struct {
 	model.Channel
-	HasParamOverride bool `json:"has_param_override,omitempty"`
+	HasParamOverride bool     `json:"has_param_override,omitempty"`
+	CostRatio        *float64 `json:"cost_ratio,omitempty"`
 }
 
 // Project a copy. The model getters can repair invalid settings in storage,
@@ -441,7 +443,11 @@ func GetChannel(c *gin.Context) {
 		return
 	}
 	sensitive := authz.Can(c.GetInt("id"), c.GetInt("role"), authz.ChannelSensitiveWrite)
-	common.ApiSuccess(c, channelForReader(channel, sensitive))
+	view := channelForReader(channel, sensitive)
+	if canManageChannelCost(c) {
+		view.CostRatio = channel.CostRatio
+	}
+	common.ApiSuccess(c, view)
 	return
 }
 
@@ -706,6 +712,7 @@ type AddChannelRequest struct {
 	MultiKeyMode              constant.MultiKeyMode `json:"multi_key_mode"`
 	BatchAddSetKeyPrefix2Name bool                  `json:"batch_add_set_key_prefix_2_name"`
 	Channel                   *model.Channel        `json:"channel"`
+	CostRatio                 *float64              `json:"cost_ratio"`
 }
 
 func getVertexArrayKeys(keys string) ([]string, []int, error) {
@@ -769,6 +776,17 @@ func AddChannel(c *gin.Context) {
 	if err := validateChannel(addChannelRequest.Channel, true); err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	if costRatio := addChannelRequest.CostRatio; costRatio != nil {
+		if !canManageChannelCost(c) {
+			common.ApiErrorT(c, "Unauthorized, insufficient privileges")
+			return
+		}
+		if *costRatio < 0 {
+			common.ApiErrorT(c, "Invalid parameters")
+			return
+		}
+		addChannelRequest.Channel.CostRatio = costRatio
 	}
 	if err := checkPluginChannelKeys(c, addChannelRequest.Channel, addChannelRequest.Channel.Key, ""); err != nil {
 		common.ApiError(c, err)
@@ -1126,8 +1144,9 @@ func DeleteChannelBatch(c *gin.Context) {
 
 type PatchChannel struct {
 	model.Channel
-	MultiKeyMode *string `json:"multi_key_mode"`
-	KeyMode      *string `json:"key_mode"` // 多key模式下密钥覆盖或者追加
+	MultiKeyMode *string  `json:"multi_key_mode"`
+	KeyMode      *string  `json:"key_mode"`             // 多key模式下密钥覆盖或者追加
+	CostRatio    *float64 `json:"cost_ratio,omitempty"` // absent keeps the stored ratio, null clears it
 }
 
 type ChannelStatusRequest struct {
@@ -1160,6 +1179,15 @@ func UpdateChannel(c *gin.Context) {
 		return
 	}
 	clearChannelReadOnlyFields(&channel, requestData)
+	_, costRatioProvided := requestData["cost_ratio"]
+	if costRatioProvided && !canManageChannelCost(c) {
+		common.ApiErrorT(c, "Unauthorized, insufficient privileges")
+		return
+	}
+	if channel.CostRatio != nil && *channel.CostRatio < 0 {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
 
 	if channel.Type == constant.ChannelTypeTaskPlugin &&
 		!authz.Can(c.GetInt("id"), c.GetInt("role"), authz.TaskPluginBind) {
@@ -1364,6 +1392,13 @@ func UpdateChannel(c *gin.Context) {
 		}
 		keyAfter = stored.Key
 	}
+	// Update skips nil fields, so the ratio is written on its own to be clearable.
+	if costRatioProvided {
+		if err := model.DB.Model(&model.Channel{}).Where("id = ?", channel.Id).Update("cost_ratio", channel.CostRatio).Error; err != nil {
+			common.ApiError(c, err)
+			return
+		}
+	}
 	err = channel.Update()
 	if err != nil {
 		common.ApiError(c, err)
@@ -1392,6 +1427,9 @@ func UpdateChannel(c *gin.Context) {
 	}
 	if keyChanged {
 		changedFields = append(changedFields, "key")
+	}
+	if costRatioProvided && !reflect.DeepEqual(channel.CostRatio, originChannel.CostRatio) {
+		changedFields = append(changedFields, "cost_ratio")
 	}
 	updateAudit := map[string]any{
 		"id":             channel.Id,

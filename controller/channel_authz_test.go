@@ -12,6 +12,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -178,6 +179,9 @@ func TestChannelFieldsAreClassified(t *testing.T) {
 		if _, ok := channelOperationalFields[name]; ok {
 			return true
 		}
+		if _, ok := channelCostFields[name]; ok {
+			return true
+		}
 		_, ok := channelReadOnlyFields[name]
 		return ok
 	}
@@ -293,4 +297,112 @@ func TestChannelReaderResponses(t *testing.T) {
 	require.NoError(t, model.DB.First(&stored, row.Id).Error)
 	assert.Equal(t, "hidden-data", stored.OtherSettings)
 	assert.Equal(t, new("hidden-bad"), stored.Setting)
+}
+
+// The cost ratio and the profit only reach holders of ChannelCostManage, and
+// nobody else can change them.
+func TestChannelCostAndProfitPermission(t *testing.T) {
+	setupChannelManagementTest(t)
+	common.IsMasterNode = true
+	require.NoError(t, model.DB.AutoMigrate(&model.CasbinRule{}, &model.AuthzRole{}))
+	require.NoError(t, authz.Init(model.DB))
+	row := model.Channel{Type: 1, Name: "costed", Models: "test-model", Group: "default", Key: "k"}
+	uncosted := model.Channel{Type: 1, Name: "uncosted", Models: "test-model", Group: "default", Key: "k"}
+	require.NoError(t, model.DB.Create(&row).Error)
+	require.NoError(t, model.DB.Create(&uncosted).Error)
+	t.Cleanup(func() {
+		require.NoError(t, model.DB.Delete(&model.Channel{}, []int{row.Id, uncosted.Id}).Error)
+		require.NoError(t, model.LOG_DB.Where("channel_id IN ?", []int{row.Id, uncosted.Id}).Delete(&model.Log{}).Error)
+	})
+	const plainAdmin, costAdmin = 2, 44
+	require.NoError(t, authz.SetUserPermissions(costAdmin, authz.PermissionsMap{
+		authz.ResourceChannel: {authz.ActionCostManage: true},
+	}))
+	call := func(handler gin.HandlerFunc, path string, user, role int, tokenScopes ...string) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set("id", user)
+		c.Set("role", role)
+		if tokenScopes != nil {
+			c.Set("use_access_token", true)
+			c.Set("access_token_scopes", tokenScopes)
+		}
+		c.Params = gin.Params{{Key: "id", Value: strconv.Itoa(row.Id)}}
+		c.Request = httptest.NewRequest(http.MethodGet, path, nil)
+		handler(c)
+		require.Contains(t, w.Body.String(), `"success":true`)
+		return w.Body.String()
+	}
+	storedRatio := func() *float64 {
+		t.Helper()
+		var stored model.Channel
+		require.NoError(t, model.DB.First(&stored, row.Id).Error)
+		return stored.CostRatio
+	}
+	edit := func(user, role int, body string) string {
+		t.Helper()
+		return putUpdateChannel(t, user, role, fmt.Sprintf(`{"id":%d,%s}`, row.Id, body)).Body.String()
+	}
+
+	require.Contains(t, edit(1, common.RoleRootUser, `"cost_ratio":0.1`), `"success":true`)
+	assert.Equal(t, new(0.1), storedRatio())
+	assert.Contains(t, edit(1, common.RoleRootUser, `"cost_ratio":-1`), `"success":false`)
+	assert.Contains(t, edit(plainAdmin, common.RoleAdminUser, `"cost_ratio":0.5`), `"success":false`)
+	assert.Contains(t, edit(plainAdmin, common.RoleAdminUser, `"cost_ratio":null`), `"success":false`)
+	renamed := edit(plainAdmin, common.RoleAdminUser, `"name":"renamed"`)
+	assert.Contains(t, renamed, `"success":true`)
+	assert.NotContains(t, renamed, "cost_ratio")
+	assert.Equal(t, new(0.1), storedRatio())
+
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	charge := func(channelID, quota int, skip bool) {
+		other := model.NewLogOther()
+		other.SetPublic("group_ratio", 0.2)
+		model.RecordConsumeLog(c, 7, model.RecordConsumeLogParams{ChannelId: channelID, ModelName: "test-model", Quota: quota, Other: other, SkipCost: skip})
+	}
+	charge(uncosted.Id, 9000, false)
+	charge(row.Id, 9000, true)
+	statPath := fmt.Sprintf("/api/log/stat?channel=%d", row.Id)
+	assert.NotContains(t, call(GetLogsStat, statPath, 1, common.RoleRootUser), "profit", "no log has a cost yet")
+	charge(row.Id, 2000, false) // sold 2000 at ratio 0.2, cost 1000 at ratio 0.1
+	refund := model.NewLogOther()
+	refund.SetPublic("group_ratio", 0.2)
+	model.RecordTaskBillingLog(model.RecordTaskBillingLogParams{UserId: 7, LogType: model.LogTypeRefund, ChannelId: row.Id, Quota: 500, Other: refund, CostRatio: new(0.1)})
+	require.Contains(t, edit(costAdmin, common.RoleAdminUser, `"cost_ratio":0.19`), `"success":true`)
+
+	costScope := service.AccessTokenScopeOf(authz.ChannelCostManage)
+	detailPath := "/api/channel/" + strconv.Itoa(row.Id)
+	for _, reader := range []struct {
+		name       string
+		user, role int
+		scopes     []string
+		allowed    bool
+	}{
+		{"root", 1, common.RoleRootUser, nil, true},
+		{"granted admin", costAdmin, common.RoleAdminUser, nil, true},
+		{"admin", plainAdmin, common.RoleAdminUser, nil, false},
+		{"root token without the scope", 1, common.RoleRootUser, []string{"log:read", "channel:read"}, false},
+		{"root token with the scope", 1, common.RoleRootUser, []string{"log:read", "channel:read", costScope}, true},
+	} {
+		t.Run(reader.name, func(t *testing.T) {
+			stat := call(GetLogsStat, statPath, reader.user, reader.role, reader.scopes...)
+			detail := call(GetChannel, detailPath, reader.user, reader.role, reader.scopes...)
+			if reader.allowed {
+				assert.Contains(t, stat, `"profit":750`)
+				assert.Contains(t, detail, `"cost_ratio":0.19`)
+			} else {
+				assert.NotContains(t, stat, "profit")
+				assert.NotContains(t, detail, "cost")
+			}
+		})
+	}
+	assert.NotContains(t, call(GetAllLogs, "/api/log/?p=1&page_size=10", 1, common.RoleRootUser), "cost_quota")
+	assert.NotContains(t, call(GetLogsSelfStat, "/api/log/self/stat", 7, common.RoleRootUser), "profit")
+	assert.NotContains(t, call(GetUserLogs, "/api/log/self?p=1&page_size=10", 7, common.RoleRootUser), "cost_quota")
+
+	require.Contains(t, edit(1, common.RoleRootUser, `"cost_ratio":null`), `"success":true`)
+	assert.Nil(t, storedRatio())
+	assert.Contains(t, call(GetLogsStat, statPath, 1, common.RoleRootUser), `"profit":750`, "clearing the ratio keeps recorded costs")
 }

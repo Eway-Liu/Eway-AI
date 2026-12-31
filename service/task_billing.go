@@ -265,6 +265,13 @@ func appendTaskLogInfo(task *model.Task, other *model.LogOther) {
 	}
 }
 
+func taskCostRatio(task *model.Task) *float64 {
+	if bc := task.PrivateData.BillingContext; bc != nil {
+		return bc.CostRatio
+	}
+	return nil
+}
+
 func taskBillingContextPriceData(bc *model.TaskBillingContext) *types.PriceData {
 	if bc == nil || len(bc.OtherRatios) == 0 {
 		return nil
@@ -318,6 +325,7 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 		Quota:     quota,
 		TokenId:   task.PrivateData.TokenId,
 		Group:     task.Group,
+		CostRatio: taskCostRatio(task),
 		Other:     other,
 	})
 
@@ -398,6 +406,7 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 		Quota:     logQuota,
 		TokenId:   task.PrivateData.TokenId,
 		Group:     task.Group,
+		CostRatio: taskCostRatio(task),
 		Other:     other,
 		NodeName:  task.PrivateData.NodeName,
 	})
@@ -420,26 +429,25 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 		return false
 	}
 
-	// 获取用户和组的倍率信息
-	group := task.Group
-	if group == "" {
-		user, err := model.GetUserById(task.UserId, false)
-		if err == nil {
+	// Settle at the group ratio the task was submitted with, which already
+	// holds the user's own ratio. Tasks without the snapshot use the live one.
+	var finalGroupRatio float64
+	if bc := task.PrivateData.BillingContext; bc != nil {
+		finalGroupRatio = bc.GroupRatio
+	} else {
+		user, err := model.GetUserCache(task.UserId)
+		group := task.Group
+		if err == nil && group == "" {
 			group = user.Group
 		}
-	}
-	if group == "" {
-		return false
-	}
-
-	groupRatio := ratio_setting.GetGroupRatio(group)
-	userGroupRatio, hasUserGroupRatio := ratio_setting.GetGroupGroupRatio(group, group)
-
-	var finalGroupRatio float64
-	if hasUserGroupRatio {
-		finalGroupRatio = userGroupRatio
-	} else {
-		finalGroupRatio = groupRatio
+		if group == "" {
+			return false
+		}
+		var userRatios map[string]float64
+		if err == nil {
+			userRatios = user.GetGroupRatios()
+		}
+		finalGroupRatio, _ = ratio_setting.ResolveGroupRatio(userRatios, group, group)
 	}
 
 	// 计算 OtherRatios 乘积（视频折扣、时长等）

@@ -488,6 +488,8 @@ export const FIELD_DESCRIPTIONS = {
   MODEL_MAPPING:
     'For this channel, map the model name in client requests to the model name sent upstream.',
   PRIORITY: 'Higher priority channels are selected first',
+  COST_RATIO:
+    'What the upstream charges relative to the original model price, on the same scale as the group ratio. Leave empty to keep this channel out of the profit.',
   WEIGHT: 'Used for load balancing. Higher weight = more requests',
   TEST_MODEL: 'Model to use when testing channel connectivity',
   AUTO_BAN: 'Automatically disable channel on repeated failures',

@@ -760,6 +760,8 @@ export const STATIC_I18N_KEYS = [
   'API token batch key access',
 
   // Channel status audit events
+  'Manage costs and view profit',
+  'View and edit channel cost ratios, and view the profit in usage logs.',
   "View other accounts' audit logs",
   'View audit records from user and admin roles. Root records are always excluded.',
   'Updated channel status (ID: {{id}})',

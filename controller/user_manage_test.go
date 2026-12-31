@@ -14,12 +14,18 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
+	"github.com/QuantumNous/new-api/types"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/go-redis/redis/v8"
 
@@ -723,4 +729,88 @@ func TestUpdateUserSettingKeepsWhatTheRequestLeavesOut(t *testing.T) {
 			assert.Equal(t, tc.want, user.GetSetting())
 		})
 	}
+}
+
+// Group ratios set for one user price that user alone, stay out of the user's
+// own reach, and take effect through the cached user record.
+func TestUserGroupRatios(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	require.NoError(t, authz.Init(db))
+	server := miniredis.RunT(t)
+	oldRDB := common.RDB
+	common.RDB = redis.NewClient(&redis.Options{Addr: server.Addr(), MaxRetries: -1})
+	common.RedisEnabled = true
+	groupRatio, groupGroupRatio, usable := ratio_setting.GroupRatio2JSONString(), ratio_setting.GroupGroupRatio2JSONString(), setting.UserUsableGroups2JSONString()
+	t.Cleanup(func() {
+		_ = common.RDB.Close()
+		common.RDB = oldRDB
+		require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(groupRatio))
+		require.NoError(t, ratio_setting.UpdateGroupGroupRatioByJSONString(groupGroupRatio))
+		require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(usable))
+	})
+	require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":1,"plus":0.5,"pro":2}`))
+	require.NoError(t, ratio_setting.UpdateGroupGroupRatioByJSONString(`{"default":{"plus":0.4,"pro":1.8}}`))
+	require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"","plus":"","pro":""}`))
+	user := model.User{Username: "own-ratio", Password: "stored-hash", Group: "default", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, AffCode: "own-ratio-aff", AuthVersion: 1}
+	require.NoError(t, db.Create(&user).Error)
+	_, err := model.GetUserCache(user.Id)
+	require.NoError(t, err)
+
+	call := func(handler gin.HandlerFunc, method, body string, id, role int) string {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Request = httptest.NewRequest(method, "/", strings.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "id", Value: strconv.Itoa(user.Id)}}
+		c.Set("id", id)
+		c.Set("role", role)
+		handler(c)
+		return recorder.Body.String()
+	}
+	update := func(ratios string) string {
+		t.Helper()
+		return call(UpdateUser, http.MethodPut, fmt.Sprintf(`{"id":%d,"username":"own-ratio","group":"default"%s}`, user.Id, ratios), 9999, common.RoleRootUser)
+	}
+	paid := func(group string) types.GroupRatioInfo {
+		t.Helper()
+		cached, err := model.GetUserCache(user.Id)
+		require.NoError(t, err)
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		cached.WriteContext(c)
+		common.SetContextKey(c, constant.ContextKeyUsingGroup, group)
+		return helper.HandleGroupRatio(c, relaycommon.GenRelayInfoOpenAI(c, nil))
+	}
+
+	assert.Equal(t, types.GroupRatioInfo{GroupRatio: 0.4, GroupSpecialRatio: 0.4, HasSpecialRatio: true}, paid("plus"))
+	for _, invalid := range []string{`{"plus":-0.1}`, `{"missing":1}`} {
+		assert.Contains(t, update(`,"group_ratios":`+invalid), `"success":false`)
+	}
+	require.Contains(t, update(`,"group_ratios":{"plus":0.3,"default":0}`), `"success":true`)
+	assert.Equal(t, types.GroupRatioInfo{GroupRatio: 0.3, GroupSpecialRatio: -1}, paid("plus"), "the user's log must not mark the ratio as individual")
+	assert.Equal(t, 0.0, paid("default").GroupRatio)
+	assert.Equal(t, 1.8, paid("pro").GroupRatio)
+
+	require.Contains(t, update(``), `"success":true`)
+	call(UpdateSelf, http.MethodPut, `{"username":"own-ratio","display_name":"me","group_ratios":{"plus":0}}`, user.Id, common.RoleCommonUser)
+	assert.Equal(t, 0.3, paid("plus").GroupRatio, "saving without the field and the user's own edit keep the ratio")
+
+	groups := call(GetUserGroups, http.MethodGet, "", user.Id, common.RoleCommonUser)
+	assert.Contains(t, groups, `"plus":{"desc":"","ratio":0.3}`)
+	assert.NotContains(t, call(GetSelf, http.MethodGet, "", user.Id, common.RoleCommonUser), "group_ratios")
+	var detail struct {
+		Data struct {
+			Username        string             `json:"username"`
+			GroupRatios     map[string]float64 `json:"group_ratios"`
+			BaseGroupRatios map[string]float64 `json:"base_group_ratios"`
+		} `json:"data"`
+	}
+	require.NoError(t, common.UnmarshalJsonStr(call(GetUser, http.MethodGet, "", 9999, common.RoleRootUser), &detail))
+	assert.Equal(t, "own-ratio", detail.Data.Username)
+	assert.Equal(t, map[string]float64{"plus": 0.3, "default": 0}, detail.Data.GroupRatios)
+	assert.Equal(t, map[string]float64{"default": 1, "plus": 0.4, "pro": 1.8}, detail.Data.BaseGroupRatios)
+
+	require.Contains(t, update(`,"group_ratios":{}`), `"success":true`)
+	assert.Equal(t, 0.4, paid("plus").GroupRatio)
 }
