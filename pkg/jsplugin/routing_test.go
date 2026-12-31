@@ -673,6 +673,9 @@ func TestReservedRouteNamespacesCoverConsolePages(t *testing.T) {
 		if name == "route" || strings.HasPrefix(name, "-") {
 			continue
 		}
+		// "group-status_.provenance" serves /group-status/provenance.
+		name, _, _ = strings.Cut(name, ".")
+		name = strings.TrimSuffix(name, "_")
 		assert.Contains(t, reservedRouteNamespaces, "/"+name, "console page /%s", name)
 	}
 }

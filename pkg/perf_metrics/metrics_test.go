@@ -38,6 +38,8 @@ func TestClassifyRelayOutcome(t *testing.T) {
 		{"plugin rejected request", context.Background(), types.NewErrorWithStatusCode(errors.New("rejected"), types.ErrorCodeRequestRejected, 400), OutcomeIgnored},
 		{"plugin rejected response", context.Background(), types.NewErrorWithStatusCode(errors.New("rejected"), types.ErrorCodeResponseRejected, 400), OutcomeIgnored},
 		{"local violation fee", context.Background(), types.NewError(errors.New("csam"), types.ErrorCodeViolationFeeGrokCSAM), OutcomeIgnored},
+		{"local client count token failure", context.Background(), types.NewError(errors.New("bad base64"), types.ErrorCodeCountTokenFailed, types.ErrOptionWithStatusCode(400)), OutcomeIgnored},
+		{"local internal count token failure", context.Background(), types.NewError(errors.New("internal"), types.ErrorCodeCountTokenFailed), OutcomeFailure},
 		{"upstream quota", context.Background(), types.InitOpenAIError("insufficient_quota", 429), OutcomeFailure},
 		{"upstream gateway quota", context.Background(), types.InitOpenAIError(types.ErrorCodeInsufficientUserQuota, 403), OutcomeFailure},
 		{"unavailable channel", context.Background(), types.NewErrorWithStatusCode(errors.New("disabled"), types.ErrorCodeGetChannelFailed, 403), OutcomeFailure},

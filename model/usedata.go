@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -47,13 +48,28 @@ type QuotaDataLogParams struct {
 	NodeName            string
 }
 
-func UpdateQuotaData() {
-	for {
-		if common.DataExportEnabled {
-			common.SysLog(common.LogText("updating dashboard data..."))
-			SaveQuotaDataCache()
+// StartQuotaDataUpdater uses one writer for periodic and final saves. Its
+// shutdown budget includes a write that was already running at SIGTERM.
+func StartQuotaDataUpdater() func(context.Context) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			saveQuotaDataCache(ctx)
+			select {
+			case <-stop:
+				saveQuotaDataCache(ctx)
+				return
+			case <-time.After(time.Duration(max(1, common.DataExportInterval)) * time.Minute):
+			}
 		}
-		time.Sleep(time.Duration(common.DataExportInterval) * time.Minute)
+	}()
+	return func(deadline context.Context) error {
+		defer cancel()
+		close(stop)
+		return common.WaitForShutdown(deadline, done)
 	}
 }
 
@@ -110,49 +126,49 @@ func LogQuotaData(params QuotaDataLogParams) {
 	logQuotaDataCache(quotaData)
 }
 
-func SaveQuotaDataCache() {
-	CacheQuotaDataLock.Lock()
-	defer CacheQuotaDataLock.Unlock()
-	size := len(CacheQuotaData)
-	if size == 0 {
+func saveQuotaDataCache(ctx context.Context) {
+	if ctx.Err() != nil || !common.DataExportEnabled {
 		return
 	}
-	// Keep the batch intact if any statement fails; partial flushes cannot be retried safely.
-	err := DB.Transaction(func(tx *gorm.DB) error {
-		for _, quotaData := range CacheQuotaData {
-			query := tx.Table("quota_data").Where(
-				"user_id = ? and username = ? and model_name = ? and created_at = ? and use_group = ? and token_id = ? and channel_id = ? and node_name = ?",
-				quotaData.UserID, quotaData.Username, quotaData.ModelName, quotaData.CreatedAt, quotaData.UseGroup, quotaData.TokenID, quotaData.ChannelID, quotaData.NodeName)
-			var existing QuotaData
-			if err := query.First(&existing).Error; err != nil {
-				if !errors.Is(err, gorm.ErrRecordNotFound) {
-					return err
-				}
-				row := *quotaData
-				row.Id = 0
-				if err := tx.Create(&row).Error; err != nil {
-					return err
-				}
-				continue
-			}
-			if err := tx.Model(&QuotaData{}).Where("id = ?", existing.Id).Updates(map[string]any{
+	// A blocked save must not hold up request completion during HTTP drain.
+	CacheQuotaDataLock.Lock()
+	pending := CacheQuotaData
+	CacheQuotaData = make(map[string]*QuotaData)
+	CacheQuotaDataLock.Unlock()
+
+	saved := 0
+	for _, quotaData := range pending {
+		if ctx.Err() != nil {
+			return
+		}
+		db := DB.WithContext(ctx)
+		// Each entry increments count, so an unchanged row cannot be a match.
+		result := db.Table("quota_data").
+			Where("user_id = ? and username = ? and model_name = ? and created_at = ? and use_group = ? and token_id = ? and channel_id = ? and node_name = ?",
+				quotaData.UserID, quotaData.Username, quotaData.ModelName, quotaData.CreatedAt, quotaData.UseGroup, quotaData.TokenID, quotaData.ChannelID, quotaData.NodeName).
+			Updates(map[string]any{
 				"count":                 gorm.Expr("count + ?", quotaData.Count),
 				"quota":                 gorm.Expr("quota + ?", quotaData.Quota),
 				"token_used":            gorm.Expr("token_used + ?", quotaData.TokenUsed),
 				"cache_read_tokens":     gorm.Expr("cache_read_tokens + ?", quotaData.CacheReadTokens),
 				"cache_creation_tokens": gorm.Expr("cache_creation_tokens + ?", quotaData.CacheCreationTokens),
-			}).Error; err != nil {
-				return err
-			}
+			})
+		if result.Error == nil && result.RowsAffected == 0 {
+			result = db.Table("quota_data").Create(quotaData)
 		}
-		return nil
-	})
-	if err != nil {
-		common.SysError(common.LogText("failed to save dashboard data: %s", err.Error()))
-		return
+		if result.Error != nil {
+			common.SysError(common.LogText("failed to save dashboard data: %v", result.Error))
+			// Keep the row for the next save.
+			CacheQuotaDataLock.Lock()
+			logQuotaDataCache(quotaData)
+			CacheQuotaDataLock.Unlock()
+			continue
+		}
+		saved++
 	}
-	CacheQuotaData = make(map[string]*QuotaData)
-	common.SysLog(common.LogText("saved dashboard data, %d records", size))
+	if saved > 0 {
+		common.SysLog(common.LogText("saved dashboard data, %d records", saved))
+	}
 }
 
 func GetQuotaDataByUsername(username string, startTime int64, endTime int64) ([]*QuotaData, error) {

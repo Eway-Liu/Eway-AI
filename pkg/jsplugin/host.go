@@ -43,6 +43,7 @@ var reservedRouteNamespaces = []string{
 	"/channels",
 	"/chat",
 	"/dashboard",
+	"/docs",
 	"/errors",
 	"/group-status",
 	"/image-generation",

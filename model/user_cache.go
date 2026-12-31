@@ -193,9 +193,9 @@ func syncCreditUserQuotaCache(userId int, quota int, operation string) {
 			}
 		}
 		if !cacheUpdated && common.BatchUpdateEnabled {
-			batchUpdateLocks[BatchUpdateTypeUserQuota].Lock()
-			remaining += batchUpdateStores[BatchUpdateTypeUserQuota][userId]
-			batchUpdateLocks[BatchUpdateTypeUserQuota].Unlock()
+			batchUpdateMu.Lock()
+			remaining += batchUpdateStores[batchRow{BatchUpdateTypeUserQuota, userId}].quota
+			batchUpdateMu.Unlock()
 		}
 		if remaining > GetQuotaWarningThreshold(user.GetSetting()) {
 			return tx.Where("user_id = ?", userId).Delete(&QuotaWarningState{}).Error

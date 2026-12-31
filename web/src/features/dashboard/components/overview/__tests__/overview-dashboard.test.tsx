@@ -39,6 +39,12 @@ import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import { OverviewDashboard } from '../overview-dashboard'
 
+// jsdom has no Web Animations API; the Base UI scroll area reads it in a timer.
+Object.defineProperty(Element.prototype, 'getAnimations', {
+  configurable: true,
+  value: () => [],
+})
+
 let client: QueryClient
 let uptimeGroups: unknown[]
 let spendRows: unknown[]

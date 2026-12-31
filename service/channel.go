@@ -56,14 +56,15 @@ func disableChannel(channelError types.ChannelError, reason string, emailEnabled
 	}
 }
 
-func EnableChannel(channelId int, usingKey string, channelName string, emailEnabled bool) {
-	success := model.UpdateChannelStatus(channelId, usingKey, common.ChannelStatusEnabled, "")
+func EnableChannel(channelId int, usingKey string, channelName string, emailEnabled bool) bool {
+	success := model.RecoverAutoDisabledChannel(channelId, usingKey)
 	if success {
 		params := map[string]any{"Name": channelName, "Id": channelId}
 		notifyChannelWatchers(formatNotifyType(channelId, common.ChannelStatusEnabled), emailEnabled, func(lang string) (string, string) {
 			return i18n.Translate(lang, i18n.MsgChannelNotifyEnabledSubject, params), i18n.Translate(lang, i18n.MsgChannelNotifyEnabledContent, params)
 		})
 	}
+	return success
 }
 
 func ShouldDisableChannel(err *types.NewAPIError) bool {

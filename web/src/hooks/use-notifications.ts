@@ -94,9 +94,9 @@ export function useNotifications() {
   // Notification store
   const {
     lastReadNotice,
+    readAnnouncementKeys,
     markNoticeRead,
     markAnnouncementsRead,
-    readAnnouncementKeys,
   } = useNotificationStore()
 
   // Extract notice content
@@ -110,10 +110,7 @@ export function useNotifications() {
       noticeContent && noticeContent !== lastReadNotice ? 1 : 0
 
     const announcementsUnread = announcements.filter(
-      (item: Record<string, unknown>) => {
-        const key = getAnnouncementKey(item)
-        return !readAnnouncementKeys.includes(key)
-      }
+      (item) => !readAnnouncementKeys.includes(getAnnouncementKey(item))
     ).length
 
     return {

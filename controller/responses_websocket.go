@@ -128,7 +128,7 @@ func responsesWebSocketAvailable(c *gin.Context) bool {
 	}
 	policy := requestModelListPolicy(c)
 	return slices.ContainsFunc(service.GetGroupsEnabledModels(groups.ownerGroups), func(name string) bool {
-		if !policy.allows(name) {
+		if !policy.allows(name, policy.acceptUnsetPrice || helper.HasModelBillingConfig(name)) {
 			return false
 		}
 		webSocket, _ := service.ResponsesWebSocketServes(groups.ownerGroups, name)

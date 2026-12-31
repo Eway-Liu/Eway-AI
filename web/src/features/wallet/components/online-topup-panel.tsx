@@ -34,8 +34,9 @@ import {
   calculatePresetPricing,
   formatPaymentAmount,
   getDiscountLabel,
-  getMinTopupAmount,
+  getLowestTopupAmount,
   getPaymentIcon,
+  getPaymentMinimum,
 } from '../lib'
 import type {
   PaymentMethod,
@@ -60,7 +61,6 @@ interface OnlineTopupPanelProps {
   onPaymentMethodChange?: (method: PaymentMethod) => void
   enableWaffoTopup?: boolean
   waffoPayMethods?: WaffoPayMethod[]
-  waffoMinTopup?: number
   onWaffoMethodSelect?: (method: WaffoPayMethod, index: number) => void
 }
 
@@ -101,13 +101,13 @@ export function OnlineTopupPanel(props: OnlineTopupPanelProps) {
     )
   }, [props.topupAmount])
 
-  const minTopup = getMinTopupAmount(props.topupInfo)
+  const minTopup = getLowestTopupAmount(props.topupInfo)
   const options: MethodOption[] = [
     ...(props.topupInfo?.pay_methods ?? []).map((method) => ({
       key: method.type,
       name: method.name,
       icon: getPaymentIcon(method.type, 'size-4', method.icon, method.name),
-      minTopup: Math.max(Number(method.min_topup) || 0, minTopup),
+      minTopup: getPaymentMinimum(props.topupInfo, method),
       pay: () => props.onPaymentMethodSelect(method),
       method,
     })),
@@ -120,7 +120,9 @@ export function OnlineTopupPanel(props: OnlineTopupPanelProps) {
           ) : (
             getPaymentIcon('waffo')
           ),
-          minTopup: props.waffoMinTopup || 0,
+          minTopup: getPaymentMinimum(props.topupInfo, {
+            type: PAYMENT_TYPES.WAFFO,
+          }),
           pay: () => props.onWaffoMethodSelect?.(method, index),
           method: {
             name: method.name,

@@ -10,8 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/MoeForge/moego/regexp"
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/relaykit/match"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"gorm.io/gorm"
@@ -38,7 +38,7 @@ func requestPolicyDefaultOptions() map[string]string {
 	defaults := make(map[string]string)
 	for prefix, value := range map[string]any{
 		"channel_affinity_setting.": operation_setting.GetChannelAffinitySetting(),
-		"monitor_setting.":          operation_setting.GetMonitorSetting(),
+		"monitor_setting.":          operation_setting.StoredMonitorSetting(),
 		"channel_routing_setting.":  operation_setting.GetChannelRoutingSetting(),
 	} {
 		fields, err := config.ConfigToMap(value)
@@ -64,9 +64,10 @@ func IsRequestPolicyOption(key string) bool {
 		return true
 	}
 	switch key {
-	case "channel_routing_setting.mode", "AutomaticEnableChannelEnabled", "ChannelDisableThreshold", "monitor_setting.auto_test_channel_enabled", "monitor_setting.auto_test_channel_disable_email_enabled",
-		"monitor_setting.auto_test_channel_minutes", "monitor_setting.channel_test_concurrency", "monitor_setting.channel_test_mode",
-		"RetryTimes", "AutomaticRetryStatusCodes", "AutomaticDisableChannelEnabled", "AutomaticDisableStatusCodes", "AutomaticDisableKeywords":
+	case "channel_routing_setting.mode", "AutomaticEnableChannelEnabled", "ChannelDisableThreshold", "RetryTimes", "AutomaticRetryStatusCodes",
+		"AutomaticDisableChannelEnabled", "AutomaticDisableStatusCodes", "AutomaticDisableKeywords",
+		"monitor_setting.auto_test_channel_enabled", "monitor_setting.auto_test_channel_disable_email_enabled", "monitor_setting.auto_test_channel_minutes",
+		"monitor_setting.channel_recovery_minutes", "monitor_setting.channel_test_concurrency", "monitor_setting.channel_test_mode":
 		return true
 	}
 	return false
@@ -148,6 +149,9 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 	if err := operation_setting.ValidateChannelTestConcurrency(raw["monitor_setting.channel_test_concurrency"]); err != nil {
 		return nil, err
 	}
+	if _, err := strconv.ParseUint(raw["monitor_setting.channel_recovery_minutes"], 10, 31); err != nil {
+		return nil, common.NewMessage("Enter a non-negative integer")
+	}
 	for _, key := range []string{"ChannelDisableThreshold", "monitor_setting.auto_test_channel_minutes"} {
 		if raw[key] == "" && key == "ChannelDisableThreshold" {
 			continue
@@ -188,7 +192,7 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 			patterns = append(patterns, rule.ValueRegex)
 		}
 		for _, pattern := range patterns {
-			if _, err := regexp.Compile(pattern); err != nil {
+			if _, err := match.CompileRegex(pattern); err != nil {
 				return nil, fmt.Errorf("rule %q: %w", rule.Name, err)
 			}
 		}

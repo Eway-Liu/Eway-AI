@@ -136,6 +136,9 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	appendBillingInfo(relayInfo, other)
 	appendParamOverrideInfo(relayInfo, other)
 	appendRequestPluginRecord(relayInfo, other)
+	if relayInfo.EmptyFailure && !relayInfo.IsStream {
+		other.SetPublic("empty_failure", true)
+	}
 	appendStreamStatus(relayInfo, other)
 	appendLogOutcome(ctx, relayInfo, nil, other)
 	return other
@@ -176,7 +179,7 @@ func appendStreamStatus(relayInfo *relaycommon.RelayInfo, other *model.LogOther)
 	if stream == nil || other == nil {
 		return
 	}
-	if relayInfo.StreamStatus.EndedWithoutEvent() {
+	if relayInfo.EmptyFailure || relayInfo.StreamStatus.EndedWithoutEvent() {
 		other.SetPublic("empty_failure", true)
 	}
 	other.SetPublic("stream_status", stream)

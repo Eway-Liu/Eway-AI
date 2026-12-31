@@ -1,10 +1,13 @@
 package model
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/driver/mysql"
@@ -13,6 +16,7 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -285,7 +289,7 @@ func TestLogQuotaDataSplitsRowsByUseGroupTokenChannelAndNode(t *testing.T) {
 		TokenUsed: 10,
 	})
 
-	SaveQuotaDataCache()
+	saveQuotaDataCache(t.Context())
 
 	var rows []QuotaData
 	require.NoError(t, DB.Order("quota DESC").Find(&rows).Error)
@@ -302,7 +306,7 @@ func TestLogQuotaDataSplitsRowsByUseGroupTokenChannelAndNode(t *testing.T) {
 	require.Equal(t, 25, rows[1].Quota)
 }
 
-func TestSaveQuotaDataCacheRetainsFailedBatchAndRetries(t *testing.T) {
+func TestSaveQuotaDataCacheRetainsFailedRowAndRetries(t *testing.T) {
 	truncateTables(t)
 	CacheQuotaDataLock.Lock()
 	CacheQuotaData = make(map[string]*QuotaData)
@@ -312,6 +316,9 @@ func TestSaveQuotaDataCacheRetainsFailedBatchAndRetries(t *testing.T) {
 		CacheQuotaData = make(map[string]*QuotaData)
 		CacheQuotaDataLock.Unlock()
 	})
+	previousExport := common.DataExportEnabled
+	common.DataExportEnabled = true
+	t.Cleanup(func() { common.DataExportEnabled = previousExport })
 	for _, modelName := range []string{"gpt-a", "gpt-b"} {
 		seedFlowQuotaData(t, QuotaData{UserID: 1, Username: "alice", ModelName: modelName, CreatedAt: 3600, Quota: 10, Count: 1})
 		LogQuotaData(QuotaDataLogParams{UserID: 1, Username: "alice", ModelName: modelName, CreatedAt: 3700, Quota: 25, TokenUsed: 5})
@@ -325,16 +332,14 @@ func TestSaveQuotaDataCacheRetainsFailedBatchAndRetries(t *testing.T) {
 		}
 	}))
 	t.Cleanup(func() { DB.Callback().Update().Remove(callback) })
-	SaveQuotaDataCache()
-	require.Len(t, CacheQuotaData, 2)
+	saveQuotaDataCache(t.Context())
+	require.Len(t, CacheQuotaData, 1, "only the failed row waits for the next save")
 	var total int
 	require.NoError(t, DB.Model(&QuotaData{}).Select("sum(quota)").Scan(&total).Error)
-	require.Equal(t, 20, total, "the first successful statement must also roll back")
+	require.Equal(t, 45, total)
 	var row QuotaData
-	require.NoError(t, DB.First(&row).Error)
-	require.Equal(t, 10, row.Quota)
 	require.NoError(t, DB.Callback().Update().Remove(callback))
-	SaveQuotaDataCache()
+	saveQuotaDataCache(t.Context())
 	require.Empty(t, CacheQuotaData)
 	require.NoError(t, DB.First(&row).Error)
 	require.Equal(t, 35, row.Quota)
@@ -342,7 +347,7 @@ func TestSaveQuotaDataCacheRetainsFailedBatchAndRetries(t *testing.T) {
 	require.Equal(t, 5, row.TokenUsed)
 	require.NoError(t, DB.Model(&QuotaData{}).Select("sum(quota)").Scan(&total).Error)
 	require.Equal(t, 70, total)
-	SaveQuotaDataCache()
+	saveQuotaDataCache(t.Context())
 	require.NoError(t, DB.First(&row).Error)
 	require.Equal(t, 35, row.Quota)
 }
@@ -417,7 +422,7 @@ func TestUsageStatisticsDatabaseMatrix(t *testing.T) {
 			t.Run("exact-boundaries", TestUsageRangesIncludeStartAndExcludeEnd)
 			t.Run("durable-source", TestUsageStatisticsReadsDurableLogsBeforeCacheFlush)
 			t.Run("role-isolation", TestGetFlowQuotaDataUsesQuotaDataRoleSpecificDimensions)
-			t.Run("rollback-and-retry", TestSaveQuotaDataCacheRetainsFailedBatchAndRetries)
+			t.Run("failed-row-retry", TestSaveQuotaDataCacheRetainsFailedRowAndRetries)
 		})
 	}
 }
@@ -443,4 +448,49 @@ func TestUsageStatisticsSeparateLogDatabaseAndQueryFailure(t *testing.T) {
 	require.Error(t, err)
 	_, err = GetRankingQuotaTotals(3700, 3800)
 	require.Error(t, err)
+}
+func TestDashboardShutdownDuringPeriodicSave(t *testing.T) {
+	truncateTables(t)
+	enabled, interval := common.DataExportEnabled, common.DataExportInterval
+	common.DataExportEnabled, common.DataExportInterval = true, 1
+	t.Cleanup(func() {
+		common.DataExportEnabled, common.DataExportInterval = enabled, interval
+	})
+	db, err := DB.DB()
+	require.NoError(t, err)
+
+	for _, recoverDB := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			// Occupy the fixture's only connection before the first save.
+			conn, err := db.Conn(t.Context())
+			require.NoError(t, err)
+			params := QuotaDataLogParams{UserID: 1, ModelName: "test", CreatedAt: 3661, Quota: 100}
+			LogQuotaData(params)
+			stop := StartQuotaDataUpdater()
+			synctest.Wait()
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			if !recoverDB {
+				require.ErrorIs(t, stop(ctx), context.DeadlineExceeded)
+				synctest.Wait()
+				require.NoError(t, conn.Close())
+				return
+			}
+			// A request finishing during the write belongs to the final save.
+			params.Quota = 50
+			LogQuotaData(params)
+			require.NoError(t, conn.Close())
+			require.NoError(t, stop(ctx))
+		})
+		var rows []QuotaData
+		require.NoError(t, DB.Find(&rows).Error)
+		if recoverDB {
+			require.Len(t, rows, 1)
+			// The save that failed in the first round kept its 100.
+			assert.Equal(t, 3, rows[0].Count)
+			assert.Equal(t, 250, rows[0].Quota)
+		} else {
+			assert.Empty(t, rows)
+		}
+	}
 }

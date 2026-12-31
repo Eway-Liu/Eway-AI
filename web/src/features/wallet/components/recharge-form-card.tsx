@@ -63,7 +63,6 @@ interface RechargeFormCardProps {
   onCreemProductSelect?: (product: CreemProduct) => void
   enableWaffoTopup?: boolean
   waffoPayMethods?: WaffoPayMethod[]
-  waffoMinTopup?: number
   onWaffoMethodSelect?: (method: WaffoPayMethod, index: number) => void
   enableWaffoPancakeTopup?: boolean
 }
@@ -93,7 +92,6 @@ export function RechargeFormCard({
   onCreemProductSelect,
   enableWaffoTopup,
   waffoPayMethods,
-  waffoMinTopup,
   onWaffoMethodSelect,
   enableWaffoPancakeTopup,
 }: RechargeFormCardProps) {
@@ -195,7 +193,6 @@ export function RechargeFormCard({
                   onPaymentMethodChange={onPaymentMethodChange}
                   enableWaffoTopup={enableWaffoTopup}
                   waffoPayMethods={waffoPayMethods}
-                  waffoMinTopup={waffoMinTopup}
                   onWaffoMethodSelect={onWaffoMethodSelect}
                 />
               )}

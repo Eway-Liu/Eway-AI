@@ -91,6 +91,10 @@ func classifyFailure(local bool, code, errorType string, status int) Outcome {
 			types.ErrorCodeInsufficientUserQuota, types.ErrorCodePreConsumeTokenQuotaFailed, types.ErrorCodePromptBlocked,
 			types.ErrorCodeRequestRejected, types.ErrorCodeResponseRejected:
 			return OutcomeIgnored
+		case types.ErrorCodeCountTokenFailed:
+			if status >= 400 && status < 500 {
+				return OutcomeIgnored
+			}
 		}
 		return OutcomeFailure
 	}
